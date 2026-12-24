@@ -4,7 +4,7 @@
 // over the hours, so the measure is a restart: with the same data and after the same work, a fresh app may not use
 // much less than the one that ran all the time.
 // Wrap it in `caffeinate -dis`, so that the Mac stays awake meanwhile.
-// Writes one line per minute to dist/soak.ndjson, and the outcome to dist/soak.json.
+// Writes one line per minute to dist/soak.ndjson, problems to dist/soak-problems.json, and the outcome to dist/soak.json.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, realpath } from 'node:fs/promises';
@@ -16,11 +16,16 @@ const hours = Number(process.argv[2] ?? 8);
 const crashEvery = Number(process.argv[3] ?? 150);
 mkdirSync('dist', { recursive: true });
 rmSync('dist/soak.ndjson', { force: true });
+rmSync('dist/soak-problems.json', { force: true });
 const i = new Insight(await realpath(await mkdtemp(join(tmpdir(), 'insight-soak-'))), { MOCK_SPEED: '0.3', INSIGHT_LOG: '1' },
   // Other windows may cover this one. It has to keep drawing, as if someone were looking.
   ['--demo', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']);
 await i.start();
 const engineLog: string[] = [];
+const problems: string[] = [];
+let told = 0;
+/** Writes problems down within a minute, so that a long run does not hide them until its end. */
+const tell = () => { const all = [...problems, ...i.complaints, ...engineLog]; if (all.length > told) { told = all.length; writeFileSync('dist/soak-problems.json', JSON.stringify({ at: new Date().toISOString(), problems, complaints: i.complaints, engineLog }, null, 2)); } };
 let p = i.page, k = p.keyboard, cdp = await p.context().newCDPSession(p);
 const watch = async () => {
   i.app.process().stderr?.setEncoding('utf8').on('data', (s: string) => { for (const l of s.split('\n')) if (/error|refused|stopped|failed|could not|does not match/i.test(l)) engineLog.push(`${new Date().toISOString()} ${l.slice(0, 300)}`); });
@@ -34,7 +39,6 @@ await watch();
 
 const start = Date.now();
 const end = start + hours * 3_600_000;
-const problems: string[] = [];
 let updates = 0, refused = 0, tried = 0, rounds = 0, crashes = 0;
 const EVENTS = ['reply', 'mention', 'failChecks', 'passChecks', 'push', 'annotate', 'reply', 'passChecks', 'mention', 'push'];
 const news = setInterval(() => {
@@ -58,6 +62,7 @@ const pids = () => {
 };
 let before = 0;
 const sample = async (minute = true) => {
+  tell();
   // Thirty are sent in a minute. Some of them have nothing to change.
   if (minute && updates - before < 15) problems.push(`${new Date().toISOString()} only ${updates - before} updates in a minute`);
   before = updates;
