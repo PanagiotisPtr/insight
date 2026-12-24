@@ -92,6 +92,7 @@ test('comment, reply, resolve, accept, suggest, approve and submit', async ({ in
 
   await i.submit({ approve: true, summary: 'Nice work.' });
   await expect(i.page.getByText(/You approved just now/)).toBeVisible();
+  await expect(i.page.getByRole('region', { name: 'Notifications' }).getByText('Approved')).toBeVisible();
   const { received } = await i.do('look');
   expect(received).toMatchObject({ decision: 'approve', summary: 'Nice work.' });
   expect(received!.items.map((x) => x.type).sort()).toEqual(['comment', 'comment', 'comment', 'reply', 'resolve']);

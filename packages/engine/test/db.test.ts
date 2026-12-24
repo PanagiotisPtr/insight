@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { openDb } from '../src/db.ts';
-import { cleanUp, tempDir } from './helpers.ts';
+import { MIGRATIONS, openDb } from '../src/db.ts';
+import { cleanUp, fakeClient, kit, pull, tempDir } from './helpers.ts';
 
 afterEach(cleanUp);
 const v1 = 'CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT)';
@@ -40,4 +40,19 @@ test('the real migrations open', () => {
   const file = join(tempDir(), 'a.db');
   openDb(file).close();
   openDb(file).close();
+});
+
+test('an upgrade of a real database keeps drafts and saved views', async () => {
+  const k = kit();
+  const c = await fakeClient(k).ready;
+  await c.push({ cursor: 'a', snapshotComplete: true, changes: [pull('p')] });
+  await k.call('addDraft', { id: 'p', draft: { type: 'comment', path: 'a.ts', side: 'new', line: 1, body: 'Keep me' } });
+  await k.call('addView', { name: 'Mine', filter: { chips: [{ key: 'author', value: 'Mina Okafor' }], text: '' } });
+  await k.close();
+  const file = join(k.dir, 'insight.db');
+  // There is only one version so far, so this stands in for the next one.
+  const next = openDb(file, [...MIGRATIONS, 'ALTER TABLE drafts ADD COLUMN later TEXT']);
+  expect(next.all('SELECT data FROM drafts')).toMatchObject([{ data: expect.stringContaining('Keep me') }]);
+  expect(next.all('SELECT name FROM views')).toEqual([{ name: 'Mine' }]);
+  next.close();
 });

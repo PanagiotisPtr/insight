@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import { Control } from '../../mock-client/src/control.ts';
-import { at, cleanUp, fakeClient, kit, mina, mockEnv, MOCK, pull, pipe, RELAY, synced, thread, until } from './helpers.ts';
+import { at, cleanUp, fakeClient, kit, mina, sam, mockEnv, MOCK, pull, pipe, RELAY, synced, thread, until } from './helpers.ts';
 
 afterEach(cleanUp);
 
@@ -97,6 +97,8 @@ test('news is announced once, and catching up is one summary', async () => {
   expect(await titles(pull('new', asked))).toEqual(['Review requested']);
   expect(await titles(pull('new', asked))).toEqual([]);
   expect(await titles(thread('t', 'new', [[mina, 5, '@sam look']]))).toEqual(['Mina Okafor mentioned you']);
+  expect(await titles(thread('t2', 'new', [[sam, 6, 'Why?']]))).toEqual([]);
+  expect(await titles(thread('t2', 'new', [[sam, 6, 'Why?'], [mina, 7, 'Because.', 0]]))).toEqual(['Mina Okafor replied to you']);
   expect(await titles(pull('new', { ...asked, checks: { passed: 0, failed: 1, total: 1 } }))).toEqual(['Checks failed']);
   expect(await titles(pull('p', { revision: 'r3', reviews: [{ person: { id: 'sam', name: 'Sam Rivera' }, decision: 'approve', revision: 'r1', at: at(1) }] }))).toEqual(['Changes pushed']);
   expect(await titles(pull('new', { ...asked, state: 'merged', closedBy: mina }))).toEqual(['Merged']);
