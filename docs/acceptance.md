@@ -1,16 +1,16 @@
 # Acceptance
 
-What the [plan](plan.md) promised, and how each promise was checked. All results are for the app built from commit `d3e8969`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1. Later commits changed only test scripts and documents.
+What the [plan](plan.md) promised, and how each promise was checked. All results are for the app built from commit `c6951c0`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1. Later commits changed only test scripts and documents.
 
 **Pass** means it was run and it passed. **Pass, checked differently** means it passed, but not in the way the plan describes. **Partly** means that something in it has not been checked. **Open** means not done yet.
 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Engine, client and contract | `pnpm vitest run` | 95 of 95 |
-| End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 48 of 48 |
+| End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 52 of 52 |
 | Ten demo steps, packaged app, network blocked | `INSIGHT_EXEC=$PWD/scripts/offline.sh pnpm demo:check` | 3 of 3 widths |
 | Speed, packaged app | `SPEED=1 INSIGHT_APP=dist/Insight.app npx playwright test` | Every budget met |
-| 8-hour run, packaged app | `INSIGHT_APP=dist/soak-app/Insight.app caffeinate -dis node e2e/soak.ts 8` | Open: started 2026-12-24 23:30 GMT |
+| 8-hour run, packaged app | `INSIGHT_APP=dist/soak-app/Insight.app caffeinate -dis node e2e/soak.ts 8` | Open: running since the night of 24 December 2026 |
 
 ## Checked differently, or not checked
 
@@ -20,7 +20,7 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 - **macOS notifications and Dock badge.** Tests check what Insight asks macOS to show. No real notification was seen.
 - **CPU slowdown.** "4x" slows the window. The engine and Meilisearch run at normal speed.
 - **Two budgets ran at normal speed only:** opening the app, and a key press during the first import.
-- **One unexplained error.** The first start of the 8-hour run counted one problem in its first seconds. The run was stopped, and the text of the problem had not been saved. It did not come back in 6 short runs and 113 launches. The script now saves problems within a minute.
+- **One unexplained error.** The first start of the 8-hour run counted one problem in its first seconds. The run was stopped, and the text of the problem had not been saved. It did not come back in 6 short runs, 113 launches and a second start that ran for 7 minutes. That one was stopped to fix three small flaws found by other checks. The script now saves problems within a minute.
 - **One test depends on a quiet Mac.** "5,000 pull requests import and a restart resumes" once took 256 ms where 250 is allowed, while the end-to-end tests ran at the same time. It passes alone.
 
 ## Milestones
@@ -55,9 +55,9 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | **7.** Walkthrough links show the right lines, also outside the diff | Pass | The AI tests in `e2e` |
 | **7.** Hover cards cancel, and never cover the code | Pass | The AI tests in `e2e`, `chat.test.ts` |
 | **7.** Annotations arrive without moving the page | Pass | `review.spec.ts` |
-| **8.** Every setting applies at once and survives a restart | Partly | `app.spec.ts` changes each kind of setting. After the restart it checks code size, density, diff colors, panels and an annotation source, but not the accent |
+| **8.** Every setting applies at once and survives a restart | Pass | `app.spec.ts` changes every kind of setting and checks each after a restart |
 | **8.** Every screen matches its mockup at three widths | Pass, checked differently | Screenshots compared by eye. The mockups do not show every screen at every width. The header leaves room for the Mac's window buttons |
-| **8.** Designed loading, empty, error and offline states on every screen | Partly | Tests reach the empty inbox, no results, search catching up, a client that does not work, signed out, disconnected and refused reviews. There was no check of every state on every screen |
+| **8.** Designed loading, empty, error and offline states on every screen | Pass | `app.spec.ts`, "waiting, empty, error and offline screens", at three widths with a client made for it, and the pictures were looked at. Other tests cover the first start, search catching up, a client that does not work, signed out and refused reviews |
 | **8.** No serious axe findings, full keyboard use, reduced motion | Pass | `app.spec.ts` at 1440, 720 and 400 px |
 | **8.** Behaves like a Mac app | Pass, checked differently | `app.spec.ts`. See the notes above on shortcuts and notifications |
 | **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Open | The demo passes offline from `dist`. Copying it to Applications waits for the owner |
@@ -72,41 +72,41 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | Action | CPU | Budget | Median | 95th percentile | Samples |
 | --- | --- | --- | --- | --- | --- |
 | Key press during the first import | 1x | 100 ms | 6 ms | 11 ms | 24 |
-| Open the app to a usable inbox | 1x | 1500 ms | 340 ms | 379 ms | 7 |
-| Move through the inbox | 4x | 100 ms | 11 ms | 14 ms | 24 |
-| Switch views, one with 3,000 or so | 4x | 100 ms | 26 ms | 32 ms | 20 |
-| Open search | 4x | 100 ms | 8 ms | 17 ms | 8 |
-| Search key press to results | 4x | 100 ms | 26 ms | 41 ms | 38 |
-| Open a synced pull request to readable code | 4x | 150 ms | 46 ms | 99 ms | 20 |
-| Mark a file viewed | 4x | 100 ms | 10 ms | 12 ms | 20 |
-| Go to the next file | 4x | 100 ms | 39 ms | 49 ms | 20 |
-| Open the view menu, and Unified or Split | 4x | 100 ms | 51 ms | 84 ms | 24 |
-| Switch side panels | 4x | 100 ms | 12 ms | 15 ms | 12 |
-| Open a comment box | 4x | 100 ms | 25 ms | 41 ms | 8 |
-| Find in a file while typing | 4x | 100 ms | 14 ms | 35 ms | 20 |
-| Change at the client to visible | 4x | 250 ms | 47 ms | 54 ms | 12 |
-| Open the 100,000-line pull request | 4x | 500 ms | 75 ms | 78 ms | 10 |
-| Large: go to the next file | 4x | 100 ms | 29 ms | 48 ms | 40 |
-| Large: mark a file viewed | 4x | 100 ms | 24 ms | 32 ms | 40 |
-| Large: find in the long file while typing | 4x | 100 ms | 25 ms | 60 ms | 42 |
-| Large: find in all files while typing | 4x | 100 ms | 25 ms | 70 ms | 42 |
-| Move through the inbox | 1x | 100 ms | 7 ms | 7 ms | 24 |
-| Switch views, one with 3,000 or so | 1x | 100 ms | 4 ms | 6 ms | 20 |
-| Open search | 1x | 100 ms | 2 ms | 5 ms | 8 |
-| Search key press to results | 1x | 100 ms | 15 ms | 17 ms | 38 |
-| Open a synced pull request to readable code | 1x | 150 ms | 10 ms | 18 ms | 20 |
+| Open the app to a usable inbox | 1x | 1500 ms | 289 ms | 312 ms | 7 |
+| Move through the inbox | 4x | 100 ms | 9 ms | 15 ms | 24 |
+| Switch views, one with 3,000 or so | 4x | 100 ms | 23 ms | 29 ms | 20 |
+| Open search | 4x | 100 ms | 9 ms | 14 ms | 8 |
+| Search key press to results | 4x | 100 ms | 24 ms | 35 ms | 38 |
+| Open a synced pull request to readable code | 4x | 150 ms | 39 ms | 86 ms | 20 |
+| Mark a file viewed | 4x | 100 ms | 8 ms | 10 ms | 20 |
+| Go to the next file | 4x | 100 ms | 31 ms | 41 ms | 20 |
+| Open the view menu, and Unified or Split | 4x | 100 ms | 40 ms | 72 ms | 24 |
+| Switch side panels | 4x | 100 ms | 9 ms | 12 ms | 12 |
+| Open a comment box | 4x | 100 ms | 25 ms | 31 ms | 8 |
+| Find in a file while typing | 4x | 100 ms | 14 ms | 30 ms | 20 |
+| Change at the client to visible | 4x | 250 ms | 47 ms | 55 ms | 12 |
+| Open the 100,000-line pull request | 4x | 500 ms | 76 ms | 78 ms | 10 |
+| Large: go to the next file | 4x | 100 ms | 29 ms | 50 ms | 40 |
+| Large: mark a file viewed | 4x | 100 ms | 21 ms | 26 ms | 40 |
+| Large: find in the long file while typing | 4x | 100 ms | 20 ms | 48 ms | 42 |
+| Large: find in all files while typing | 4x | 100 ms | 20 ms | 58 ms | 42 |
+| Move through the inbox | 1x | 100 ms | 7 ms | 9 ms | 24 |
+| Switch views, one with 3,000 or so | 1x | 100 ms | 5 ms | 6 ms | 20 |
+| Open search | 1x | 100 ms | 4 ms | 5 ms | 8 |
+| Search key press to results | 1x | 100 ms | 15 ms | 16 ms | 38 |
+| Open a synced pull request to readable code | 1x | 150 ms | 10 ms | 17 ms | 20 |
 | Mark a file viewed | 1x | 100 ms | 7 ms | 8 ms | 20 |
-| Go to the next file | 1x | 100 ms | 11 ms | 15 ms | 20 |
-| Open the view menu, and Unified or Split | 1x | 100 ms | 11 ms | 48 ms | 24 |
+| Go to the next file | 1x | 100 ms | 12 ms | 14 ms | 20 |
+| Open the view menu, and Unified or Split | 1x | 100 ms | 12 ms | 49 ms | 24 |
 | Switch side panels | 1x | 100 ms | 5 ms | 9 ms | 12 |
-| Open a comment box | 1x | 100 ms | 17 ms | 18 ms | 8 |
-| Find in a file while typing | 1x | 100 ms | 7 ms | 12 ms | 20 |
-| Change at the client to visible | 1x | 250 ms | 50 ms | 51 ms | 12 |
-| Open the 100,000-line pull request | 1x | 500 ms | 27 ms | 30 ms | 10 |
+| Open a comment box | 1x | 100 ms | 16 ms | 18 ms | 8 |
+| Find in a file while typing | 1x | 100 ms | 6 ms | 12 ms | 20 |
+| Change at the client to visible | 1x | 250 ms | 50 ms | 52 ms | 12 |
+| Open the 100,000-line pull request | 1x | 500 ms | 27 ms | 29 ms | 10 |
 | Large: go to the next file | 1x | 100 ms | 18 ms | 20 ms | 40 |
 | Large: mark a file viewed | 1x | 100 ms | 7 ms | 9 ms | 40 |
-| Large: find in the long file while typing | 1x | 100 ms | 8 ms | 18 ms | 42 |
-| Large: find in all files while typing | 1x | 100 ms | 8 ms | 17 ms | 42 |
+| Large: find in the long file while typing | 1x | 100 ms | 8 ms | 16 ms | 42 |
+| Large: find in all files while typing | 1x | 100 ms | 9 ms | 17 ms | 42 |
 
 ### Scrolling
 
@@ -114,8 +114,8 @@ At normal speed on a 120 Hz screen.
 
 | Surface | Budget | Frames within 16.7 ms | Frames |
 | --- | --- | --- | --- |
-| a long inbox | 99% | 100% | 600 |
-| a diff with threads | 99% | 99.83% | 595 |
+| a long inbox | 99% | 100% | 601 |
+| a diff with threads | 99% | 99.83% | 596 |
 | the 100,000-line diff: thread, hover card, find | 99% | 100% | 601 |
 | 3,000 files in the tree | 99% | 100% | 600 |
 
