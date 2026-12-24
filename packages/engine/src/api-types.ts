@@ -85,7 +85,9 @@ export type SearchResponse =
   | { kind: 'values'; values: { value: string; count: number; avatar?: Person }[] }
   | { kind: 'pulls'; hits: SearchHit[]; total: number; textUnavailable?: boolean };
 
-export type Notice = { id: string; tone: 'info' | 'good' | 'warn' | 'bad'; title: string; text: string; pullId?: string };
+export type Notice = { id: string; tone: 'info' | 'good' | 'warn' | 'bad'; title: string; text: string; pullId?: string;
+  /** How a submitted review ended. The submit panel shows it too. */
+  submission?: boolean };
 
 /** Pushed to the window as things happen. */
 export type LiveEvent =

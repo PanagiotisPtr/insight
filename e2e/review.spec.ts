@@ -268,3 +268,15 @@ test('unfinished text survives leaving and a crash of the client', async ({ insi
   await expect(i.page.locator('textarea[aria-label="Comment on this line"]')).toHaveValue('Half a thought');
   await i.do('look');
 });
+
+test('in a narrow window a refused review can be sent again right away', async ({ insight: i }) => {
+  await i.size(400, 800);
+  await i.row(RETRY).getByRole('link').click();
+  await i.do('failNext', 'reject');
+  const panel = await i.submit({ approve: true });
+  await expect(panel.getByRole('alert')).toContainText('no longer have access');
+  await i.do('merge');
+  await expect(i.page.getByText(/merged/i).first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Submit again' }).click({ timeout: 1000 });
+  await expect(panel).toHaveCount(0);
+});

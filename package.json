@@ -16,6 +16,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "speed": "SPEED=1 INSIGHT_APP=dist/Insight.app playwright test",
+    "demo:check": "DEMO=1 INSIGHT_APP=dist/Insight.app playwright test",
     "conformance": "node packages/conformance/src/main.ts",
     "schema": "node packages/protocol/src/export-schema.ts"
   },

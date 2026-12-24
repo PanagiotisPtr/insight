@@ -553,6 +553,11 @@ export class Store {
     this.db.run('INSERT INTO index_queue SELECT id, 1 FROM pulls WHERE true ON CONFLICT (pull_id) DO UPDATE SET version = version + 1');
   }
 
+  /** Pull requests that text search does not know yet, or not in their latest form. */
+  waitingForIndex() {
+    return new Set(this.db.all<{ pull_id: string }>('SELECT pull_id FROM index_queue').map((q) => q.pull_id));
+  }
+
   indexBatch(limit: number) {
     return this.db.all<{ pull_id: string; version: number }>(
       'SELECT q.* FROM index_queue q LEFT JOIN pulls p ON p.id = q.pull_id ORDER BY p.updated_at DESC LIMIT ?', limit);

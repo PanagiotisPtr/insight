@@ -160,7 +160,11 @@ export class Search {
       const row = rows.get(d.id);
       return row ? [{ row, ...describe(d.doc, words) }] : [];
     });
-    return { kind: 'pulls', hits, total: found.total };
+    // Text search is behind for a moment after a start or a change. Titles fill the gap, and the answer says so.
+    const late = this.late(req.chips, text, new Set(rows.keys()));
+    const total = found.total + late.ids.length;
+    hits.push(...this.store.rows(late.ids.slice(0, Math.max(0, HITS - hits.length))).map((row) => ({ row })));
+    return { kind: 'pulls', hits, total, ...(late.waiting > 40 || (late.waiting && !total) ? { textUnavailable: true } : {}) };
   }
 
   /** The inbox, filtered by a view that may include text. */
@@ -182,13 +186,19 @@ export class Search {
   }
 
   private async ids(chips: Chip[], text: string, limit: number) {
-    return (await this.find(chips, text, limit, false))?.docs.map((d) => d.id) ?? this.titleMatches(chips, text);
+    const found = (await this.find(chips, text, limit, false))?.docs.map((d) => d.id);
+    return found ? [...found, ...this.late(chips, text, new Set(found)).ids] : this.titleMatches(chips, text);
   }
 
-  /** Used only while Meilisearch is starting or down. */
-  private titleMatches(chips: Chip[], text: string) {
+  private late(chips: Chip[], text: string, found: Set<string>) {
+    const waiting = this.store.waitingForIndex();
+    return { waiting: waiting.size, ids: waiting.size ? this.titleMatches(chips, text, (id) => waiting.has(id) && !found.has(id)) : [] };
+  }
+
+  /** Used only while Meilisearch is starting, behind or down. */
+  private titleMatches(chips: Chip[], text: string, among: (id: string) => boolean = () => true) {
     const words = text.toLowerCase().split(/\s+/);
-    return this.store.matchingIds(chips).filter((id) => {
+    return this.store.matchingIds(chips).filter(among).filter((id) => {
       const p = this.store.pull(id)!;
       const hay = `${p.title} ${p.author.name} ${p.repo} #${p.number}`.toLowerCase();
       return words.every((w) => hay.includes(w));

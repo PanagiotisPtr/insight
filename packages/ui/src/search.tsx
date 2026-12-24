@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, useLayoutEffect } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { Boot, Chip, Filter, SearchHit, SearchRequest } from '@insight/engine';
 import type { Target } from './app.tsx';
@@ -21,8 +21,11 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  /** Enter, or Enter and then Command Enter, came before the results it was meant for. */
-  const waiting = useRef<('pick' | 'apply')[]>([]);
+  /** Enter came before the results it was meant for. It waits, and so does everything typed after it. */
+  const waiting = useRef<('pick' | 'apply' | 'back' | { typed: string })[]>([]);
+  /** Counts what the queue did, so that its next step waits until the last one is on screen. */
+  const [step, setStep] = useState(0);
+  const steps = useRef(0);
   useDialog(box, onClose);
 
   const keys = boot.filters;
@@ -55,32 +58,45 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
       ?? pulls?.hits.map((h) => ({ id: h.row.id, go: () => { onClose(); onOpen(h.row.id, target(h)); }, className: `${css.opt} ${css.pr}`, body: <Hit hit={h} text={text} /> })) ?? [];
   const at = Math.min(selected, Math.max(0, items.length - 1));
   const canApply = !key && !choosing && (pulls?.total ?? 0) > 0;
+  /** Nothing yet, but there may be something in a moment. */
+  const later = !items.length && pulls?.textUnavailable === true;
   const apply = () => { onClose(); onApply({ chips, text }); };
 
   useEffect(() => {
-    if (!fresh || !waiting.current.length) return;
     const [what, ...rest] = waiting.current;
+    if (!what || step !== steps.current || ((what === 'pick' || what === 'apply') && (!fresh || later))) return;
     waiting.current = [];
-    if (what === 'apply') { if (canApply) apply(); } else if (items[at]) { items[at].go(); waiting.current = rest; }
+    setStep(++steps.current);
+    if (typeof what === 'object') { setQ(q + what.typed); setSelected(0); waiting.current = rest; }
+    else if (what === 'back') { if (q) setQ(q.slice(0, -1)); else update(chips.slice(0, -1), ''); waiting.current = rest; }
+    else if (what === 'apply') { if (canApply) apply(); } else if (items[at]) { items[at].go(); waiting.current = rest; }
   });
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [at, data]);
   // Leave the typed text alone, and put the cursor after it.
-  useEffect(() => { const i = input.current!; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, []);
+  useLayoutEffect(() => { const i = input.current!; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, []);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
+    const queued = waiting.current.length > 0 || step !== steps.current;
+    if (queued && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const last = waiting.current.at(-1);
+      if (typeof last === 'object') last.typed += e.key; else waiting.current.push({ typed: e.key });
+      return;
+    }
+    if (queued && e.key === 'Backspace') { e.preventDefault(); waiting.current.push('back'); return; }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
       e.preventDefault();
       setSelected((at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
     } else if (e.key === 'Enter' && e.metaKey) {
       e.preventDefault();
-      if (waiting.current.length) waiting.current.push('apply');
+      if (queued) waiting.current.push('apply');
       else if (key || choosing) return;
-      else if (!fresh) waiting.current = ['apply'];
+      else if (!fresh || later) waiting.current = ['apply'];
       else if (canApply) apply();
     } else if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey && (key || choosing) && items.length)) {
       e.preventDefault();
-      if (fresh) items[at]?.go(); else waiting.current = ['pick'];
+      if (queued) waiting.current.push('pick'); else if (fresh) items[at]?.go(); else waiting.current = ['pick'];
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (key || part) update(chips, before); else onClose();
@@ -102,13 +118,13 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
         <div className={css.list} ref={list}>
           {choosing && items.length > 0 && <div className={css.head}>Filter by</div>}
           {values && items.length > 0 && <div className={css.head}>{label}</div>}
-          {pulls && items.length > 0 && <div className={css.head} role="status">{many(pulls.total)}{pulls.textUnavailable ? '. Text search is starting, so only titles were searched.' : ''}</div>}
+          {pulls && items.length > 0 && <div className={css.head} role="status">{many(pulls.total)}{pulls.textUnavailable ? '. Text search is catching up, so there may be more.' : ''}</div>}
           <div role="listbox" id="search-list" aria-label="Results" aria-busy={!fresh}>
             {items.map((it, i) => (
               <div key={it.id} id={`search-${i}`} role="option" aria-selected={i === at} className={it.className} onClick={it.go} onMouseMove={(e) => { if ((e.movementX || e.movementY) && i !== at) setSelected(i); }}>{it.body}</div>
             ))}
           </div>
-          {fresh && !items.length && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : pulls?.textUnavailable ? 'Text search is starting. No title matches so far.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
+          {fresh && !items.length && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : pulls?.textUnavailable ? 'Text search is catching up. Nothing found so far.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
           {answer.error && !choosing && <p className={css.none} role="alert">{answer.error.message}</p>}
         </div>
         <div className={css.foot}>

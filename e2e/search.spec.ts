@@ -73,3 +73,13 @@ test('a new pull request can be found by its text within 2 seconds', async ({ in
   }).toPass({ timeout: 5000, intervals: [50] });
   expect(Date.now() - start).toBeLessThan(2000);
 });
+
+test('typing on without waiting for results loses nothing', async ({ insight: i }) => {
+  const k = i.page.keyboard;
+  await i.search('@pack');
+  await k.press('Enter'); await k.type('deliv'); await k.press('Enter');
+  await k.type('@auth'); await k.press('Enter'); await k.type('mina'); await k.press('Enter');
+  await k.type('retry');
+  await expect(i.page.getByRole('dialog').getByText('@author:')).toBeVisible();
+  await expect(i.page.getByRole('option').first()).toContainText('Retry webhook deliveries');
+});

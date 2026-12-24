@@ -93,7 +93,7 @@ export class Reviews {
     const pullId = payload.pullRequest;
     const title = this.store.pull(pullId)?.title ?? '';
     if (result.status === 'accepted') this.bus.notice({ tone: 'good', title: payload.decision === 'approve' ? 'Approved' : 'Review submitted', text: title, pullId });
-    else if (result.status === 'partial') this.bus.notice({ tone: 'warn', title: 'Part of your review was not posted', text: result.message ?? title, pullId });
-    else this.bus.notice({ tone: 'bad', title: 'Your review was not posted', text: result.message ?? 'Your drafts are still here.', pullId });
+    else if (result.status === 'partial') this.bus.notice({ tone: 'warn', submission: true, title: 'Part of your review was not posted', text: result.message ?? title, pullId });
+    else this.bus.notice({ tone: 'bad', submission: true, title: 'Your review was not posted', text: result.message ?? 'Your drafts are still here.', pullId });
   }
 }

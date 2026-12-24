@@ -41,7 +41,10 @@ onEvents((events) => {
       once('pull', e.id);
       once('preview', e.id);
       if (e.what === 'files') once('patches', e.id);
-    } else if (e.type === 'notice') notify(e.notice);
+    } else if (e.type === 'notice') {
+      // The open submit panel says it already, right above the button to try again.
+      if (!(e.notice.submission && document.querySelector(`[data-submit="${CSS.escape(e.notice.pullId ?? '')}"]`))) notify(e.notice);
+    }
     else cache.setQueryData<PullDetail>(['pull', e.pullId], (d) => d && ({ ...d, messages: d.messages.map((m) => (m.id === e.messageId ? { ...m, text: e.text } : m)) }));
   }
 });

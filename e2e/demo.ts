@@ -1,0 +1,181 @@
+// The ten steps of docs/plan.md, "The demo you will test", with mouse and keyboard only, at three widths.
+// `pnpm demo:check` runs them in dist/Insight.app. A picture of every step lands in dist/demo.
+import { mkdirSync } from 'node:fs';
+import { expect, test } from './app.ts';
+import type { Page } from '@playwright/test';
+
+const RETRY = 'Retry webhook deliveries';
+test.use({ args: [], env: { MOCK_SPEED: '0.4' } });
+for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['narrow', 400, 800]] as const) {
+  test(`ten demo steps, ${name}`, async ({ insight: i }) => {
+    test.setTimeout(120_000);
+    const dir = `dist/demo/${name}`;
+    mkdirSync(dir, { recursive: true });
+    const p = i.page, k = p.keyboard;
+    const shot = async (step: string) => { await p.waitForTimeout(350); await p.screenshot({ path: `${dir}/${step}.png`, scale: 'css' }); };
+    const dialog = p.getByRole('dialog');
+    const drafts = p.getByRole('article', { name: 'Your draft' });
+    const h1 = (text: string) => expect(p.getByRole('heading', { level: 1, name: text })).toBeVisible();
+    /** Files and side panels are drawers when the window is small. */
+    const files = async () => { const b = i.button('Files', { exact: true }); if (width < 1000 && await b.isVisible() && !(await i.button('worker.ts', { exact: true }).isVisible())) await b.click(); };
+    const open = async (file: string) => { await files(); await i.button(file, { exact: true }).click(); await expect(p.locator('diffs-container')).toBeVisible(); };
+    const side = async (tab: string) => {
+      const t = p.getByRole('tab', { name: new RegExp(`^${tab}`) });
+      if (!(await t.isVisible())) await i.button('Ask AI, threads and activity').click();
+      await t.click();
+    };
+    const closeSide = async () => { if (width < 1000) { await k.press('Escape'); await expect(p.getByRole('tab', { name: 'Ask AI' })).toBeHidden(); } };
+    await i.size(width, height);
+
+    // 1. Start the demo and see a full inbox arrive.
+    await shot('01-welcome');
+    await i.button('Start the demo').click();
+    await expect(i.row(RETRY)).toBeVisible({ timeout: 15_000 });
+    await expect(i.button('Live updates on')).toBeVisible({ timeout: 15_000 });
+    await shot('01-inbox');
+    const [w] = await Promise.all([i.app.waitForEvent('window'), i.menu('Demo Controls')]) as [Page, void];
+    await i.app.evaluate(({ BrowserWindow }) => { for (const b of BrowserWindow.getAllWindows()) b.setIgnoreMouseEvents(true); });
+    const control = (label: string) => w.getByRole('button', { name: label, exact: true }).click();
+    const next = (label: string) => w.getByText(label, { exact: true }).click();
+
+    // 2. Search, two filters, open a result, apply and save.
+    await i.search('@pack');
+    await shot('02-keys');
+    await k.press('Enter'); await k.type('deliv'); await k.press('Enter');
+    await k.type('@auth'); await k.press('Enter'); await k.type('mina');
+    await expect(p.getByRole('option', { name: /Mina Okafor/ })).toBeVisible();
+    await k.press('Enter');
+    await expect(p.getByRole('option').first()).toContainText(RETRY);
+    await shot('02-results');
+    await k.press('Enter');
+    await expect(p.getByRole('region', { name: /^Changes in/ })).toBeVisible();
+    await k.press('Meta+BracketLeft');
+    await i.menu('Back');
+    await i.search('@pack');
+    await k.press('Enter'); await k.type('deliv'); await k.press('Enter');
+    await k.type('@auth'); await k.press('Enter'); await k.type('mina'); await k.press('Enter');
+    await k.press('Meta+Enter');
+    await h1('Filtered');
+    await i.button('Save as view').click();
+    await k.type('Mina, delivery'); await k.press('Enter');
+    await h1('Mina, delivery');
+    await shot('02-saved');
+    await i.button('Clear').click();
+
+    // 3. Unified and Split, find, open by name, mark viewed.
+    await i.row(RETRY).getByRole('link').click();
+    await open('retry.ts');
+    await i.view('Split');
+    await expect(p.locator('[data-deletions]')).toBeVisible();
+    await shot('03-split');
+    await i.view('Unified');
+    await i.find('delay');
+    await expect(p.getByRole('search').getByRole('status')).toHaveText(/^1 of \d+/);
+    await shot('03-find');
+    await k.press('Escape');
+    await i.menu('Open File…'); await k.type('work'); await shot('03-open'); await k.press('Enter');
+    await expect(p.getByRole('region', { name: /worker\.ts/ })).toBeVisible();
+    await k.press('v');
+    await files();
+    await expect(p.getByText('1 of 4 viewed')).toBeVisible();
+    await shot('03-viewed');
+    await open('retry.ts');
+
+    // 4. Hover, a CI note, ask AI about it, accept a comment as a draft.
+    await p.waitForTimeout(500);
+    await i.line(14).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await p.waitForTimeout(300);
+    const word = await i.word(14, 'MAX_ATTEMPTS');
+    await p.mouse.move(word.x - 3, word.y); await p.mouse.move(word.x, word.y);
+    await expect(p.getByRole('tooltip')).toContainText('Attempts allowed');
+    await shot('04-hover');
+    await p.mouse.move(width / 2, 12);
+    const ci = p.getByRole('article', { name: 'ci annotation' }), ai = p.getByRole('article', { name: 'ai annotation' });
+    await control('Fail a test on a line');
+    await expect(p.getByRole('main').getByRole('button').filter({ hasText: 'Show it' })).toBeVisible();
+    await shot('04-arrived');
+    await p.getByRole('main').getByRole('button').filter({ hasText: 'Show it' }).click();
+    await expect(ci).toContainText('60118');
+    await ci.getByRole('button', { name: 'Ask about this' }).click();
+    await k.type('Why does this fail?'); await k.press('Enter');
+    await expect(ci.getByRole('button', { name: 'Use as comment' })).toBeVisible({ timeout: 15_000 });
+    await shot('04-asked');
+    await ai.getByRole('button', { name: 'Accept' }).click();
+    await expect(drafts).toHaveCount(1);
+    await shot('04-accepted');
+
+    // 5. Generate a walkthrough and follow its links.
+    await i.menu('Back');
+    await i.row('Stop duplicate sends').getByRole('button', { name: 'Generate' }).click();
+    const ready = i.row('Stop duplicate sends').getByRole('button', { name: 'Ready' });
+    await expect(ready).toBeVisible({ timeout: 20_000 });
+    await ready.click();
+    await h1('Stop duplicate sends when two workers wake together');
+    await p.getByRole('main').getByRole('link').last().click();
+    await expect.poll(() => p.evaluate(() => [...document.querySelectorAll('diffs-container')].some((h) => h.shadowRoot!.querySelector('[data-line][data-lit]')))).toBe(true);
+    await shot('05-walkthrough');
+    await i.menu('Back');
+
+    // 6. Comment, reply, suggest an edit, approve. 7. Refused first, then sent.
+    await i.row(RETRY).getByRole('link').click();
+    await open('retry.ts');
+    await i.comment(17, 'Should this come after the log line?');
+    const thread = p.getByRole('article', { name: 'Thread by Tomás Rey' });
+    await thread.getByRole('button', { name: 'Reply' }).first().click();
+    await k.type('Good, that covers it.'); await k.press('Enter');
+    await expect(thread).toContainText('Good, that covers it.');
+    await shot('06-drafts');
+    await open('limits.ts');
+    await i.view('Suggest edit');
+    await p.getByLabel('Edit src/config/limits.ts').click();
+    await k.press('Meta+ArrowUp'); await k.press('End'); await k.type(' Ask before raising it.');
+    await i.button('Add as draft suggestion').click();
+    await expect(p.getByText('Saved as a draft')).toBeVisible();
+    await shot('06-suggest');
+    await i.view('Unified');
+    await next('Is refused');
+    const panel = await i.submit({ approve: true, summary: 'Nice work.' });
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await shot('07-refused');
+    await expect(p.getByText(/You approved just now/)).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Submit again' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(w.getByText('Ask before raising it').first()).toBeVisible();
+    await w.waitForTimeout(200);
+    await w.screenshot({ path: `${dir}/06-controls.png`, scale: 'css' });
+    await expect(drafts).toHaveCount(0);
+    await shot('07-sent');
+
+    // 8. A commit, a failed check and a merge, with the review open and in the inbox.
+    await control('Push a commit');
+    await expect(p.getByRole('main').getByRole('button').filter({ hasText: /new commit|New commit|changed|Show/ }).first()).toBeVisible();
+    await shot('08-review');
+    await i.menu('Back');
+    await control('Fail a check');
+    await control('Merge one');
+    await expect(p.getByText(/merged/i).first()).toBeVisible();
+    await shot('08-inbox');
+
+    // 9. Disconnect, keep reading and searching, reconnect.
+    await control('Disconnect');
+    await expect(i.button('Live updates on')).toHaveCount(0);
+    await i.search('signing keys');
+    await expect(p.getByRole('option').first()).toContainText('Rotate signing keys');
+    await shot('09-search');
+    await k.press('Enter');
+    await expect(p.locator('diffs-container')).toBeVisible();
+    await shot('09-reading');
+    await i.menu('Back');
+    await control('Connect again');
+    await expect(i.button('Live updates on')).toBeVisible({ timeout: 15_000 });
+
+    // 10. Clear the inbox.
+    await i.button(/^Needs your review/).first().click();
+    await p.getByRole('list', { name: 'Pull requests' }).waitFor();
+    for (let n = 0; n < 12 && await p.getByRole('listitem').count(); n++) { await k.press('e'); await p.waitForTimeout(150); }
+    await expect(p.getByText('You’re all caught up')).toBeVisible();
+    await p.waitForTimeout(300);
+    await shot('10-confetti');
+    await expect(dialog).toHaveCount(0);
+  });
+}

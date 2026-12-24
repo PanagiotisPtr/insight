@@ -28,7 +28,7 @@
 .savedRow:is(:hover, :focus-within) .cnt { opacity: 0; }
 .rename { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 6px; background: var(--ground); outline: 0; font-weight: 500; }
 
-.list { flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); overflow: hidden; }
+.list { flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); overflow: hidden; container-type: inline-size; }
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; padding: 0 20px; }
 .top h1 { font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -.005em; }
 .top > span { flex: 1; color: var(--mid); }
@@ -72,7 +72,7 @@
 .row:hover .tick, .tick:focus-visible { opacity: 1; } .row:hover .time { opacity: 0; }
 .tick:focus-visible + .time { opacity: 0; }
 
-.peek { flex: 0 0 468px; min-width: 0; display: flex; flex-direction: column; gap: 24px; padding: 20px 24px; border-left: 1px solid var(--soft); background: var(--panel); overflow-y: auto; }
+.peek { flex: 0 5 468px; min-width: 380px; display: flex; flex-direction: column; gap: 24px; padding: 20px 24px; border-left: 1px solid var(--soft); background: var(--panel); overflow-y: auto; }
 .first { display: flex; flex-direction: column; gap: 8px; }
 .by { display: flex; align-items: center; gap: 10px; line-height: 1.35; } .by > div { flex: 1; min-width: 0; } .by b { display: block; font-weight: 500; } .by span { color: var(--mid); }
 .first h2 { font-size: 19px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
@@ -114,6 +114,8 @@
   .extra[data-open='true'] { display: flex; }
   .extra .title, .extra .lbl, .extra .cnt { display: block !important; } .extra .dot { display: none; }
   .extra .vw { width: 100%; justify-content: flex-start; min-height: 42px; padding: 0 12px; font-size: 14px; } .extra .set { margin-top: 4px; }
+}
+/* Too narrow for columns next to a readable title: the numbers go below it. */
+@container (max-width: 600px) {
   .th { display: none; } .row { flex-wrap: wrap; padding-left: 16px; padding-right: 16px; } .vals { width: 100%; padding-left: 40px; } .c1 { width: 62px; } .vals .c4 { flex: 1; }
-  .name { text-wrap: pretty; }
 }

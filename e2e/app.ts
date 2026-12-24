@@ -26,8 +26,8 @@ export class Insight {
   async start() {
     const packed = process.env.INSIGHT_APP;
     this.app = await _electron.launch({
-      executablePath: packed ? join(packed, 'Contents/MacOS/Insight') : require('electron') as unknown as string,
-      args: [...(packed ? [] : [join(root, 'dist/app')]), ...this.args],
+      executablePath: process.env.INSIGHT_EXEC ?? (packed ? join(packed, 'Contents/MacOS/Insight') : require('electron') as unknown as string),
+      args: [...(packed || process.env.INSIGHT_EXEC ? [] : [join(root, 'dist/app')]), ...this.args],
       env: { ...process.env as Record<string, string>, INSIGHT_DATA: this.data, INSIGHT_TEST: '1', MOCK_SPEED: '0.15', ...this.env },
     });
     this.page = await this.app.firstWindow();

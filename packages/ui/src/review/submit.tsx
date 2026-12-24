@@ -51,7 +51,7 @@ export function Decide({ id, detail, boot, open, setOpen }: { id: string; detail
       <button type="button" className={css.approve} aria-pressed={on || approved} title={on ? 'Sent when you submit. Click to undo.' : 'Adds your approval to the review'} onClick={() => void set({ approving: !on, decision: 'comment' })}><Icon name="check" size={13} width={1.8} />{approved && !on ? 'Approved' : 'Approve'}</button>
       <button type="button" className={css.submitBtn} aria-expanded={open} onClick={() => setOpen(!open)}>{sending ? 'Submitting' : 'Submit review'}{sending ? <Spinner size={12} /> : n > 0 && <span className={css.count}>{n}</span>}</button>
       {open && (
-        <div className={css.submit} role="dialog" aria-label="Submit review">
+        <div className={css.submit} data-submit={id} role="dialog" aria-label="Submit review">
           <div>
             <div className={css.fact}><span data-tone={on ? 'good' : asking ? 'bad' : ''}><Icon name={on ? 'check' : asking ? 'cross' : 'minus'} width={1.7} /></span><b>{on ? 'Approve' : asking ? 'Request changes' : 'Not approving'}</b><Close onClick={() => setOpen(false)} /></div>
             <div className={css.fact}><span><Icon name="comment" width={1.3} /></span><b>{n === 0 ? 'No comments to publish' : n === 1 ? '1 comment will be published' : `${n} comments will be published`}</b></div>

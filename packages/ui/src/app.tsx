@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Boot, Filter, Side, ViewId } from '@insight/engine';
 import type { Command, Setup } from '@insight/mac/bridge';
 import { cache, useBoot } from './data.ts';
@@ -53,7 +54,8 @@ function Main({ setup }: { setup: Setup }) {
     setPlace((p) => ({ ...p, filter: filter.chips.length || filter.text ? filter : null, selected: null }));
     go({ at: 'inbox' });
   }, [go]);
-  const openSearch = useCallback((filter?: Filter) => setSearch({ filter: filter ?? { chips: [], text: '' } }), []);
+  // On screen before the next key press, so that nothing you type gets lost.
+  const openSearch = useCallback((filter?: Filter) => flushSync(() => setSearch({ filter: filter ?? { chips: [], text: '' } })), []);
 
   const latest = useRef({ screen, place });
   latest.current = { screen, place };

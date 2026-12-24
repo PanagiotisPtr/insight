@@ -335,7 +335,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
 
   const setStyle = (diffStyle: 'unified' | 'split') => { setEdit(false); if (settings.diffStyle !== diffStyle) void act('setSettings', { diffStyle }); };
   run.current = (c) => {
-    if (c === 'file') setOpening(true);
+    if (c === 'file') flushSync(() => setOpening(true));
     else if (c === 'find') openFind();
     else if (c === 'findNext') { if (find) next(1); else openFind(); }
     else if (c === 'findPrevious') { if (find) next(-1); else openFind(); }

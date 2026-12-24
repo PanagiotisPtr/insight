@@ -74,6 +74,18 @@ test('something new is findable by text within two seconds', async () => {
   expect(Date.now() - start).toBeLessThan(2000);
 });
 
+test('while the index is behind, titles are found and the answer says that it is not complete', async () => {
+  await indexed();
+  k.engine.search['meili']!.call = () => Promise.resolve({ hits: [], estimatedTotalHits: 0 }) as never;
+  k.engine.store.queueEverything();
+  expect(await hits('webhook backoff')).toMatchObject({ hits: [{ row: { id: RELAY } }], total: 1, textUnavailable: true });
+  expect(await hits('runbook')).toMatchObject({ hits: [], textUnavailable: true });
+  delete (k.engine.search['meili'] as { call?: unknown }).call;
+  k.engine.search.wake();
+  await indexed();
+  expect((await hits('runbook')).textUnavailable).toBeUndefined();
+});
+
 test('the index can be thrown away and comes back the same', async () => {
   await indexed();
   const words = ['retry', 'backoff', 'Delay', 'priya', 'limit', 'token'];
