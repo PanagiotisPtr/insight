@@ -24,6 +24,8 @@ const [folder] = await packager({
   asar: { unpackDir: 'node_modules/better-sqlite3' }, extraResource: [search], ...(existsSync(icon) ? { icon } : {}),
 });
 const built = join(folder!, 'Insight.app');
+// Electron asks for these by default. Insight uses none of them.
+for (const what of ['AudioCapture', 'BluetoothAlways', 'BluetoothPeripheral', 'Camera', 'Microphone']) run('plutil', '-remove', `NS${what}UsageDescription`, join(built, 'Contents/Info.plist'));
 const sign = (path: string) => run('codesign', '--force', '--sign', '-', '--timestamp=none', path);
 // From the inside out: a signature covers what it contains.
 sign(join(built, 'Contents/Resources/meilisearch'));

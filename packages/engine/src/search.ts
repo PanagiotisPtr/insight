@@ -57,7 +57,7 @@ export class Search {
   async rebuild() {
     const m = this.meili!;
     this.store.setMeta('index_version', null);
-    await m.write('DELETE', '/indexes/insight').catch(() => {});
+    if (await this.hasIndex()) await m.write('DELETE', '/indexes/insight');
     await m.write('POST', '/indexes', { uid: 'insight', primaryKey: 'id' });
     await m.write('PATCH', '/indexes/insight/settings', {
       searchableAttributes: ['title', 'text', 'names', 'path', 'who'],
