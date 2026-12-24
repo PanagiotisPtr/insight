@@ -1,1 +1,1 @@
-{ "name": "@insight/mac", "version": "0.1.0", "private": true, "type": "module" }
+{"name":"@insight/mac","version":"0.1.0","private":true,"type":"module","exports":{"./bridge":"./src/bridge.ts"},"dependencies":{"@insight/engine":"workspace:*","@insight/mock-client":"workspace:*"}}

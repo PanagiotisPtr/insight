@@ -168,6 +168,7 @@ export function createEngine(options: EngineOptions) {
     },
   };
 }
+export { UserError };
 export type Engine = ReturnType<typeof createEngine>;
 type Api = Engine['api'];
 export type ActionName = keyof Api;

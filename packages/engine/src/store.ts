@@ -359,6 +359,9 @@ export class Store {
     });
   }
 
+  /** The number on the Dock icon. */
+  unread() { return this.db.get<{ n: number }>(`SELECT count(*) AS n FROM inbox i JOIN pulls p ON p.id = i.pull_id WHERE ${UNREAD}`)!.n; }
+
   markSeen(id: string) {
     return this.db.run('UPDATE inbox SET seen = wake WHERE pull_id = ? AND seen <> wake', id).changes > 0;
   }
