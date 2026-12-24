@@ -72,16 +72,17 @@ function prose(path: string, noun: string, seed: number): FileText {
   };
 }
 
-const HUGE_FILES = 50;
-const HUGE_BLOCKS = 200;
-/** 100,000 changed lines in 50 files. Written directly, because comparing this much text is slow. */
+export const HUGE_FILES = 3000;
+/** One file is very long, because that is the hardest thing to draw. The others share the rest evenly. */
+const blocksIn = (file: number) => (file === 0 ? 4001 : 2);
+/** 100,000 changed lines in 3,000 files. Written directly, because comparing this much text is slow. */
 export function huge(only?: string): { change: FileChange; text: FileText }[] {
   const out = [];
   for (let f = 0; f < HUGE_FILES; f++) {
-    const path = `src/generated/table-${String(f + 1).padStart(2, '0')}.ts`;
+    const path = `src/generated/${String(Math.floor(f / 100)).padStart(2, '0')}/table-${String(f + 1).padStart(4, '0')}.ts`;
     if (only !== undefined && path !== only) continue;
     const patch: string[] = [], before: string[] = [], after: string[] = [];
-    for (let b = 0; b < HUGE_BLOCKS; b++) {
+    for (let b = 0; b < blocksIn(f); b++) {
       const same = [`export const group${b} = [`, `  // Rows ${b * 5} to ${b * 5 + 4}`, `  'start',`];
       const minus = Array.from({ length: 5 }, (_, i) => `  { id: ${b * 5 + i}, name: 'row ${b}-${i}', weight: ${(b * 7 + i) % 100} },`);
       const plus = Array.from({ length: 5 }, (_, i) => `  { id: ${b * 5 + i}, name: 'row ${b}-${i}', weight: ${(b * 7 + i) % 100}, region: 'eu-${1 + (b + i) % 3}' },`);
@@ -92,7 +93,7 @@ export function huge(only?: string): { change: FileChange; text: FileText }[] {
       after.push(...same, ...plus, ...end);
     }
     out.push({
-      change: { path, status: 'modified' as const, additions: HUGE_BLOCKS * 5, deletions: HUGE_BLOCKS * 5, patch: patch.join('\n') + '\n' },
+      change: { path, status: 'modified' as const, additions: blocksIn(f) * 5, deletions: blocksIn(f) * 5, patch: patch.join('\n') + '\n' },
       text: { path, old: before.join('\n') + '\n', new: after.join('\n') + '\n' },
     });
   }

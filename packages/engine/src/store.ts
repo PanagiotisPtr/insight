@@ -29,7 +29,7 @@ const SELECT = `SELECT p.id, p.revision, p.files_revision, p.data, i.view, i.men
   FROM pulls p JOIN inbox i ON i.pull_id = p.id LEFT JOIN walkthroughs w ON w.pull_id = p.id`;
 
 const VIEW_WHERE: Record<ViewId, string> = {
-  review: `i.view = 'review'`, waiting: `i.view = 'waiting'`, done: `i.view = 'done'`, mentions: 'i.mention = 1',
+  review: `i.view = 'review'`, mentions: 'i.mention = 1', waiting: `i.view = 'waiting'`, done: `i.view = 'done'`,
 };
 const UNREAD = `i.seen <> i.wake AND (i.view = 'review' OR i.mention = 1)`;
 
@@ -420,7 +420,7 @@ export class Store {
   // ---- Drafts and submitting ----
 
   drafts(id: string): Draft[] {
-    return this.db.all<{ id: string; created_at: number; data: string }>('SELECT * FROM drafts WHERE pull_id = ? ORDER BY created_at, id', id)
+    return this.db.all<{ id: string; created_at: number; data: string }>('SELECT * FROM drafts WHERE pull_id = ? ORDER BY created_at, rowid', id)
       .map((r) => ({ id: r.id, createdAt: r.created_at, ...(JSON.parse(r.data) as DraftData) }));
   }
 

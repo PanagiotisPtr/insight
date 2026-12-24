@@ -52,14 +52,16 @@ export function place(pull: PullRequest, threads: Thread[], me: Reviewer, done: 
 /** The newest comment that names the reviewer, or answers one of theirs, and that they have not answered since. */
 export function lastMention(threads: Thread[], me: Reviewer) {
   let best: { id: string; at: string; body: string; reply: boolean; author: string } | null = null;
-  const names = [me.id, me.name].map((n) => '@' + n.toLowerCase());
+  const names = [me.id, me.name].map((n) => n.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
+  // "@sam" but not "@samantha" or "x@sam.example".
+  const named = new RegExp(`(?<![\\p{L}\\p{N}_.-])@(?:${names})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'iu');
   for (const t of threads) {
     const own = new Set(t.comments.filter((c) => c.author.id === me.id).map((c) => c.id));
     const lastOwn = t.comments.filter((c) => own.has(c.id)).map((c) => c.createdAt).sort().at(-1) ?? '';
     for (const c of t.comments) {
       if (c.author.id === me.id || c.createdAt < lastOwn) continue;
       const reply = c.parentId !== undefined && own.has(c.parentId);
-      if (!reply && !names.some((n) => c.body.toLowerCase().includes(n))) continue;
+      if (!reply && !named.test(c.body)) continue;
       if (!best || c.createdAt > best.at) best = { id: c.id, at: c.createdAt, body: c.body, reply, author: c.author.name };
     }
   }

@@ -83,7 +83,7 @@ run({
   },
   async 'revision/files'({ pullRequest, revision, page }) {
     needOnline();
-    const all = files(pullRequest, revision), from = Number(page ?? 0), to = from + 25;
+    const all = files(pullRequest, revision), from = Number(page ?? 0), to = from + 250;
     return { files: all.slice(from, to), nextPage: to < all.length ? String(to) : null };
   },
   async 'file/content'({ pullRequest, revision, path, side }) {

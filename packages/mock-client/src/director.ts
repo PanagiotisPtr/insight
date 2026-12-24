@@ -135,7 +135,7 @@ export class Director {
     const id = 'acme/relay#9000';
     if (this.world.pulls.has(id)) throw new Error('The large pull request is already in your inbox.');
     this.world.commit({ code: { pull: id, revision: 'r1', files: 'huge' }, changes: [{ type: 'pullRequest.set', pullRequest: {
-      id, repo: 'acme/relay', number: 9000, title: 'Add a region to every row of the lookup tables', author: jonas, state: 'open', summary: 'Generated code. 100,000 changed lines in 50 files.', sourceBranch: 'jonas/regions', targetBranch: 'main', revision: 'r1',
+      id, repo: 'acme/relay', number: 9000, title: 'Add a region to every row of the lookup tables', author: jonas, state: 'open', summary: 'Generated code. 100,000 changed lines in 3,000 files.', sourceBranch: 'jonas/regions', targetBranch: 'main', revision: 'r1',
       createdAt: now(), updatedAt: now(), additions: 50_000, deletions: 50_000, reviewRequests: [{ person: sam.id, label: 'Review requested' }], approvals: { given: 0, needed: 1 }, checks: { passed: 42, failed: 0, total: 42 },
       packages: ['@acme/delivery'], fields: { team: ['Delivery'] }, details: [{ label: 'CI', value: 'All 42 checks passed', tone: 'good' }],
     } }] });

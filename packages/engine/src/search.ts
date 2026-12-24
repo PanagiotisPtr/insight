@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Chip, Filter, InboxPage, SearchHit, SearchRequest, SearchResponse } from './api-types.ts';
+import type { Chip, Filter, InboxPage, SavedView, SearchHit, SearchRequest, SearchResponse } from './api-types.ts';
 import type { Meili } from './meili.ts';
 import { patchLines } from './patch.ts';
 import type { Store } from './store.ts';
@@ -26,6 +26,8 @@ export const codeWords = (s: string) =>
 
 /** Free text comes from Meilisearch. Filters and counts always come from SQLite. */
 export class Search {
+  /** Results may be different now. */
+  onChange: () => void = () => {};
   private store: Store;
   private meili: Meili | null = null;
   private busy = false;
@@ -37,9 +39,11 @@ export class Search {
     this.log = log;
   }
 
+  /** Called every time Meilisearch starts, also after it crashed. */
   async use(meili: Meili) {
     this.meili = meili;
     if (this.store.meta('index_version') !== INDEX_VERSION || !(await this.hasIndex())) await this.rebuild();
+    this.onChange();
     this.wake();
   }
 
@@ -96,6 +100,7 @@ export class Search {
       // Old documents go last, so a pull request is never missing from search while it is updated.
       await this.meili!.write('POST', '/indexes/insight/documents/delete', { filter: stale.join(' OR ') });
       this.store.indexed(batch);
+      this.onChange();
     }
   }
 
@@ -165,6 +170,15 @@ export class Search {
     const ids = await this.ids(filter.chips, text, 1000);
     const rows = this.store.rows(ids).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return { rows: rows.slice(0, limit), total: rows.length, unread: rows.filter((r) => r.unread).length };
+  }
+
+  /** Saved views, with counts for the ones that include text too. */
+  async savedViews(): Promise<SavedView[]> {
+    return Promise.all(this.store.savedViews().map(async (v) => {
+      if (!v.filter.text.trim()) return v;
+      const page = await this.inbox(v.filter, 0);
+      return { ...v, count: page.total, unread: page.unread };
+    }));
   }
 
   private async ids(chips: Chip[], text: string, limit: number) {

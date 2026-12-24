@@ -54,11 +54,15 @@ export class Host {
     const child: ChildProcess = spawn(file, args, { detached: true, stdio: ['pipe', 'line' in command ? 'ignore' : 'pipe', 'pipe', 'line' in command ? 'pipe' : 'ignore'], env: { ...process.env, ...env } });
     this.child = child;
     const started = Date.now();
-    child.stderr!.setEncoding('utf8').on('data', (t: string) => t.split('\n').filter(Boolean).forEach((l) => this.log(l)));
-    child.on('error', (e) => this.log(e.message));
-    child.on('exit', () => {
+    let lastWords = '';
+    child.stderr!.setEncoding('utf8').on('data', (t: string) => t.split('\n').filter(Boolean).forEach((l) => { lastWords = l; this.log(l); }));
+    child.on('error', (e) => { lastWords = e.message; this.log(e.message); });
+    // "close" comes after the last of its output, also when it could not start at all.
+    child.on('close', (code, signal) => {
       if (this.child === child) this.child = null;
       if (this.stopping) return;
+      const why = lastWords || (signal ? `It was stopped by ${signal}.` : `It ended with code ${code}.`);
+      this.setConnection({ state: 'offline', message: `The client stopped. ${why}`.slice(0, 300), syncing: false });
       this.failures = Date.now() - started > 10_000 ? 0 : this.failures + 1;
       const delay = Math.min(30_000, 250 * 2 ** Math.min(this.failures, 7));
       setTimeout(() => { if (!this.stopping && !this.child) this.launch(command, env); }, delay);

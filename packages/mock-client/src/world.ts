@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Annotation, ChangeInput, FileChange, Person, PullRequest, SubmitResult, Thread } from '@insight/client-sdk';
 import * as content from './content.ts';
@@ -91,7 +91,9 @@ export class World {
     this.seed(base, extra);
     if (file) {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, [{ base, extra }, ...entries].map((e) => JSON.stringify(e)).join('\n') + '\n');
+      // Written beside it and moved, because being killed halfway must not lose what happened.
+      writeFileSync(`${file}.new`, [{ base, extra }, ...entries].map((e) => JSON.stringify(e)).join('\n') + '\n');
+      renameSync(`${file}.new`, file);
     }
     for (const e of entries) this.apply(e);
   }

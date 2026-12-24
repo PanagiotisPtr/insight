@@ -6,11 +6,12 @@ import { Chat, MAIN_CONVERSATION } from './chat.ts';
 import { openDb } from './db.ts';
 import { FileLoader } from './files.ts';
 import { Host } from './host.ts';
+import { Meili } from './meili.ts';
 import { Reviews, UserError } from './reviews.ts';
 import { Search } from './search.ts';
 import { BUILT_IN_FILTERS, Store } from './store.ts';
 
-export type EngineOptions = { dbFile: string; log?: (line: string) => void };
+export type EngineOptions = { dbFile: string; search?: { binary: string; dir: string }; log?: (line: string) => void };
 
 const chips = z.array(z.object({ key: z.string(), value: z.string() })).max(50);
 const filter = z.object({ chips, text: z.string().max(500) });
@@ -43,10 +44,17 @@ export function createEngine(options: EngineOptions) {
   const search = new Search(store, log);
   const chat = new Chat(store, host, bus);
   const reviews = new Reviews(store, host);
+  let stopSearch = async () => {};
 
   host.onChange = () => { files.wake(); search.wake(); };
   host.onReady = () => { files.wake(); reviews.checkUnknown(); };
   files.onLoaded = () => search.wake();
+  if (options.search) {
+    const meili = new Meili(options.search.binary, options.search.dir, log);
+    meili.onReady = () => void search.use(meili).catch((e: Error) => log(`Search could not start: ${e.message}`));
+    void meili.start();
+    stopSearch = () => meili.stop();
+  }
 
   const pullOf = (id: string) => {
     const pull = store.pull(id);
@@ -55,16 +63,18 @@ export function createEngine(options: EngineOptions) {
   };
   const id = z.string().min(1);
   const refresh = () => bus.emit({ type: 'boot' });
+  // Counts of views that include text depend on the index.
+  search.onChange = () => { if (store.savedViews().some((v) => v.filter.text)) { refresh(); bus.emit({ type: 'inbox' }); } };
   /** Checks the input, then runs. This list is everything the window can ask for. */
   const action = <I extends z.ZodType, O>(input: I, run: (input: z.output<I>, signal: AbortSignal) => O | Promise<O>) => ({ input, run });
   const none = z.undefined();
 
   const api = {
-    boot: action(none, (): Boot => {
+    boot: action(none, async (): Promise<Boot> => {
       const info = store.clientInfo();
       return {
         client: host.connection, reviewer: info?.reviewer ?? null, clientName: info?.client.name ?? null, capabilities: host.capabilities,
-        sources: info?.sources ?? [], settings: store.settings(), views: store.viewCounts(), saved: store.savedViews(),
+        sources: info?.sources ?? [], settings: store.settings(), views: store.viewCounts(), saved: await search.savedViews(),
         filters: [...BUILT_IN_FILTERS, ...(info?.fields ?? []).filter((f) => !BUILT_IN_FILTERS.some((b) => b.key === f.key))],
       };
     }),
@@ -151,7 +161,9 @@ export function createEngine(options: EngineOptions) {
       return a.run(a.input.parse(input), signal);
     },
     async close() {
-      await host.stop();
+      await Promise.all([host.stop(), stopSearch()]);
+      // Answers and reviews that were cut off write down how they ended first.
+      await new Promise((r) => setImmediate(r));
       db.close();
     },
   };

@@ -48,8 +48,8 @@ Panagiotis wants exceptional speed, flawless UX, and a finished app to test at t
 
 ## Left
 
-1. Tests for the engine with the mock client: kill the client 100 times during a sync and lose nothing, resume and snapshot, every inbox rule, each submission outcome (accepted, partial, rejected, lost, crash and restart), search, migrations, and that Meilisearch stops when Insight is killed (`meili.ts` uses a small shell wrapper for this).
-2. Counts of saved views that include free text are 0 in `store.savedViews`. Ask `search` for them.
+1. (Done: `npx vitest run`, 54 tests, including 100 kills of the client and 100 of Insight.) Tests for the engine with the mock client: kill the client 100 times during a sync and lose nothing, resume and snapshot, every inbox rule, each submission outcome (accepted, partial, rejected, lost, crash and restart), search, migrations, and that Meilisearch stops when Insight is killed (`meili.ts` uses a small shell wrapper for this).
+2. (Done.) Counts of saved views that include free text are 0 in `store.savedViews`. Ask `search` for them.
 3. `packages/mac` (main, preload, engine process, menus, Dock, notifications, Demo Controls) and `scripts/dev.ts`, `build.ts`, `package.ts`.
 4. `packages/ui`: all screens, plus loading, empty, error and offline states.
 5. `packages/conformance`, `docs/client-guide.md` and a minimal client in Python that passes conformance.

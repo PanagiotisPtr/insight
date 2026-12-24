@@ -47,7 +47,7 @@ export function firstChange(f: FileText) {
 export function walkthrough(world: World, pullId: string, revision: string): string {
   const pull = world.pulls.get(pullId)!;
   const files = world.files(pullId, revision);
-  if (files === 'huge') return `# ${pull.title}\n\nThis is a generated table, so there is little to read. Every row gained a region.\n\n[table-01.ts:4-8](src/generated/table-01.ts#L4-L8)`;
+  if (files === 'huge') return `# ${pull.title}\n\nThis is a generated table, so there is little to read. Every row gained a region.\n\n[table-0001.ts:4-8](src/generated/00/table-0001.ts#L4-L8)`;
   const parts = (files ?? []).filter((f) => f.new !== null).map((f) => {
     const from = firstChange(f), total = f.new!.split('\n').length - 1, to = Math.min(total, from + 11);
     const what = f.old === null ? 'This file is new.' : /test/.test(f.path) ? 'The tests follow the new behavior.' : 'This part changed.';
