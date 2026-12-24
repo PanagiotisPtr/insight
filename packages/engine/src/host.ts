@@ -200,7 +200,7 @@ export class Host {
       } catch { /* already gone */ }
     };
     const soft = setTimeout(() => kill('SIGTERM'), 500);
-    const hard = setTimeout(() => kill('SIGKILL'), 3000);
+    const hard = setTimeout(() => kill('SIGKILL'), 1500); // With the two seconds above, sooner than the app gives up on the engine.
     await gone;
     clearTimeout(soft);
     clearTimeout(hard);

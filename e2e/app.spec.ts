@@ -153,6 +153,21 @@ test('closing the app leaves no process behind', async ({ insight: i }) => {
   await i.start();
 });
 
+test('closing the app also ends a client that hangs', async ({ insight: i }) => {
+  await i.ready();
+  const children = (pid: string) => { try { return execFileSync('pgrep', ['-P', pid], { encoding: 'utf8' }).trim().split('\n'); } catch { return []; } };
+  const client = children(String(i.app.process().pid)).flatMap(children).find((pid) => /mock/.test(execFileSync('ps', ['-o', 'command=', '-p', pid], { encoding: 'utf8' })))!;
+  expect(client).toBeTruthy();
+  process.kill(Number(client), 'SIGSTOP');
+  try {
+    await i.stop();
+    await expect.poll(() => { try { process.kill(Number(client), 0); return 'running'; } catch { return 'gone'; } }).toBe('gone');
+  } finally {
+    try { process.kill(Number(client), 'SIGKILL'); } catch { /* It is gone, as it should be. */ }
+    await i.start();
+  }
+});
+
 test('Demo Controls shows what the client received', async ({ insight: i }) => {
   await i.ready();
   const [w] = await Promise.all([i.app.waitForEvent('window'), i.menu('Demo Controls')]);
