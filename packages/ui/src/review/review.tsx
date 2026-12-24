@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as Key, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type { Boot, DraftData, PanelPlace, Settings, Suggestion } from '@insight/engine';
 import type { Nav, ReviewCommand, Target } from '../app.tsx';
 import { ago, Back, bits, Button, ChoiceMenu, dialogOpen, Empty, Icon, SearchButton, Segments, Spinner, typing, useClock, type Choice } from '../bits.tsx';
@@ -89,6 +90,8 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   const [glow, setGlow] = useState<{ from: Spot; to: number; stay?: boolean } | null>(null);
   const [here, setHere] = useState<string | null>(null);
   const [whole, setWhole] = useState<Map<string, Whole>>(new Map());
+  /** Files that show every line, not just the changed parts. */
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const [cursor, setCursor] = useState<{ spot: Spot; word: number } | null>(null);
   const diff = useRef<DiffHandle>(null);
   const pane = useRef<HTMLDivElement>(null);
@@ -97,7 +100,8 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   const wide = useWide();
 
   const wholeKey = `${revision} ${path}`;
-  const full = path ? whole.get(wholeKey) ?? null : null;
+  const contents = path ? whole.get(wholeKey) ?? null : null;
+  const full = opened.has(wholeKey) ? contents : null;
   const lines = useMemo(() => (patch === null ? NO_LINES : full?.after ? wholeLines(patch, full.after) : linesOf(patch)), [patch, full]);
   const inDiff = useMemo(() => {
     const s = new Set<string>();
@@ -112,10 +116,11 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     const [before, after] = await Promise.all([f?.status === 'added' ? null : get('old', p), f?.status === 'deleted' ? null : get('new', p)]);
     return { before, after };
   }, [files, id]);
-  const expand = useCallback(async (p: string) => {
+  const fetchWhole = useCallback(async (p: string) => {
     const w = await load(p);
     setWhole((m) => new Map(m).set(`${revision} ${p}`, w));
   }, [load, revision]);
+  const expand = useCallback(async (p: string) => { await fetchWhole(p); setOpened((s) => new Set(s).add(`${revision} ${p}`)); }, [fetchWhole, revision]);
 
   // ---- Going to a place ----
 
@@ -280,9 +285,10 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     seek(matches[round]);
   }, [find, matches, counts, files, path, seek, setPath]);
   const openFind = () => {
-    setEdit(false);
-    setFind((f) => f ?? { ...lastFind, at: 0 });
-    requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select(); });
+    // On screen before the next key press, so that nothing you type gets lost.
+    flushSync(() => { setEdit(false); setFind((f) => f ?? { ...lastFind, at: 0 }); });
+    findBox.current?.focus();
+    findBox.current?.select();
   };
   const closeFind = () => { if (find) setLastFind({ q: find.q, exact: find.exact, all: find.all }); setFind(null); pane.current?.focus({ preventScroll: true }); };
 
@@ -399,7 +405,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   ];
   const walk = fresh.row.walkthrough;
   const saved = detail.drafts.filter((d): d is CommentDraft & { suggestion: Suggestion } => isSuggestion(d) && d.path === path);
-  const wholeError = useWholeForEdit(edit, path, full, expand);
+  const wholeError = useWholeForEdit(edit, path, contents, fetchWhole);
   const showLine = (n: number) => goTo(path!, { side: 'new', line: n });
 
   return (
@@ -409,7 +415,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
           <Back label="Back to inbox" onClick={nav.back} />
           <div className={`${css.name} ${bits.grab}`}>
             <h1 className={css.title} title={pull.title}>{pull.title}</h1>
-            <div className={`${css.sub} cut`}>{pull.repo} #{pull.number} by {pull.author.name}, from <code>{pull.sourceBranch}</code> into <code>{pull.targetBranch}</code>{status}</div>
+            <div className={`${css.sub} cut`} title={`${pull.repo} #${pull.number} by ${pull.author.name}, from ${pull.sourceBranch} into ${pull.targetBranch}`}>{pull.repo} #{pull.number} by {pull.author.name}, from <code>{pull.sourceBranch}</code> into <code>{pull.targetBranch}</code>{status}</div>
           </div>
           <SearchButton className={css.srch} onClick={() => nav.openSearch()} />
           <div className={css.brk} />
@@ -444,8 +450,8 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
             )}
             {news && !edit && <button type="button" className={css.news} onClick={reveal}><span role="status">{news.who && <b>{news.who}</b>} {news.what}</span><span>{news.action}</span></button>}
             {!file || !path ? <Empty>This pull request changes no files.</Empty>
-              : edit ? (full?.after != null
-                ? <Suggest key={wholeKey} path={path} storageKey={`edit ${id} ${wholeKey}`} original={full.after} saved={saved.map((d) => d.suggestion)} onSave={async (list) => {
+              : edit ? (contents?.after != null
+                ? <Suggest key={wholeKey} path={path} storageKey={`edit ${id} ${wholeKey}`} original={contents.after} saved={saved.map((d) => d.suggestion)} onSave={async (list) => {
                   for (const d of saved) if (!(await dropDraft(id, d.id))) return false;
                   for (const s of list) if (!(await addComment({ type: 'comment', path, side: 'new', line: s.endLine, body: '', suggestion: s }))) return false;
                   return true;

@@ -26,7 +26,7 @@
 .reply { display: flex; align-items: flex-end; gap: 6px; margin-top: 10px; padding: 4px 4px 4px 11px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); }
 .reply textarea { flex: 1; min-width: 0; height: 28px; max-height: 200px; padding: 4px 0; border: 0; outline: 0; background: transparent; resize: none; field-sizing: content; line-height: 20px; }
 .reply button { height: 28px; }
-.compose { padding: 12px; max-width: 616px; border-color: var(--accent); display: flex; flex-direction: column; gap: 10px; }
+.compose { scroll-margin: 16px; padding: 12px; max-width: 616px; border-color: var(--accent); display: flex; flex-direction: column; gap: 10px; }
 .compose textarea { border: 0; outline: 0; resize: vertical; background: transparent; line-height: 1.45; min-height: 58px; }
 .compose > div { display: flex; gap: 8px; justify-content: flex-end; }
 .fold { display: flex; align-items: center; gap: 8px; align-self: flex-start; margin: 6px 18px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--mid); }

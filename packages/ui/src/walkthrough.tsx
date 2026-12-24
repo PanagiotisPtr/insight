@@ -114,7 +114,6 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
       <header className={bits.head}>
         <Back label="Back" onClick={nav.back} />
         <div className={`${css.name} ${bits.grab}`}><h1>Walkthrough</h1><div className="cut">{detail ? `${detail.pull.repo} #${detail.pull.number} by ${detail.pull.author.name}` : ''}</div></div>
-        <Button onClick={() => nav.open(id)}>Open review</Button>
       </header>
       {!detail ? <Wait>Opening the walkthrough</Wait> : !text ? (
         <Empty title={state === 'busy' ? 'Writing a walkthrough' : 'No walkthrough yet'}>

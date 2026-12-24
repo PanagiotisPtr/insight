@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { Suggestion } from '@insight/protocol';
-import type { Boot, LiveEvent } from './api-types.ts';
+import type { Boot, Filter, LiveEvent } from './api-types.ts';
 import { Bus } from './bus.ts';
 import { Chat, MAIN_CONVERSATION } from './chat.ts';
 import { openDb } from './db.ts';
@@ -11,7 +12,7 @@ import { Reviews, UserError } from './reviews.ts';
 import { Search } from './search.ts';
 import { BUILT_IN_FILTERS, Store } from './store.ts';
 
-export type EngineOptions = { dbFile: string; search?: { binary: string; dir: string }; log?: (line: string) => void };
+export type EngineOptions = { dbFile: string; /** Saved views that a new database starts with. */ views?: { name: string; icon: string; filter: Filter }[]; search?: { binary: string; dir: string }; log?: (line: string) => void };
 
 const chips = z.array(z.object({ key: z.string(), value: z.string() })).max(50);
 const filter = z.object({ chips, text: z.string().max(500) });
@@ -36,9 +37,11 @@ const chatContext = z.object({ path: z.string().optional(), side: side.optional(
 /** Builds everything except the window. Tests use this too. */
 export function createEngine(options: EngineOptions) {
   const log = options.log ?? (() => {});
+  const isNew = !existsSync(options.dbFile);
   const db = openDb(options.dbFile);
   const bus = new Bus();
   const store = new Store(db, bus);
+  if (isNew) for (const v of options.views ?? []) store.addView(v.name, v.filter, v.icon);
   const host = new Host(store, bus, log);
   const files = new FileLoader(store, host, bus, log);
   const search = new Search(store, log);

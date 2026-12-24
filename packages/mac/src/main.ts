@@ -60,6 +60,10 @@ function startEngine() {
     dbFile: join(dir, 'insight.db'), search: { binary: meilisearch(), dir: join(dir, 'search') },
     ...(mode === 'demo'
       ? {
+        views: [
+          { name: 'Delivery team', icon: 'team', filter: { chips: [{ key: 'team', value: 'Delivery' }], text: '' } },
+          { name: 'Security owned', icon: 'shield', filter: { chips: [{ key: 'team', value: 'Security' }], text: '' } },
+        ],
         // Electron's own program can run the demo client, so the Mac needs no Node.
         client: { file: process.execPath, args: [join(here, 'mock.js')] },
         env: { ELECTRON_RUN_AS_NODE: '1', MOCK_DATA: join(dir, 'client'), MOCK_CONTROL: controlPath, ...pick('MOCK_SCALE', 'MOCK_SPEED') },

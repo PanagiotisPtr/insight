@@ -37,7 +37,7 @@ parent.on('message', async ({ data, ports: [port] }) => {
   const m = data as ToEngine;
   if (m.type === 'start') {
     try {
-      engine = createEngine({ dbFile: m.start.dbFile, search: m.start.search, log: (l) => console.error(l) });
+      engine = createEngine({ dbFile: m.start.dbFile, search: m.start.search, views: m.start.views, log: (l) => console.error(l) });
     } catch (e) {
       tell({ type: 'failed', message: e instanceof Error ? e.message : String(e) });
       return;

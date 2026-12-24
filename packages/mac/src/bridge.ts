@@ -28,7 +28,7 @@ export interface Bridge {
 
 /** Between the main process and the engine process. */
 export type EngineStart = {
-  dbFile: string; search: { binary: string; dir: string };
+  dbFile: string; views?: { name: string; icon: string; filter: { chips: { key: string; value: string }[]; text: string } }[]; search: { binary: string; dir: string };
   client: { line: string } | { file: string; args: string[] }; env: Record<string, string>;
 };
 export type ToEngine = { type: 'start'; start: EngineStart } | { type: 'port' } | { type: 'stop' };

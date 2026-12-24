@@ -43,7 +43,7 @@ The wait starts at one second and doubles after each failure: 1, 2, 4, 8, then 1
 Do you agree with what counts as a permanent error? The status codes are listed in \`isPermanent\`.`;
 
 export const aiNote: Annotation = {
-  id: 'jitter-after-limit', path: RETRY, side: 'new', startLine: 23, endLine: 23, startColumn: 10, endColumn: 39, tone: 'warn', title: 'Possible bug',
+  id: 'jitter-after-limit', path: RETRY, side: 'new', startLine: 23, endLine: 23, startColumn: 10, endColumn: 38, tone: 'warn', title: 'Possible bug',
   body: 'Jitter is added after the limit, so a wait can go up to 250 ms past `MAX_DELAY`.',
   suggestion: { startLine: 23, endLine: 23, text: '  return Math.min(base + jitter(250), MAX_DELAY);' },
 };

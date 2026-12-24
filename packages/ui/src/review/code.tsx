@@ -8,8 +8,7 @@ const rule = (foreground: string, ...scope: string[]) => ({ scope, settings: { f
 registerCustomTheme('insight', async () => ({
   name: 'insight', type: 'dark',
   colors: { 'editor.background': '#0B0B0C', 'editor.foreground': '#EDEDEF', 'editorLineNumber.foreground': '#9A9AA3', 'terminal.ansiGreen': '#5FD08F', 'terminal.ansiRed': '#FF8A8A', 'terminal.ansiBlue': '#7DB3FF' },
-  settings: [],
-  tokenColors: [
+  settings: [
     { settings: { foreground: '#EDEDEF', background: '#0B0B0C' } },
     rule('#9A9AA3', 'comment', 'punctuation.definition.comment', 'string.quoted.docstring'),
     rule('#8FD6A8', 'string', 'punctuation.definition.string', 'markup.inline.raw', 'markup.fenced_code'),
@@ -20,7 +19,7 @@ registerCustomTheme('insight', async () => ({
 }));
 
 const workers = { poolSize: 2, workerFactory: () => new Worker(new URL('@pierre/diffs/worker/worker.js', import.meta.url), { type: 'module' }) };
-const highlighting = { theme: 'insight', langs: ['typescript', 'tsx'] as ('typescript' | 'tsx')[], useTokenTransformer: true };
+const highlighting = { theme: 'insight', langs: ['typescript', 'tsx'] as ('typescript' | 'tsx')[], useTokenTransformer: true, lineDiffType: 'none' as const };
 /** Colors code away from the page, so that scrolling never waits for it. */
 export const CodeWorkers = ({ children }: { children: ReactNode }) =>
   <WorkerPoolContextProvider poolOptions={workers} highlighterOptions={highlighting}>{children}</WorkerPoolContextProvider>;
@@ -55,6 +54,7 @@ export const codeStyles = `
 [data-line][data-line-type=change-addition]::before{color:var(--addink)!important}
 [data-line][data-line-type=change-deletion]::before{content:"−"!important}
 [data-line-annotation],[data-gutter-buffer=annotation]{background:var(--sheet)!important}
+[data-gutter-utility-slot]{left:24px!important;right:auto!important}
 [data-separator-content]{font-family:var(--sans);font-size:12.5px}
 [data-code]{padding-block:0!important}
 ${markStyles}`;
