@@ -1,0 +1,164 @@
+import { z } from 'zod';
+import { Suggestion } from '@insight/protocol';
+import type { Boot, LiveEvent } from './api-types.ts';
+import { Bus } from './bus.ts';
+import { Chat, MAIN_CONVERSATION } from './chat.ts';
+import { openDb } from './db.ts';
+import { FileLoader } from './files.ts';
+import { Host } from './host.ts';
+import { Reviews, UserError } from './reviews.ts';
+import { Search } from './search.ts';
+import { BUILT_IN_FILTERS, Store } from './store.ts';
+
+export type EngineOptions = { dbFile: string; log?: (line: string) => void };
+
+const chips = z.array(z.object({ key: z.string(), value: z.string() })).max(50);
+const filter = z.object({ chips, text: z.string().max(500) });
+const side = z.enum(['old', 'new']);
+const line = z.number().int().positive();
+const draft = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('comment'), path: z.string(), side, line: line.nullable(), body: z.string().max(65_000), lineText: z.string().optional(),
+    suggestion: Suggestion.optional(), origin: z.object({ source: z.string(), annotationId: z.string() }).optional(),
+  }),
+  z.object({ type: z.literal('reply'), threadId: z.string(), parentId: z.string(), body: z.string().min(1).max(65_000) }),
+  z.object({ type: z.literal('resolve'), threadId: z.string(), resolved: z.boolean() }),
+]);
+const place = z.enum(['left', 'right', 'bottom', 'hidden']);
+const settings = z.object({
+  accent: z.enum(['blue', 'mint', 'coral', 'white']), codeSize: z.enum(['small', 'medium', 'large']), density: z.enum(['compact', 'relaxed']),
+  diffColors: z.enum(['green-red', 'blue-orange']), diffStyle: z.enum(['unified', 'split']),
+  panels: z.object({ files: place, ai: place, threads: place, activity: place }), hiddenSources: z.array(z.string()),
+}).partial().strict();
+const chatContext = z.object({ path: z.string().optional(), side: side.optional(), line: line.optional(), quote: z.string().max(5000).optional() });
+
+/** Builds everything except the window. Tests use this too. */
+export function createEngine(options: EngineOptions) {
+  const log = options.log ?? (() => {});
+  const db = openDb(options.dbFile);
+  const bus = new Bus();
+  const store = new Store(db, bus);
+  const host = new Host(store, bus, log);
+  const files = new FileLoader(store, host, bus, log);
+  const search = new Search(store, log);
+  const chat = new Chat(store, host, bus);
+  const reviews = new Reviews(store, host);
+
+  host.onChange = () => { files.wake(); search.wake(); };
+  host.onReady = () => { files.wake(); reviews.checkUnknown(); };
+  files.onLoaded = () => search.wake();
+
+  const pullOf = (id: string) => {
+    const pull = store.pull(id);
+    if (!pull) throw new UserError('This pull request is not here any more.');
+    return pull;
+  };
+  const id = z.string().min(1);
+  const refresh = () => bus.emit({ type: 'boot' });
+  /** Checks the input, then runs. This list is everything the window can ask for. */
+  const action = <I extends z.ZodType, O>(input: I, run: (input: z.output<I>, signal: AbortSignal) => O | Promise<O>) => ({ input, run });
+  const none = z.undefined();
+
+  const api = {
+    boot: action(none, (): Boot => {
+      const info = store.clientInfo();
+      return {
+        client: host.connection, reviewer: info?.reviewer ?? null, clientName: info?.client.name ?? null, capabilities: host.capabilities,
+        sources: info?.sources ?? [], settings: store.settings(), views: store.viewCounts(), saved: store.savedViews(),
+        filters: [...BUILT_IN_FILTERS, ...(info?.fields ?? []).filter((f) => !BUILT_IN_FILTERS.some((b) => b.key === f.key))],
+      };
+    }),
+    inbox: action(z.object({ view: z.enum(['review', 'mentions', 'waiting', 'done']).optional(), filter: filter.optional(), limit: z.number().int().max(10_000) }),
+      (q) => (q.filter ? search.inbox(q.filter, q.limit) : store.inbox(q.view ?? 'review', q.limit))),
+    search: action(filter.extend({ pick: z.object({ key: z.string(), want: z.string() }).optional() }), (q) => search.search(q)),
+    preview: action(z.object({ id }), (q) => { pullOf(q.id); void files.ensure(q.id); return store.preview(q.id)!; }),
+    pull: action(z.object({ id }), (q) => {
+      pullOf(q.id);
+      void files.ensure(q.id);
+      const d = store.detail(q.id)!;
+      return { ...d, messages: chat.live(d.messages) };
+    }),
+    patches: action(z.object({ id }), async (q) => {
+      pullOf(q.id);
+      await files.ensure(q.id);
+      const p = store.patches(q.id);
+      if (!p) throw new UserError(host.online ? 'The files could not be loaded.' : 'These files were not downloaded before the client went offline.');
+      return p;
+    }),
+    seen: action(z.object({ id }), (q) => { if (store.markSeen(q.id)) { bus.emit({ type: 'inbox' }); refresh(); } }),
+    setDone: action(z.object({ id, done: z.boolean() }), (q) => { pullOf(q.id); store.setDone(q.id, q.done); store.changed([q.id]); }),
+    setViewed: action(z.object({ id, path: z.string(), viewed: z.boolean() }), (q) => { store.setViewed(pullOf(q.id).id, q.path, q.viewed); store.changed([q.id]); }),
+    dismiss: action(z.object({ id, source: z.string(), annotationId: z.string(), dismissed: z.boolean() }), (q) => {
+      store.dismiss(pullOf(q.id).id, q.source, q.annotationId, q.dismissed);
+      store.changed([q.id]);
+    }),
+    addDraft: action(z.object({ id, draft }), (q) => { const made = store.addDraft(pullOf(q.id).id, q.draft); store.changed([q.id]); return { id: made }; }),
+    updateDraft: action(z.object({ draftId: id, body: z.string().max(65_000).optional(), suggestion: Suggestion.optional() }), ({ draftId, ...patch }) => {
+      const owner = store.draftOwner(draftId);
+      if (!owner) throw new UserError('This draft is gone.');
+      store.updateDraft(draftId, patch);
+      store.changed([owner]);
+    }),
+    removeDraft: action(z.object({ draftId: id }), (q) => { const owner = store.draftOwner(q.draftId); store.removeDraft(q.draftId); if (owner) store.changed([owner]); }),
+    setReview: action(z.object({ id, approving: z.boolean().optional(), decision: z.enum(['comment', 'requestChanges']).optional(), summary: z.string().max(65_000).optional() }), ({ id, ...patch }) => {
+      store.setReview(pullOf(id).id, patch);
+      store.changed([id]);
+    }),
+    submit: action(z.object({ id }), async (q) => { await reviews.submit(pullOf(q.id).id); return store.detail(q.id)?.submission ?? null; }),
+    ask: action(z.object({ id, conversation: z.string().max(200).default(MAIN_CONVERSATION), text: z.string().trim().min(1).max(20_000), context: chatContext.default({}) }), (q) => {
+      chat.send(pullOf(q.id).id, q.conversation, q.text, q.context);
+    }),
+    askAgain: action(z.object({ id, messageId: id, context: chatContext.default({}) }), (q) => { chat.retry(pullOf(q.id).id, q.messageId, q.context); }),
+    stopAnswer: action(z.object({ messageId: id }), (q) => { chat.stop(q.messageId); }),
+    generateWalkthrough: action(z.object({ id }), (q) => {
+      const pull = pullOf(q.id);
+      if (!pull.walkthroughs || !host.capabilities.walkthroughGenerate) {
+        bus.notice({ tone: 'warn', title: 'Not supported', text: `Walkthroughs aren’t available for ${pull.repo}.` });
+        return;
+      }
+      if (store.generating.has(pull.id)) return;
+      store.generating.add(pull.id);
+      store.changed([pull.id]);
+      void host.request('walkthrough/generate', { pullRequest: pull.id, revision: pull.revision, progressToken: `walkthrough ${pull.id}` }).then(
+        ({ markdown }) => {
+          store.setWalkthrough(pull.id, pull.revision, markdown);
+          bus.notice({ tone: 'good', title: 'Walkthrough ready', text: pull.title, pullId: pull.id });
+        },
+        (e: Error) => bus.notice({ tone: 'bad', title: 'No walkthrough', text: `${pull.title}: ${e.message}`, pullId: pull.id }),
+      ).finally(() => { store.generating.delete(pull.id); store.changed([pull.id]); });
+    }),
+    content: action(z.object({ id, path: z.string(), side }), ({ id, ...q }, signal) => {
+      const pull = pullOf(id);
+      return host.request('file/content', { pullRequest: pull.id, revision: pull.revision, ...q }, signal);
+    }),
+    hover: action(z.object({ id, path: z.string(), side, line, column: line, text: z.string() }), ({ id, ...q }, signal) => {
+      const pull = pullOf(id);
+      return host.capabilities.hover ? host.request('hover/get', { pullRequest: pull.id, revision: pull.revision, ...q }, signal) : null;
+    }),
+    addView: action(z.object({ name: z.string().trim().min(1).max(100), filter }), (q) => { const made = store.addView(q.name, q.filter); refresh(); return { id: made }; }),
+    renameView: action(z.object({ id, name: z.string().trim().min(1).max(100) }), (q) => { store.renameView(q.id, q.name); refresh(); }),
+    removeView: action(z.object({ id }), (q) => { store.removeView(q.id); refresh(); }),
+    setSettings: action(settings, (q) => { store.setSettings(q); refresh(); }),
+    resetSettings: action(none, () => { store.resetSettings(); refresh(); }),
+  };
+
+  return {
+    api, store, host, search, files, bus, reviews,
+    /** Runs one action by name. Everything that arrives from the window goes through here. */
+    async call(name: string, input: unknown, signal: AbortSignal = new AbortController().signal): Promise<unknown> {
+      if (!Object.hasOwn(api, name)) throw new UserError('Unknown action.');
+      const a = api[name as keyof typeof api] as { input: z.ZodType; run(input: unknown, signal: AbortSignal): unknown };
+      return a.run(a.input.parse(input), signal);
+    },
+    async close() {
+      await host.stop();
+      db.close();
+    },
+  };
+}
+export type Engine = ReturnType<typeof createEngine>;
+type Api = Engine['api'];
+export type ActionName = keyof Api;
+export type ActionInput<N extends ActionName> = z.input<Api[N]['input']>;
+export type ActionResult<N extends ActionName> = Awaited<ReturnType<Api[N]['run']>>;
+export type { LiveEvent };

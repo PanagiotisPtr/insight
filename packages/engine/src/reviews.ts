@@ -1,0 +1,91 @@
+import { randomUUID } from 'node:crypto';
+import { ErrorCode, RpcError, type HostParams, type ReviewItem, type SubmitResult } from '@insight/protocol';
+import type { Draft } from './api-types.ts';
+import type { Host } from './host.ts';
+import type { Store } from './store.ts';
+
+export class UserError extends Error {}
+type Submit = HostParams<'review/submit'>;
+
+const item = (d: Draft): ReviewItem => {
+  if (d.type === 'comment') {
+    return {
+      type: 'comment', id: d.id, path: d.path, side: d.side, body: d.body,
+      // The old line number would point at unrelated code.
+      line: d.outdated ? null : d.line,
+      ...(d.suggestion && !d.outdated ? { suggestion: d.suggestion } : {}),
+    };
+  }
+  if (d.type === 'reply') return { type: 'reply', id: d.id, threadId: d.threadId, parentId: d.parentId, body: d.body };
+  return { type: 'resolve', id: d.id, threadId: d.threadId, resolved: d.resolved };
+};
+
+/** Submits reviews, and finds out what happened when the answer is lost. */
+export class Reviews {
+  private store: Store;
+  private host: Host;
+  private checking = new Set<string>();
+
+  constructor(store: Store, host: Host) {
+    this.store = store;
+    this.host = host;
+  }
+
+  async submit(pullId: string) {
+    const detail = this.store.detail(pullId);
+    if (!detail) throw new UserError('This pull request is gone.');
+    if (detail.submission?.state === 'sending' || detail.submission?.state === 'unknown') throw new UserError('Your last submission is still being checked.');
+    if (!this.host.online) throw new UserError('Insight is offline. Your drafts are saved.');
+    const { review, drafts, pull } = detail;
+    if (pull.state !== 'open') throw new UserError(`This pull request is already ${pull.state}.`);
+    const decision = review.approving ? 'approve' : review.decision;
+    if (decision === 'comment' && !drafts.length && !review.summary.trim()) throw new UserError('Add a comment or a summary, or approve.');
+    const payload: Submit = {
+      submissionId: randomUUID(), pullRequest: pullId, revision: pull.revision, decision, summary: review.summary.trim(), items: drafts.map(item),
+    };
+    this.store.createSubmission(payload.submissionId, pullId, payload);
+    this.store.changed([pullId]);
+    try {
+      this.finish(payload, await this.host.request('review/submit', payload));
+    } catch (e) {
+      const lost = e instanceof RpcError && (e.code === ErrorCode.timeout || e.code === ErrorCode.disconnected);
+      if (lost) {
+        this.store.setSubmission(payload.submissionId, 'unknown', 'Insight lost the connection while sending. Checking what was posted.');
+        this.store.changed([pullId]);
+        void this.check(payload.submissionId, pullId);
+      } else {
+        this.finish(payload, { status: 'rejected', message: e instanceof Error ? e.message : 'The review was not posted.', decisionPosted: false, failed: [], changes: [] });
+      }
+    }
+  }
+
+  /** Call after every connect. */
+  checkUnknown() {
+    for (const s of this.store.unknownSubmissions()) void this.check(s.id, s.pull_id);
+  }
+
+  private async check(id: string, pullId: string) {
+    if (this.checking.has(id)) return;
+    this.checking.add(id);
+    try {
+      while (this.host.online) {
+        const { state, result } = await this.host.request('review/status', { submissionId: id });
+        const payload = this.store.submissionPayload<Submit>(id)!;
+        if (state === 'finished' && result) return this.finish(payload, result);
+        if (state === 'unknown') {
+          return this.finish(payload, { status: 'rejected', message: 'The review never arrived. Nothing was posted, so you can submit it again.', decisionPosted: false, failed: [], changes: [] });
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    } catch { /* The next connect checks again. */ } finally {
+      this.checking.delete(id);
+      this.store.changed([pullId]);
+    }
+  }
+
+  private finish(payload: Submit, result: SubmitResult) {
+    const before = this.store.finishSubmission(payload.submissionId, payload.pullRequest, payload.items.map((i) => i.id), result);
+    this.store.changed([payload.pullRequest, ...before.keys()]);
+    this.host.onChange(before.keys());
+  }
+}

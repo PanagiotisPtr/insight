@@ -1,0 +1,14 @@
+import {chromium} from 'playwright-core';import {createServer} from 'http';import fs from 'fs';import path from 'path';
+const srv=createServer((q,r)=>{let f='dist'+new URL(q.url,'http://x').pathname;if(f.endsWith('/'))f+='index.html';r.setHeader('content-type',f.endsWith('.js')?'text/javascript':'text/html');fs.createReadStream(f).on('error',()=>{r.statusCode=404;r.end()}).pipe(r)}).listen(4801);
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+const p=await b.newPage({viewport:{width:1100,height:900}});p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()==='error'&&console.log('C',m.text()));
+await p.goto('http://localhost:4801/?n=100000');await p.waitForFunction(()=>window.firstCode,null,{timeout:30000});
+console.log('parse ms',await p.evaluate(()=>window.parseMs|0),'first code ms from nav',await p.evaluate(()=>window.firstCode|0));
+await p.waitForTimeout(1500);await p.mouse.move(400,400);await p.screenshot({path:'/tmp/d0.png'});
+const run=label=>p.evaluate(async()=>{const el=[...document.querySelectorAll('*')].find(e=>e.scrollHeight>e.clientHeight+1000);const f=[];let l=performance.now();const t0=l;let dir=1;while(performance.now()-t0<6000){el.scrollTop+=60;await new Promise(requestAnimationFrame);const n=performance.now();f.push(n-l);l=n}f.sort((a,b)=>a-b);return{n:f.length,p50:f[f.length>>1],p95:f[f.length*.95|0],p99:f[f.length*.99|0],max:f.at(-1)}}).then(r=>console.log(label,JSON.stringify(r)));
+await run('scroll');await p.mouse.move(400,420);await p.waitForTimeout(200);console.log('token',await p.evaluate(()=>window.tok));
+await p.evaluate(()=>window.cv.openSearch({query:'NotFound'}));await p.waitForFunction(()=>window.ss&&!window.ss.searching);console.log('find',JSON.stringify(await p.evaluate(()=>({c:window.ss.matchCount,i:window.ss.currentMatchIndex}))));
+await run('scroll+find');await p.evaluate(()=>window.cv.navigateSearch('next'));await p.waitForTimeout(800);await p.screenshot({path:'/tmp/d1.png'});
+const t=await p.evaluate(async()=>{const t=performance.now();window.cv.scrollTo({type:'line',id:'big',lineNumber:44000,side:'additions',align:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return performance.now()-t});console.log('jump ms',t|0);
+console.log('heap MB',await p.evaluate(()=>performance.memory.usedJSHeapSize/1e6|0));
+await b.close();srv.close();

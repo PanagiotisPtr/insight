@@ -1,0 +1,565 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { Activity, Annotation, Change, ClientInfo, FileChange, PullRequest, SubmitResult, Thread } from '@insight/protocol';
+import {
+  DEFAULT_SETTINGS,
+  type ChatMessage, type Chip, type Draft, type DraftData, type FileInfo, type Filter, type InboxPage, type InboxRow, type Preview,
+  type PullDetail, type SavedView, type Settings, type SourceAnnotation, type Submission, type ViewId, type WalkthroughState,
+} from './api-types.ts';
+import type { Db } from './db.ts';
+import type { Bus } from './bus.ts';
+import { place } from './inbox.ts';
+import { findLine } from './patch.ts';
+
+type PullRow = { id: string; revision: string; files_revision: string | null; data: string };
+type InboxState = { view: ViewId | null; mention: number; reason: string; snippet: string; wake: string; seen: string; done: string | null };
+type Joined = PullRow & InboxState & { has_walkthrough: number };
+
+const STATUS: Record<string, string> = { review: 'Needs your review', waiting: 'Waiting on author', done: 'Done' };
+export const BUILT_IN_FILTERS = [
+  { key: 'package', label: 'Packages', description: 'Packages the change touches' },
+  { key: 'author', label: 'Authors', description: 'Who opened the pull request' },
+  { key: 'repo', label: 'Repositories', description: 'Repository' },
+  { key: 'file', label: 'Changed files', description: 'Path of a changed file' },
+  { key: 'status', label: 'Status', description: 'Where the review stands' },
+  { key: 'checks', label: 'Checks', description: 'Passing, failing or running' },
+];
+
+const SELECT = `SELECT p.id, p.revision, p.files_revision, p.data, i.view, i.mention, i.reason, i.snippet, i.wake, i.seen, i.done,
+  w.pull_id IS NOT NULL AS has_walkthrough
+  FROM pulls p JOIN inbox i ON i.pull_id = p.id LEFT JOIN walkthroughs w ON w.pull_id = p.id`;
+
+const VIEW_WHERE: Record<ViewId, string> = {
+  review: `i.view = 'review'`, waiting: `i.view = 'waiting'`, done: `i.view = 'done'`, mentions: 'i.mention = 1',
+};
+const UNREAD = `i.seen <> i.wake AND (i.view = 'review' OR i.mention = 1)`;
+
+/** All reads and writes of the SQLite database. */
+export class Store {
+  /** Pull requests whose walkthrough is being generated now. */
+  readonly generating = new Set<string>();
+  me: ClientInfo['reviewer'] | null = null;
+  private db: Db;
+  private bus: Bus;
+
+  constructor(db: Db, bus: Bus) {
+    this.db = db;
+    this.bus = bus;
+    const client = this.clientInfo();
+    if (client) this.me = client.reviewer;
+    // A crash leaves these behind. Nothing is running any more, so say what we know.
+    db.run(`UPDATE submissions SET state = 'unknown' WHERE state = 'sending'`);
+    db.run(`UPDATE messages SET state = 'stopped' WHERE state = 'streaming'`);
+  }
+
+  clientInfo(): ClientInfo | null {
+    const json = this.db.meta('client');
+    return json ? (JSON.parse(json) as ClientInfo) : null;
+  }
+
+  setClientInfo(info: ClientInfo) {
+    const before = this.me;
+    this.db.setMeta('client', JSON.stringify(info));
+    this.me = info.reviewer;
+    if (JSON.stringify(before) !== JSON.stringify(info.reviewer)) this.db.transaction(() => this.placeAll());
+  }
+
+  private placeAll() {
+    for (const { id } of this.db.all<{ id: string }>('SELECT id FROM pulls')) this.place(id);
+  }
+
+  // ---- What the client sends ----
+
+  cursor() { return this.db.meta('cursor'); }
+
+  beginSnapshot() {
+    this.db.transaction(() => {
+      this.db.setMeta('cursor', null);
+      this.db.setMeta('epoch', String(this.epoch() + 1));
+    });
+  }
+
+  private epoch() { return Number(this.db.meta('epoch') ?? 0); }
+
+  /** Applies a batch and its cursor together, so a crash can never separate them. Returns what changed. */
+  applyPush(changes: Change[], cursor: string | null, options: { snapshot: boolean; complete: boolean }) {
+    return this.db.transaction(() => {
+      const before = new Map<string, { pull: PullRequest | null; threads: Thread[] }>();
+      const remember = (id: string) => {
+        if (!before.has(id)) before.set(id, { pull: this.pull(id), threads: this.threads(id) });
+      };
+      for (const c of changes) this.apply(c, remember);
+      const touched = new Set(before.keys());
+      if (options.complete) for (const id of this.dropMissing()) touched.add(id);
+      for (const id of touched) if (this.exists(id)) this.place(id);
+      // Until a snapshot is complete, a restart must ask for all of it again.
+      if (cursor !== null && (!options.snapshot || options.complete)) this.db.setMeta('cursor', cursor);
+      return before;
+    });
+  }
+
+  private exists(id: string) { return this.db.get('SELECT 1 FROM pulls WHERE id = ?', id) !== undefined; }
+
+  private apply(change: Change, remember: (id: string) => void) {
+    const { db } = this;
+    const epoch = this.epoch();
+    switch (change.type) {
+      case 'pullRequest.set': {
+        const p = change.pullRequest;
+        remember(p.id);
+        db.run(`INSERT INTO pulls (id, revision, updated_at, epoch, data) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at, epoch = excluded.epoch, data = excluded.data`,
+          p.id, p.revision, Date.parse(p.updatedAt), epoch, JSON.stringify(p));
+        const checks = p.checks.failed > 0 ? 'Failing' : p.checks.passed < p.checks.total ? 'Running' : 'Passing';
+        const facets: [string, string][] = [
+          ['author', p.author.name], ['repo', p.repo], ['checks', checks],
+          ...p.packages.map((v): [string, string] => ['package', v]),
+          ...Object.entries(p.fields).flatMap(([k, vs]) => vs.map((v): [string, string] => [k, v])),
+        ];
+        db.run(`DELETE FROM facets WHERE pull_id = ? AND key NOT IN ('file', 'status')`, p.id);
+        for (const [k, v] of facets) db.run('INSERT OR IGNORE INTO facets VALUES (?, ?, ?)', p.id, k, v);
+        this.queueIndex(p.id);
+        break;
+      }
+      case 'pullRequest.remove':
+        remember(change.id);
+        this.removePull(change.id);
+        break;
+      case 'thread.set': {
+        const t = change.thread;
+        remember(t.pullRequest);
+        db.run(`INSERT INTO threads VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET pull_id = excluded.pull_id, epoch = excluded.epoch, data = excluded.data`,
+          t.id, t.pullRequest, epoch, JSON.stringify(t));
+        this.queueIndex(t.pullRequest);
+        break;
+      }
+      case 'thread.remove': {
+        const row = db.get<{ pull_id: string }>('SELECT pull_id FROM threads WHERE id = ?', change.id);
+        if (!row) break;
+        remember(row.pull_id);
+        db.run('DELETE FROM threads WHERE id = ?', change.id);
+        this.queueIndex(row.pull_id);
+        break;
+      }
+      case 'annotations.set':
+        remember(change.pullRequest);
+        db.run(`INSERT INTO annotations VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (pull_id, source) DO UPDATE SET revision = excluded.revision, epoch = excluded.epoch, items = excluded.items`,
+          change.pullRequest, change.source, change.revision, epoch, JSON.stringify(change.items));
+        break;
+      case 'walkthrough.set':
+        remember(change.pullRequest);
+        this.setWalkthrough(change.pullRequest, change.revision, change.markdown);
+        break;
+      case 'activity.add': {
+        const a = change.activity;
+        remember(a.pullRequest);
+        db.run('INSERT OR REPLACE INTO activity VALUES (?, ?, ?, ?)', a.id, a.pullRequest, Date.parse(a.at), JSON.stringify(a));
+        break;
+      }
+    }
+  }
+
+  private removePull(id: string) {
+    for (const table of ['threads', 'annotations', 'walkthroughs', 'activity']) this.db.run(`DELETE FROM ${table} WHERE pull_id = ?`, id);
+    this.db.run('DELETE FROM pulls WHERE id = ?', id);
+    this.queueIndex(id);
+  }
+
+  private dropMissing() {
+    const epoch = this.epoch();
+    const touched = new Set<string>();
+    for (const { id } of this.db.all<{ id: string }>('SELECT id FROM pulls WHERE epoch < ?', epoch)) {
+      this.removePull(id);
+      touched.add(id);
+    }
+    for (const table of ['threads', 'annotations', 'walkthroughs']) {
+      for (const { pull_id } of this.db.all<{ pull_id: string }>(`SELECT DISTINCT pull_id FROM ${table} WHERE epoch < ?`, epoch)) {
+        touched.add(pull_id);
+        this.queueIndex(pull_id);
+      }
+      this.db.run(`DELETE FROM ${table} WHERE epoch < ?`, epoch);
+    }
+    return touched;
+  }
+
+  setWalkthrough(id: string, revision: string, markdown: string) {
+    this.db.run(`INSERT INTO walkthroughs VALUES (?, ?, ?, ?)
+      ON CONFLICT (pull_id) DO UPDATE SET revision = excluded.revision, epoch = excluded.epoch, markdown = excluded.markdown`,
+      id, revision, this.epoch(), markdown);
+  }
+
+  // ---- Files ----
+
+  /** The newest pull requests come first, so what the reviewer sees is ready soonest. */
+  nextWithoutFiles(skip: Set<string>): { id: string; revision: string } | null {
+    const rows = this.db.all<{ id: string; revision: string }>(`SELECT p.id, p.revision FROM pulls p JOIN inbox i ON i.pull_id = p.id
+      WHERE p.files_revision IS NOT p.revision ORDER BY i.view IS 'review' DESC, i.view IS 'waiting' DESC, p.updated_at DESC LIMIT ?`, skip.size + 1);
+    return rows.find((r) => !skip.has(r.id)) ?? null;
+  }
+
+  needsFiles(id: string) {
+    const r = this.db.get<PullRow>('SELECT * FROM pulls WHERE id = ?', id);
+    return r && r.files_revision !== r.revision ? r.revision : null;
+  }
+
+  /** Stores the files of one revision and moves drafts to where their lines went. False if a newer revision has arrived. */
+  setFiles(id: string, revision: string, files: FileChange[]): boolean {
+    return this.db.transaction(() => {
+      const row = this.db.get<PullRow>('SELECT * FROM pulls WHERE id = ?', id);
+      if (!row || row.revision !== revision) return false;
+      this.db.run('DELETE FROM files WHERE pull_id = ?', id);
+      this.db.run(`DELETE FROM facets WHERE pull_id = ? AND key = 'file'`, id);
+      files.forEach((f, i) => {
+        const hash = createHash('sha1').update(f.status).update(f.patch ?? revision).digest('base64url');
+        this.db.run('INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id, i, f.path, f.previousPath ?? null, f.status, f.additions, f.deletions, hash, f.patch);
+        this.db.run(`INSERT OR IGNORE INTO facets VALUES (?, 'file', ?)`, id, f.path);
+      });
+      this.db.run('UPDATE pulls SET files_revision = ? WHERE id = ?', revision, id);
+      const patches = new Map(files.map((f) => [f.path, f.patch]));
+      for (const d of this.drafts(id)) {
+        if (d.type !== 'comment' || d.line === null || d.lineText === undefined) continue;
+        const patch = patches.get(d.path);
+        const line = patch ? findLine(patch, d.side, d.lineText, d.line) : null;
+        const { id: draftId, createdAt: _, error: _e, ...data } = d;
+        const moved: DraftData = { ...data, line: line ?? d.line, outdated: line === null };
+        if (line !== null && d.suggestion) {
+          const by = line - d.line;
+          moved.suggestion = { ...d.suggestion, startLine: d.suggestion.startLine + by, endLine: d.suggestion.endLine + by };
+        }
+        this.db.run('UPDATE drafts SET data = ? WHERE id = ?', JSON.stringify(moved), draftId);
+      }
+      this.queueIndex(id);
+      return true;
+    });
+  }
+
+  patches(id: string) {
+    const row = this.db.get<PullRow>('SELECT * FROM pulls WHERE id = ?', id);
+    if (!row?.files_revision) return null;
+    return {
+      revision: row.files_revision,
+      files: this.db.all<{ path: string; patch: string | null }>('SELECT path, patch FROM files WHERE pull_id = ? ORDER BY position', id),
+    };
+  }
+
+  private files(id: string): FileInfo[] {
+    return this.db.all<{ path: string; previous_path: string | null; status: FileInfo['status']; additions: number; deletions: number; viewed: number; has_patch: number }>(
+      `SELECT f.path, f.previous_path, f.status, f.additions, f.deletions, v.hash IS f.hash AS viewed, f.patch IS NOT NULL AS has_patch
+       FROM files f LEFT JOIN viewed v ON v.pull_id = f.pull_id AND v.path = f.path WHERE f.pull_id = ? ORDER BY f.position`, id)
+      .map((f) => ({
+        path: f.path, ...(f.previous_path ? { previousPath: f.previous_path } : {}), status: f.status,
+        additions: f.additions, deletions: f.deletions, viewed: f.viewed === 1, hasPatch: f.has_patch === 1,
+      }));
+  }
+
+  setViewed(id: string, path: string, viewed: boolean) {
+    if (viewed) this.db.run('INSERT OR REPLACE INTO viewed SELECT pull_id, path, hash FROM files WHERE pull_id = ? AND path = ?', id, path);
+    else this.db.run('DELETE FROM viewed WHERE pull_id = ? AND path = ?', id, path);
+  }
+
+  // ---- Inbox ----
+
+  pull(id: string): PullRequest | null {
+    const row = this.db.get<{ data: string }>('SELECT data FROM pulls WHERE id = ?', id);
+    return row ? (JSON.parse(row.data) as PullRequest) : null;
+  }
+
+  threads(id: string): Thread[] {
+    return this.db.all<{ data: string }>('SELECT data FROM threads WHERE pull_id = ? ORDER BY id', id).map((r) => JSON.parse(r.data) as Thread);
+  }
+
+  inboxState(id: string) { return this.db.get<InboxState>('SELECT * FROM inbox WHERE pull_id = ?', id); }
+
+  private place(id: string) {
+    const pull = this.pull(id);
+    if (!pull || !this.me) return;
+    const p = place(pull, this.threads(id), this.me, this.inboxState(id)?.done ?? null);
+    this.db.run(`INSERT INTO inbox (pull_id, view, mention, reason, snippet, wake) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (pull_id) DO UPDATE SET view = excluded.view, mention = excluded.mention, reason = excluded.reason, snippet = excluded.snippet, wake = excluded.wake`,
+      id, p.view, p.mention ? 1 : 0, p.reason, p.snippet, p.wake);
+    this.db.run(`DELETE FROM facets WHERE pull_id = ? AND key = 'status'`, id);
+    this.db.run(`INSERT INTO facets VALUES (?, 'status', ?)`, id, STATUS[p.view ?? ''] ?? 'Not in your inbox');
+  }
+
+  private row(r: Joined): InboxRow {
+    const p = JSON.parse(r.data) as PullRequest;
+    return {
+      id: r.id, repo: p.repo, number: p.number, title: p.title, author: p.author, reason: r.reason, snippet: r.snippet, view: r.view,
+      unread: r.seen !== r.wake && (r.view === 'review' || r.mention === 1), additions: p.additions, deletions: p.deletions, updatedAt: p.updatedAt,
+      approvals: p.approvals, checks: p.checks, walkthrough: this.walkthroughState(r.id, r.has_walkthrough === 1, p.walkthroughs),
+    };
+  }
+
+  private walkthroughState(id: string, has: boolean, allowed: boolean): WalkthroughState {
+    if (this.generating.has(id)) return 'busy';
+    if (has) return 'ready';
+    return allowed && this.clientInfo()?.capabilities.walkthroughGenerate ? 'none' : 'unsupported';
+  }
+
+  /** SQL that keeps pull requests matching every key, and any value within a key. */
+  private where(chips: Chip[]) {
+    const byKey = new Map<string, string[]>();
+    for (const c of chips) byKey.set(c.key, [...(byKey.get(c.key) ?? []), c.value]);
+    const sql: string[] = [];
+    const args: string[] = [];
+    for (const [key, values] of byKey) {
+      sql.push(`p.id IN (SELECT pull_id FROM facets WHERE key = ? AND value IN (${values.map(() => '?').join(',')}))`);
+      args.push(key, ...values);
+    }
+    return { sql: sql.length ? sql.join(' AND ') : '1', args };
+  }
+
+  inbox(view: ViewId, limit: number): InboxPage {
+    return this.page(VIEW_WHERE[view], [], limit);
+  }
+
+  filtered(chips: Chip[], limit: number): InboxPage {
+    const w = this.where(chips);
+    return this.page(w.sql, w.args, limit);
+  }
+
+  private page(where: string, args: string[], limit: number): InboxPage {
+    const n = this.db.get<{ total: number; unread: number }>(
+      `SELECT count(*) AS total, coalesce(sum(${UNREAD}), 0) AS unread FROM pulls p JOIN inbox i ON i.pull_id = p.id WHERE ${where}`, ...args)!;
+    const rows = this.db.all<Joined>(`${SELECT} WHERE ${where} ORDER BY p.updated_at DESC, p.id LIMIT ?`, ...args, limit).map((r) => this.row(r));
+    return { rows, ...n };
+  }
+
+  /** Every id that matches the chips. */
+  matchingIds(chips: Chip[]): string[] {
+    const w = this.where(chips);
+    return this.db.all<{ id: string }>(`SELECT p.id FROM pulls p WHERE ${w.sql}`, ...w.args).map((r) => r.id);
+  }
+
+  rows(ids: string[]): InboxRow[] {
+    return ids.flatMap((id) => {
+      const r = this.db.get<Joined>(`${SELECT} WHERE p.id = ?`, id);
+      return r ? [this.row(r)] : [];
+    });
+  }
+
+  /** The values of one filter among the pull requests that match, most common first. */
+  facetValues(key: string, want: string, chips: Chip[], ids: string[] | null, limit = 200) {
+    const w = this.where(chips.filter((c) => c.key !== key));
+    const taken = new Set(chips.filter((c) => c.key === key).map((c) => c.value));
+    const inIds = ids ? `AND p.id IN (SELECT value FROM json_each(?))` : '';
+    const rows = this.db.all<{ value: string; count: number; data: string }>(
+      `SELECT f.value, count(*) AS count, p.data FROM facets f JOIN pulls p ON p.id = f.pull_id
+       WHERE f.key = ? AND instr(lower(f.value), lower(?)) > 0 AND ${w.sql} ${inIds} GROUP BY f.value ORDER BY count DESC, f.value LIMIT ?`,
+      key, want, ...w.args, ...(ids ? [JSON.stringify(ids)] : []), limit + taken.size);
+    return rows.filter((r) => !taken.has(r.value)).slice(0, limit)
+      .map((r) => ({ value: r.value, count: r.count, ...(key === 'author' ? { avatar: (JSON.parse(r.data) as PullRequest).author } : {}) }));
+  }
+
+  viewCounts() {
+    return (Object.keys(VIEW_WHERE) as ViewId[]).map((id) => {
+      const n = this.db.get<{ count: number; unread: number }>(
+        `SELECT count(*) AS count, coalesce(sum(${UNREAD}), 0) AS unread FROM inbox i JOIN pulls p ON p.id = i.pull_id WHERE ${VIEW_WHERE[id]}`)!;
+      return { id, ...n };
+    });
+  }
+
+  markSeen(id: string) {
+    return this.db.run('UPDATE inbox SET seen = wake WHERE pull_id = ? AND seen <> wake', id).changes > 0;
+  }
+
+  setDone(id: string, done: boolean) {
+    this.db.transaction(() => {
+      this.db.run(`UPDATE inbox SET done = CASE WHEN ? THEN wake END, seen = wake WHERE pull_id = ?`, done ? 1 : 0, id);
+      this.place(id);
+    });
+  }
+
+  preview(id: string): Preview | null {
+    const row = this.rows([id])[0];
+    const pull = this.pull(id);
+    if (!row || !pull) return null;
+    return {
+      row, summary: pull.summary, details: pull.details,
+      files: this.db.all('SELECT path, additions, deletions FROM files WHERE pull_id = ? ORDER BY additions + deletions DESC, position LIMIT 5', id),
+      fileCount: this.db.get<{ n: number }>('SELECT count(*) AS n FROM files WHERE pull_id = ?', id)!.n,
+    };
+  }
+
+  // ---- One pull request ----
+
+  detail(id: string): PullDetail | null {
+    const pull = this.pull(id);
+    const row = this.rows([id])[0];
+    if (!pull || !row) return null;
+    const files = this.needsFiles(id) === null ? this.files(id) : null;
+    const walk = this.db.get<{ revision: string; markdown: string }>('SELECT * FROM walkthroughs WHERE pull_id = ?', id);
+    const review = this.db.get<{ approving: number; decision: 'comment' | 'requestChanges'; summary: string }>('SELECT * FROM reviews WHERE pull_id = ?', id);
+    return {
+      pull, row, files,
+      walkthrough: walk ? { markdown: walk.markdown, stale: walk.revision !== pull.revision } : null,
+      threads: this.threads(id),
+      annotations: this.annotations(id, pull.revision),
+      activity: this.db.all<{ data: string }>('SELECT data FROM activity WHERE pull_id = ? ORDER BY at DESC LIMIT 200', id).map((r) => JSON.parse(r.data) as Activity),
+      drafts: this.drafts(id),
+      review: { approving: review?.approving === 1, decision: review?.decision ?? 'comment', summary: review?.summary ?? '' },
+      submission: this.db.get<Submission>('SELECT id, state, message FROM submissions WHERE pull_id = ? ORDER BY created_at DESC LIMIT 1', id) ?? null,
+      messages: this.messages(id),
+      done: row.view === 'done',
+    };
+  }
+
+  private annotations(id: string, revision: string): SourceAnnotation[] {
+    const dismissed = new Set(this.db.all<{ k: string }>(`SELECT source || char(0) || annotation_id AS k FROM dismissed WHERE pull_id = ?`, id).map((r) => r.k));
+    return this.db.all<{ source: string; revision: string; items: string }>('SELECT * FROM annotations WHERE pull_id = ? ORDER BY source', id)
+      .flatMap((r) => (JSON.parse(r.items) as Annotation[])
+        .filter((a) => !dismissed.has(`${r.source}\0${a.id}`))
+        .map((a) => ({ ...a, source: r.source, revision: r.revision, stale: r.revision !== revision })));
+  }
+
+  dismiss(id: string, source: string, annotation: string, dismissed: boolean) {
+    if (dismissed) this.db.run('INSERT OR IGNORE INTO dismissed VALUES (?, ?, ?)', id, source, annotation);
+    else this.db.run('DELETE FROM dismissed WHERE pull_id = ? AND source = ? AND annotation_id = ?', id, source, annotation);
+  }
+
+  // ---- Drafts and submitting ----
+
+  drafts(id: string): Draft[] {
+    return this.db.all<{ id: string; created_at: number; data: string }>('SELECT * FROM drafts WHERE pull_id = ? ORDER BY created_at, id', id)
+      .map((r) => ({ id: r.id, createdAt: r.created_at, ...(JSON.parse(r.data) as DraftData) }));
+  }
+
+  draftOwner(id: string) { return this.db.get<{ pull_id: string }>('SELECT pull_id FROM drafts WHERE id = ?', id)?.pull_id ?? null; }
+
+  addDraft(pullId: string, data: DraftData): string {
+    const id = randomUUID();
+    this.db.transaction(() => {
+      // Resolving a thread twice before submitting cancels out.
+      if (data.type === 'resolve') {
+        const same = this.drafts(pullId).find((d) => d.type === 'resolve' && d.threadId === data.threadId);
+        if (same) this.removeDraft(same.id);
+        const thread = this.threads(pullId).find((t) => t.id === data.threadId);
+        if (thread?.resolved === data.resolved) return;
+      }
+      this.db.run('INSERT INTO drafts VALUES (?, ?, ?, ?)', id, pullId, Date.now(), JSON.stringify(data));
+    });
+    return id;
+  }
+
+  updateDraft(id: string, patch: Partial<DraftData>) {
+    const row = this.db.get<{ data: string }>('SELECT data FROM drafts WHERE id = ?', id);
+    if (!row) return;
+    const { error: _, ...data } = { ...JSON.parse(row.data), ...patch } as DraftData & { error?: string };
+    this.db.run('UPDATE drafts SET data = ? WHERE id = ?', JSON.stringify(data), id);
+  }
+
+  removeDraft(id: string) { this.db.run('DELETE FROM drafts WHERE id = ?', id); }
+
+  setReview(id: string, patch: Partial<PullDetail['review']>) {
+    const r = { ...(this.detail(id)?.review ?? { approving: false, decision: 'comment' as const, summary: '' }), ...patch };
+    this.db.run('INSERT OR REPLACE INTO reviews VALUES (?, ?, ?, ?)', id, r.approving ? 1 : 0, r.decision, r.summary);
+  }
+
+  createSubmission(id: string, pullId: string, payload: unknown) {
+    this.db.run(`INSERT INTO submissions VALUES (?, ?, 'sending', ?, ?, NULL)`, id, pullId, Date.now(), JSON.stringify(payload));
+  }
+
+  setSubmission(id: string, state: Submission['state'], message: string | null) {
+    this.db.run('UPDATE submissions SET state = ?, message = ? WHERE id = ?', state, message, id);
+  }
+
+  submissionPayload<T>(id: string): T | null {
+    const row = this.db.get<{ payload: string }>('SELECT payload FROM submissions WHERE id = ?', id);
+    return row ? (JSON.parse(row.payload) as T) : null;
+  }
+
+  unknownSubmissions() {
+    return this.db.all<{ id: string; pull_id: string }>(`SELECT id, pull_id FROM submissions WHERE state = 'unknown'`);
+  }
+
+  /** Removes what was posted and keeps what was not, in one step with the resulting threads. */
+  finishSubmission(id: string, pullId: string, sent: string[], result: SubmitResult) {
+    return this.db.transaction(() => {
+      const failed = new Map(result.failed.map((f) => [f.id, f.reason]));
+      const posted = result.status === 'accepted' ? sent : result.status === 'partial' ? sent.filter((i) => !failed.has(i)) : [];
+      for (const d of posted) this.removeDraft(d);
+      for (const [draft, error] of failed) {
+        const row = this.db.get<{ data: string }>('SELECT data FROM drafts WHERE id = ?', draft);
+        if (row) this.db.run('UPDATE drafts SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(row.data), error }), draft);
+      }
+      if (result.status === 'accepted' || (result.status === 'partial' && result.decisionPosted)) this.db.run('DELETE FROM reviews WHERE pull_id = ?', pullId);
+      this.setSubmission(id, result.status, result.message ?? null);
+      const before = this.applyPush(result.changes, null, { snapshot: false, complete: false });
+      if (result.status === 'accepted') this.markSeen(pullId);
+      return before;
+    });
+  }
+
+  // ---- AI chat ----
+
+  messages(id: string, conversation?: string): ChatMessage[] {
+    return this.db.all<{ id: string; conversation: string; role: ChatMessage['role']; text: string; refs: string; state: ChatMessage['state']; created_at: number }>(
+      `SELECT * FROM messages WHERE pull_id = ? AND (? IS NULL OR conversation = ?) ORDER BY created_at, rowid`, id, conversation ?? null, conversation ?? null)
+      .map((m) => ({ id: m.id, conversation: m.conversation, role: m.role, text: m.text, references: JSON.parse(m.refs), state: m.state, createdAt: m.created_at }));
+  }
+
+  saveMessage(pullId: string, m: ChatMessage) {
+    this.db.run(`INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET text = excluded.text, refs = excluded.refs, state = excluded.state`,
+      m.id, pullId, m.conversation, m.role, m.text, JSON.stringify(m.references), m.state, m.createdAt);
+  }
+
+  // ---- Views and settings ----
+
+  savedViews(): SavedView[] {
+    return this.db.all<{ id: string; name: string; icon: string; filter: string }>('SELECT * FROM views ORDER BY position, id').map((v) => {
+      const filter = JSON.parse(v.filter) as Filter;
+      const { total, unread } = filter.text ? { total: 0, unread: 0 } : this.filtered(filter.chips, 0);
+      return { id: v.id, name: v.name, icon: v.icon, filter, count: total, unread };
+    });
+  }
+
+  addView(name: string, filter: Filter, icon = 'filter') {
+    const id = randomUUID();
+    this.db.run('INSERT INTO views SELECT ?, ?, ?, ?, coalesce(max(position), 0) + 1 FROM views', id, name, icon, JSON.stringify(filter));
+    return id;
+  }
+
+  renameView(id: string, name: string) { this.db.run('UPDATE views SET name = ? WHERE id = ?', name, id); }
+  removeView(id: string) { this.db.run('DELETE FROM views WHERE id = ?', id); }
+
+  settings(): Settings {
+    const saved = Object.fromEntries(this.db.all<{ key: string; value: string }>('SELECT * FROM settings').map((r) => [r.key, JSON.parse(r.value)])) as Partial<Settings>;
+    return { ...DEFAULT_SETTINGS, ...saved, panels: { ...DEFAULT_SETTINGS.panels, ...saved.panels } };
+  }
+
+  setSettings(patch: Partial<Settings>) {
+    for (const [k, v] of Object.entries(patch)) this.db.run('INSERT OR REPLACE INTO settings VALUES (?, ?)', k, JSON.stringify(v));
+  }
+
+  resetSettings() { this.db.run('DELETE FROM settings'); }
+
+  // ---- Search index queue ----
+
+  private queueIndex(id: string) {
+    this.db.run('INSERT INTO index_queue VALUES (?, 1) ON CONFLICT (pull_id) DO UPDATE SET version = version + 1', id);
+  }
+
+  queueEverything() {
+    this.db.run('INSERT INTO index_queue SELECT id, 1 FROM pulls WHERE true ON CONFLICT (pull_id) DO UPDATE SET version = version + 1');
+  }
+
+  indexBatch(limit: number) {
+    return this.db.all<{ pull_id: string; version: number }>(
+      'SELECT q.* FROM index_queue q LEFT JOIN pulls p ON p.id = q.pull_id ORDER BY p.updated_at DESC LIMIT ?', limit);
+  }
+
+  indexed(batch: { pull_id: string; version: number }[]) {
+    this.db.transaction(() => {
+      for (const b of batch) this.db.run('DELETE FROM index_queue WHERE pull_id = ? AND version = ?', b.pull_id, b.version);
+    });
+  }
+
+  meta(key: string) { return this.db.meta(key); }
+  setMeta(key: string, value: string | null) { this.db.setMeta(key, value); }
+
+  changed(ids: Iterable<string>) {
+    for (const id of ids) this.bus.emit({ type: 'pull', id, what: 'data' });
+    this.bus.emit({ type: 'inbox' });
+  }
+}
