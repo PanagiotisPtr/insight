@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pull request walkthrough</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+*{scrollbar-width:thin;scrollbar-color:#3A3A41 transparent}
+body{margin:0;color-scheme:dark;background:@@ground}
+a{color:@@ink;text-decoration:none}a:hover{color:@@ink}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid @@blue;outline-offset:2px}
+.app{height:100vh;min-height:700px}.doc{flex:0 0 600px;min-width:0}.code{flex:1 1 560px;min-width:0}
+.app{container:app/inline-size}
+@container app (max-width:1000px){.cols{flex-direction:column}.doc{flex:1 1 0;min-height:0;padding:28px 32px 32px!important;border-right:0!important;border-bottom:1px solid @@line}.code{flex:0 0 40%;min-height:0}}
+</style>
+</helmet>
+<div class="app" style="display: flex; flex-direction: column; background: @@ground; color: @@ink; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.4">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 52px; box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid @@soft">
+<a href="Review.dc.html" aria-label="Back to review" style="display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: @@mid"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 3L5 9l6 6"></path></svg></a>
+<div style="flex: 1 1 280px; min-width: 0"><h1 style="margin: 0; font-size: 14px; line-height: 1.35; font-weight: 600">Walkthrough</h1><div style="color: @@mid">acme/relay #482 by Mina Okafor</div></div>
+</header>
+<div class="cols" style="flex: 1; min-height: 0; display: flex">
+<main class="doc" style="box-sizing: border-box; padding: 36px 48px 64px; border-right: 1px solid @@soft; background: @@panel; overflow-y: auto">
+<sc-for list="{{blocks}}" as="b" hint-placeholder-count="8"><div style="{{b.css}}"><sc-for list="{{b.segs}}" as="s" hint-placeholder-count="2"><sc-if value="{{s.go}}" hint-placeholder-val="{{ false }}"><a href="#code" onClick="{{s.go}}" aria-current="{{s.on}}" title="{{s.where}}" style="{{s.css}}">{{s.t}}</a></sc-if><sc-if value="{{s.plain}}" hint-placeholder-val="{{ true }}"><span style="{{s.css}}">{{s.t}}</span></sc-if></sc-for></div></sc-for>
+</main>
+<section class="code" id="code" aria-label="Code" tabindex="0" ref="{{pane}}" style="position: relative; overflow-y: auto">
+<sc-for list="{{files}}" as="f" hint-placeholder-count="4"><div style="padding-bottom: 28px">
+<div style="position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 40px; padding: 0 20px; border-bottom: 1px solid @@soft; background: @@panel; font: 500 12.5px 'Geist Mono', monospace"><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{f.path}}</span><a href="Review.dc.html" style="flex: none; font: 500 13px Geist, system-ui, sans-serif; color: @@mid">Open in review</a></div>
+<div style="padding-top: 10px"><sc-for list="{{f.lines}}" as="l" hint-placeholder-count="12"><div ref="{{l.ref}}" class="cl" style="display: flex; background: {{l.bg}}; box-shadow: {{l.bar}}; font: 400 13px/24px 'Geist Mono', monospace"><span style="flex: none; width: 52px; box-sizing: border-box; padding-right: 12px; text-align: right; font-size: 12px; color: {{l.nc}}">{{l.no}}</span><span aria-hidden="true" style="flex: none; width: 18px; color: @@addink">{{l.sign}}</span><code style="flex: 1; min-width: 0; padding-right: 20px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere"><sc-for list="{{l.toks}}" as="t" hint-placeholder-count="3"><span style="color: {{t.c}}">{{t.t}}</span></sc-for></code></div></sc-for></div>
+</div></sc-for>
+<div style="height: 40%"></div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+/* The walkthrough is plain markdown. A link to a file and line range loads that code on the right. */
+const DOC=`# Retry webhook deliveries with backoff
+
+Failed webhooks used to retry every 30 seconds, three times, and then disappear. This change spaces the retries out and keeps the deliveries that never succeed.
+
+## Limits
+
+A delivery now gets five attempts, and no wait should be longer than a minute. Both limits apply to every endpoint.
+
+[limits.ts:2-3](src/config/limits.ts#L2-L3)
+
+## Working out the wait
+
+The wait starts at one second and doubles after each failure: 1, 2, 4, 8, then 16 seconds. A little randomness is added on top so that thousands of failed deliveries do not come back at the same moment.
+
+[retry.ts:21-24](src/delivery/retry.ts#L21-L24) [retry.test.ts:39-44](test/retry.test.ts#L39-L44)
+
+## When to stop
+
+- After the last attempt, a delivery moves to the dead letter queue instead of being dropped.
+- If the endpoint rejects the request outright, it goes there straight away.
+
+[retry.ts:14-16](src/delivery/retry.ts#L14-L16) [worker.ts:33](src/delivery/worker.ts#L33)
+
+## Please check
+
+Do you agree with what counts as a permanent error? The status codes are listed in \`isPermanent\`.`;
+const num=(from,add,t)=>t.map((x,i)=>[from+i,x,add.includes(from+i)]);
+const CODE={
+'src/delivery/retry.ts':num(12,[14,15,16,17,18,...Array.from({length:29},(_,i)=>21+i)],["export async function retry(delivery: Delivery) {","  const attempt = delivery.attempts + 1;","  if (attempt > MAX_ATTEMPTS) {","    return deadLetter(delivery, 'attempts_exhausted');","  }","  const wait = nextDelay(attempt);","  await queue.schedule(delivery, { after: wait });","}","","export function nextDelay(attempt: number): number {","  const base = 1_000 * 2 ** (attempt - 1);","  return Math.min(base, MAX_DELAY) + jitter(250);","}","","// Runs every second and sends each delivery whose wait is over.","export async function drainDue(limit = 100) {","  const due = await queue.due({ limit });","  for (const delivery of due) {","    const claimed = await queue.claim(delivery);","    if (!claimed) continue;","    try {","      await send(delivery);","      await queue.done(delivery);","    } catch (error) {","      log.warn('retry failed', { id: delivery.id, error });","      await retry(delivery);","    }","  }","}","","// Replays a delivery by hand from the dead letter queue.","export async function replay(id: string) {","  const delivery = await queue.dead.find(id);","  if (!delivery) throw new NotFound(id);","  delivery.attempts = 0;","  await queue.schedule(delivery, { after: 0 });","  log.info('delivery replayed', { id });","}"]),
+'src/config/limits.ts':num(1,[2,3],["// How hard we try before giving up on an endpoint.","export const MAX_ATTEMPTS = 5;","export const MAX_DELAY = 60_000;"]),
+'src/delivery/worker.ts':num(31,[32,33,34],["  const result = await send(delivery);","  if (result.ok) return markSent(delivery);","  if (isPermanent(result.status)) return deadLetter(delivery, 'rejected');","  await retry(delivery);","}"]),
+'test/retry.test.ts':num(38,[39,40,41,42,43,44],["describe('nextDelay', () => {","  it('doubles each time', () => {","    expect(nextDelay(3)).toBeGreaterThanOrEqual(4_000);","  });","  it('never waits longer than the limit', () => {","    expect(nextDelay(10)).toBeLessThanOrEqual(MAX_DELAY);","  });","});"])};
+const KW=/^(export|async|function|const|return|if|await|for|of|try|catch|throw|new|continue)$/;
+const toks=t=>(t.match(/\/\/.*|'[^']*'|\b\d[\d_]*\b|\w+|[^\w']+/g)||[]).map(t=>({t,c:t.startsWith('//')?'@@mid':t[0]==="'"?'@@str':/^\d/.test(t)?'@@num':KW.test(t)?'@@kw':'@@ink'}));
+const REFS=[];
+const inline=s=>s.split(/(\[[^\]]+\]\([^)]+\)|`[^`]+`)/).filter(Boolean).map(t=>{const m=t.match(/^\[([^\]]+)\]\(([^#]+)#L(\d+)(?:-L(\d+))?\)$/);
+if(m){REFS.push({file:m[2],a:+m[3],b:+(m[4]||m[3])});return{t:m[1],i:REFS.length-1};}
+return t[0]==='`'?{t:t.slice(1,-1),code:1}:{t};});
+const TXT={fontSize:'15px',lineHeight:'1.7',color:'#D2D2D8',textWrap:'pretty'};
+const CSS={h1:{fontSize:'24px',lineHeight:'1.25',fontWeight:600,letterSpacing:'-.02em',margin:'0 0 16px',textWrap:'balance'},h2:{fontSize:'16px',lineHeight:'1.4',fontWeight:600,letterSpacing:'-.01em',margin:'32px 0 8px'},p:{...TXT,margin:'0 0 14px'},li:{...TXT,margin:'0 0 8px 18px',display:'list-item',listStyle:'disc'}};
+const BLOCKS=DOC.split(/\n+/).map(l=>{const m=l.match(/^(#{1,2}|-) (.*)$/),k=!m?'p':m[1]==='#'?'h1':m[1]==='##'?'h2':'li';return{css:CSS[k],segs:inline(m?m[2]:l)};});
+class Component extends DCLogic {
+constructor(p){super(p);this.state={i:1};}
+paneRef=el=>{this.p=el;};
+lineRef=el=>{this.l=el;};
+componentDidMount(){this.at();this.t=setTimeout(()=>this.at(),300);}
+componentWillUnmount(){clearTimeout(this.t);}
+at(){if(this.p&&this.l&&!this.p.scrollTop){const a=this.p.getBoundingClientRect(),b=this.l.getBoundingClientRect(),z=a.height/this.p.offsetHeight||1;this.p.scrollTop=(b.top-a.top)/z-120;}}
+componentDidUpdate(_,s){if(s&&s.i===this.state.i)return;if(!this.p||!this.l)return;const a=this.p.getBoundingClientRect(),b=this.l.getBoundingClientRect(),z=a.height/this.p.offsetHeight||1;this.p.scrollTo({top:this.p.scrollTop+(b.top-a.top)/z-Math.min(120,this.p.offsetHeight/3),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+renderVals(){
+const i=this.state.i,r=REFS[i],go=i=>this.setState({i});
+const L=x=>x.a===x.b?'line '+x.a:'lines '+x.a+' to '+x.b;
+return{pane:this.paneRef,
+blocks:BLOCKS.map(b=>({css:b.css,segs:b.segs.map(s=>s.i===undefined?{t:s.t,plain:true,css:s.code?{fontFamily:"'Geist Mono', monospace",fontSize:'.88em',padding:'2px 5px',borderRadius:'4px',background:'@@soft'}:{}}:{t:s.t,plain:false,on:s.i===i,where:REFS[s.i].file+', '+L(REFS[s.i]),go:e=>{e&&e.preventDefault&&e.preventDefault();go(s.i);},css:{marginRight:'14px',cursor:'pointer',fontFamily:"'Geist Mono', monospace",fontSize:'12.5px',color:s.i===i?'@@ink':'@@blue',textDecoration:s.i===i?'underline':'none',textUnderlineOffset:'5px'}})})),
+files:[...new Set(REFS.map(x=>x.file))].map(path=>({path,lines:CODE[path].map(([no,t,add])=>{const on=path===r.file&&no>=r.a&&no<=r.b;return{no,sign:add?'+':'',toks:toks(t),bg:on?'#453613':add?'@@add':'transparent',bar:on?'inset 3px 0 0 @@amber':'none',nc:on?'@@hlink':add?'@@addink':'@@mid',ref:on&&no===r.a?this.lineRef:undefined};})}))};
+}
+}
+</script>
+</body>
+</html>

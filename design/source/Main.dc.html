@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Insight inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+*{scrollbar-width:thin;scrollbar-color:#3A3A41 transparent}
+body{margin:0;color-scheme:dark;background:@@ground}
+a{color:@@ink;text-decoration:none}a:hover{color:@@ink}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid @@blue;outline-offset:2px}
+.app{height:100vh;min-height:700px;outline:none}
+.side{width:232px;flex:none}.list{flex:1 1 600px;min-width:0}.peek{flex:0 0 468px;min-width:0}
+.row:hover{background:@@panel}
+.c1{width:66px}.c2{width:84px}.c3{width:80px}.c4{width:60px}.vals svg{flex:none}
+.spin{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.toast{animation:rise .28s cubic-bezier(.2,.9,.3,1)}@keyframes rise{from{opacity:0;transform:translateX(14px)}}
+.x:hover{background:@@line!important;color:@@ink!important}.tlist{max-height:min(560px,64vh);overflow-y:auto;margin:-1px;padding:1px}
+.fest{container-type:size}
+.bit{position:absolute;left:50%;top:38%;animation:pop var(--t) both var(--w)}
+@keyframes pop{0%{transform:translate(0,0) rotate(0deg) scale(.2);opacity:0;animation-timing-function:cubic-bezier(.1,.8,.3,1)}4%{opacity:1}30%{transform:translate(var(--x1),var(--y1)) rotate(var(--r1)) scale(1);animation-timing-function:cubic-bezier(.45,0,.75,.75)}100%{transform:translate(var(--x2),var(--y2)) rotate(var(--r2)) scale(1);opacity:var(--o)}}
+.badge{animation:badge .55s cubic-bezier(.2,1.6,.4,1) both}@keyframes badge{from{transform:scale(.4);opacity:0}}
+.tick{stroke-dasharray:40;animation:tick .45s .3s ease-out both}@keyframes tick{from{stroke-dashoffset:40}}
+@media(prefers-reduced-motion:reduce){.badge,.tick,.toast{animation:none}.bit{display:none}.spin{animation-duration:3s}}
+.app{container:app/inline-size}
+.cover::after{content:"";position:absolute;inset:0}.wt{position:relative;z-index:1}.wt:hover{color:@@ink!important}
+.vw{position:relative}.set:hover{color:@@ink}
+@container app (max-width:1180px){.peek{display:none!important}}
+.dot,.more,.short{display:none}.extra{flex:1;display:flex;flex-direction:column}.th{display:flex;align-items:center;height:30px;padding:0 20px;font-size:12px;color:@@mid}
+@container app (max-width:820px){.side{width:52px;padding:10px 6px!important}.lbl,.live-t,.snip,.cnt{display:none!important}.vw{justify-content:center;width:40px;min-height:36px!important;padding:0!important}
+.dot{display:block;position:absolute;right:7px;top:7px;width:7px;height:7px;overflow:hidden;text-indent:20px;border-radius:50%;background:@@blue;box-shadow:0 0 0 2px @@panel}}
+@container app (max-width:560px){.brand{display:none!important}.find{flex-basis:0!important}
+.main{flex-direction:column-reverse}.side{position:relative;width:auto;flex-direction:row!important;gap:0!important;padding:4px 6px 8px!important;border-right:0!important;border-top:1px solid @@soft}
+.main .side>.views{flex:4;flex-direction:row!important;gap:0!important}.side>.views>.vw,.more{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px!important;width:auto;min-height:50px!important;border:0;border-radius:8px;background:transparent!important;font-size:11px;font-weight:500}
+.side>.views>.vw svg,.more svg{width:20px;height:20px}.short{display:block}.side>.views>.vw .dot{right:calc(50% - 13px);top:7px}
+.extra{display:none;position:absolute;left:12px;right:12px;bottom:calc(100% + 10px);z-index:20;padding:8px;border-radius:12px;background:@@raise;box-shadow:0 0 0 1px @@line,0 16px 40px @@shadow}.extra.in{display:flex}
+.extra .lbl{display:block!important}.extra .cnt{display:block!important}.extra .dot{display:none}.extra .vw{width:100%;box-sizing:border-box;justify-content:flex-start;min-height:42px!important;padding:0 12px!important;font-size:14px}.extra .set{margin-top:4px!important}
+.toasts{right:12px!important;bottom:76px!important}.th{display:none}.row{flex-wrap:wrap;padding-left:16px!important;padding-right:16px!important}.vals{width:100%;box-sizing:border-box;padding-left:40px}.c1{width:62px}.c4{flex:1}}
+@container app (max-width:620px){.sx-st{display:none}}
+</style>
+</helmet>
+<div class="app" ref="{{root}}" tabindex="-1" onKeyDown="{{keys}}" style="position: relative; box-sizing: border-box; display: flex; flex-direction: column; background: @@ground; color: @@ink; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.4">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 12px 8px 16px; border-bottom: 1px solid @@soft">
+<div class="brand" style="display: flex; align-items: center; gap: 9px; width: 204px; font-weight: 600; font-size: 14px">
+<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x=".75" y=".75" width="16.5" height="16.5" rx="4" stroke="@@ink" stroke-width="1.5"></rect><path d="M5 6h5M5 12h8" stroke="@@mid" stroke-width="1.5"></path><path d="M5 9h8" stroke="@@blue" stroke-width="1.5"></path></svg>
+<span class="name">Insight</span></div>
+<button class="find" onClick="{{sx.show}}" style="flex: 1 1 260px; min-width: 0; white-space: nowrap; overflow: hidden; max-width: 480px; display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; padding: 0 10px; background: @@panel; border: 1px solid @@line; border-radius: 7px; color: @@mid; text-align: left"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l4 4"></path></svg><span style="flex: 1">Search, or type @ to filter</span><kbd style="font: 500 12px 'Geist Mono', monospace">⌘J</kbd></button>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: @@mid"><svg width="7" height="7" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="@@addink"></circle></svg><span class="live-t">Live updates on</span></span>
+</div>
+</header>
+
+<div class="main" style="flex: 1; min-height: 0; display: flex; gap: 0">
+<nav class="side" aria-label="Views" style="display: flex; flex-direction: column; gap: 20px; box-sizing: border-box; padding: 12px 8px 16px; border-right: 1px solid @@soft; background: @@panel">
+<div class="views" style="display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{views}}" as="v" hint-placeholder-count="4">
+<button class="vw" onClick="{{v.pick}}" aria-pressed="{{v.on}}" title="{{v.label}}" aria-label="{{v.label}}, {{v.n}}" style="display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; text-align: left; background: {{v.bg}}; color: {{v.fg}}; font-weight: {{v.weight}}"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="{{v.icon}}"></path></svg><span class="lbl" style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{v.label}}</span><span class="cnt" style="font-variant-numeric: tabular-nums">{{v.n}}</span><span class="short" style="color: {{v.tab}}">{{v.short}}</span><sc-if value="{{v.unread}}" hint-placeholder-val="{{ false }}"><span class="dot">{{v.unread}}</span></sc-if></button>
+</sc-for>
+</div>
+<button class="more" onClick="{{flipMore}}" aria-expanded="{{more}}" style="padding: 0; color: {{moreFg}}"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.4"></circle><circle cx="8" cy="8" r="1.4"></circle><circle cx="13" cy="8" r="1.4"></circle></svg>More</button>
+<div class="extra {{moreIn}}">
+<div class="views" style="display: flex; flex-direction: column; gap: 2px">
+<div class="lbl" style="padding: 0 10px 6px; font-size: 12px; color: @@mid">Saved views</div>
+<sc-for list="{{saved}}" as="v" hint-placeholder-count="2">
+<button class="vw" onClick="{{v.pick}}" aria-pressed="{{v.on}}" title="{{v.label}}" aria-label="{{v.label}}, {{v.n}}" style="display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; text-align: left; background: {{v.bg}}; color: {{v.fg}}; font-weight: {{v.weight}}"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="{{v.icon}}"></path></svg><span class="lbl" style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{v.label}}</span><span class="cnt" style="font-variant-numeric: tabular-nums">{{v.n}}</span><span class="short" style="color: {{v.tab}}">{{v.short}}</span><sc-if value="{{v.unread}}" hint-placeholder-val="{{ false }}"><span class="dot">{{v.unread}}</span></sc-if></button>
+</sc-for>
+</div>
+<a class="vw set" href="Customize.dc.html" title="Settings" aria-label="Settings" style="margin-top: auto; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border-radius: 6px; color: @@mid; font-weight: 500"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M2 4.5h6.5M12.5 4.5H14M2 11.5h1.5M7.5 11.5H14"></path><circle cx="10.5" cy="4.5" r="2"></circle><circle cx="5.5" cy="11.5" r="2"></circle></svg><span class="lbl">Settings</span></a>
+</div>
+</nav>
+
+<main class="list" style="display: flex; flex-direction: column; background: @@sheet; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; padding: 0 20px">
+<h1 style="margin: 0; font-size: 15px; line-height: 1.3; font-weight: 600; letter-spacing: -.005em">{{heading}}</h1>
+<span style="flex: 1; font-size: 13px; color: @@mid">{{sub}}</span>
+<sc-if value="{{filtered}}" hint-placeholder-val="{{ false }}"><button onClick="{{clear}}" style="height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: @@mid; font-weight: 500">Clear</button><sc-if value="{{unsaved}}" hint-placeholder-val="{{ true }}"><button onClick="{{save}}" style="height: 28px; padding: 0 11px; border: 1px solid @@line; border-radius: 6px; background: @@raise; font-weight: 500">Save as view</button></sc-if></sc-if>
+</div>
+<sc-if value="{{filtered}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 20px 14px"><sc-for list="{{fchips}}" as="c" hint-placeholder-count="1"><span style="display: flex; align-items: center; height: 28px; padding: 0 3px 0 10px; border-radius: 6px; background: @@bluesoft; white-space: nowrap"><span><span style="color: @@blue">{{c.k}}:</span> <span style="font-weight: 500">{{c.v}}</span></span><button onClick="{{c.drop}}" aria-label="Remove {{c.k}} {{c.v}}" style="display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: @@mid"><svg width="9" height="9" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"></path></svg></button></span></sc-for><button onClick="{{addFilter}}" style="display: flex; align-items: center; gap: 6px; height: 28px; box-sizing: border-box; padding: 0 10px; border: 1px dashed #3A3A41; border-radius: 6px; background: transparent; color: @@mid; font-weight: 500"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 1v8M1 5h8"></path></svg>Filter</button></div></sc-if>
+<sc-if value="{{some}}" hint-placeholder-val="{{ true }}"><div class="th" aria-hidden="true" style="border-top: 1px solid @@soft; background: @@panel"><span style="flex: 1">Pull request</span><span class="c1">Approvals</span><span class="c2">Checks</span><span class="c3">Walkthrough</span><span class="c4" style="text-align: right">Updated</span></div></sc-if>
+<div style="position: relative; flex: 1; min-height: 0; overflow-y: auto">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+<div class="row" onMouseEnter="{{r.peek}}" style="position: relative; display: flex; gap: 12px; padding: 11px 20px 12px; border-top: 1px solid @@soft; background: {{r.bg}}; color: @@ink">
+<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: {{r.av.bg}}"><path d="{{r.av.back}}" fill="{{r.av.hair}}"></path><path d="M3 34c0-8 5-11 13-11s13 3 13 11z" fill="{{r.av.top}}"></path><path d="M13 17h6v7a3 3 0 01-6 0z" fill="{{r.av.skin}}"></path><ellipse cx="16" cy="13.5" rx="5.6" ry="6.6" fill="{{r.av.skin}}"></ellipse><path d="{{r.av.front}}" fill="{{r.av.hair}}"></path></svg>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 13px; color: @@mid; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"><span style="color: @@ink; font-weight: {{r.weight}}">{{r.who}}</span>&nbsp; {{r.repo}} #{{r.num}}</span>
+<a class="cover" ref="{{r.ref}}" href="Review.dc.html" onFocus="{{r.peek}}" style="font-size: 13.5px; font-weight: {{r.weight}}; letter-spacing: -.005em; text-wrap: pretty">{{r.title}}</a>
+<span style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: @@mid; min-width: 0">
+<span style="flex: none; display: inline-flex; align-items: center; gap: 6px; color: {{r.rFg}}; font-weight: 500; font-size: 12.5px"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: {{r.rBg}}"></span>{{r.reason}}</span>
+<span class="snip" style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{r.snip}}</span>
+<span class="size" style="flex: none; font: 500 12px 'Geist Mono', monospace"><span style="color: @@addink">+{{r.add}}</span> <span style="color: @@delink">−{{r.del}}</span></span>
+</span>
+</span>
+<span class="vals" style="flex: none; align-self: center; display: flex; align-items: center; font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: @@mid">
+<span class="c1" title="{{r.apTip}}" style="display: flex; align-items: center; gap: 6px; color: {{r.apC}}"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="5.5" cy="4.2" r="2.5"></circle><path d="M1 12.2c.3-2.8 2-4.2 4.5-4.2 1 0 1.9.2 2.6.7M8.3 11l1.5 1.5 3-3.3"></path></svg>{{r.ap}}</span>
+<span class="c2" title="{{r.ckTip}}" style="display: flex; align-items: center; gap: 6px; color: {{r.ckC}}"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="5.5"></circle><path d="{{r.ckD}}"></path></svg>{{r.ck}}</span>
+<span class="c3" title="{{r.wtTip}}" style="display: flex; align-items: center; gap: 6px"><sc-if value="{{r.wtReady}}" hint-placeholder-val="{{ false }}"><a class="wt" href="Walkthrough.dc.html" style="display: flex; align-items: center; gap: 6px; color: @@blue"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="2.5" cy="3" r="1.5"></circle><circle cx="11.5" cy="11" r="1.5"></circle><path d="M4 3h5a2 2 0 010 4H5a2 2 0 000 4h5"></path></svg>Ready</a></sc-if><sc-if value="{{r.wtBusy}}" hint-placeholder-val="{{ false }}"><svg class="spin" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 1.5a5.5 5.5 0 105.5 5.5"></path></svg></sc-if><sc-if value="{{r.wtNone}}" hint-placeholder-val="{{ false }}"><button class="wt" onClick="{{r.make}}" aria-label="Generate walkthrough" style="height: 26px; padding: 0; border: 0; background: transparent; color: @@mid; font-weight: 500">Generate</button></sc-if></span>
+<span class="c4" style="text-align: right; font-weight: 400">{{r.time}}</span>
+</span>
+</div>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 48px 24px; border-top: 1px solid @@soft; color: @@mid">{{emptyText}}</p>
+</sc-if>
+<sc-if value="{{party}}" hint-placeholder-val="{{ false }}">
+<div class="fest" style="position: absolute; inset: 0; min-height: 420px; overflow: hidden; border-top: 1px solid @@soft">
+<div aria-hidden="true"><sc-for list="{{bits}}" as="b" hint-placeholder-count="0"><span class="bit" style="{{b.css}}"></span></sc-for></div>
+<div role="status" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 12%; box-sizing: border-box; text-align: center">
+<svg class="badge" width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="@@add" stroke="#25583B" stroke-width="1.5"></circle><path class="tick" d="M20.5 33l8 8 15.5-17" stroke="@@addink" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<h2 style="margin: 20px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em">You’re all caught up</h2>
+<p style="margin: 6px 0 0; font-size: 14px; color: @@mid; text-wrap: balance">Nothing needs your review. New pull requests appear here as they come in.</p>
+</div>
+</div>
+</sc-if>
+</div>
+</main>
+
+<sc-if value="{{some}}" hint-placeholder-val="{{ true }}">
+<aside class="peek" aria-label="Preview" style="display: flex; flex-direction: column; gap: 24px; box-sizing: border-box; padding: 20px 24px; border-left: 1px solid @@soft; background: @@panel; overflow-y: auto">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: {{p.av.bg}}"><path d="{{p.av.back}}" fill="{{p.av.hair}}"></path><path d="M3 34c0-8 5-11 13-11s13 3 13 11z" fill="{{p.av.top}}"></path><path d="M13 17h6v7a3 3 0 01-6 0z" fill="{{p.av.skin}}"></path><ellipse cx="16" cy="13.5" rx="5.6" ry="6.6" fill="{{p.av.skin}}"></ellipse><path d="{{p.av.front}}" fill="{{p.av.hair}}"></path></svg><div style="min-width: 0; line-height: 1.35"><div style="font-weight: 500">{{p.who}}</div><div style="font-size: 13px; color: @@mid">{{p.repo}} #{{p.num}}</div></div></div>
+<h2 style="margin: 0; font-size: 19px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; text-wrap: balance">{{p.title}}</h2>
+</div>
+<div style="display: flex; gap: 10px">
+<a href="Review.dc.html" style="flex: 1; display: grid; place-items: center; height: 34px; border-radius: 7px; background: @@ink; color: @@onink; font-size: 13px; font-weight: 500">Open review</a>
+<sc-if value="{{w.ready}}" hint-placeholder-val="{{ true }}"><a href="Walkthrough.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; box-sizing: border-box; border: 1px solid @@line; border-radius: 7px; background: @@raise; font-size: 13px; font-weight: 500">Start walkthrough</a></sc-if><sc-if value="{{w.none}}" hint-placeholder-val="{{ false }}"><button onClick="{{w.make}}" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; box-sizing: border-box; border: 1px solid @@line; border-radius: 7px; background: @@raise; font-size: 13px; font-weight: 500">Generate walkthrough</button></sc-if><sc-if value="{{w.busy}}" hint-placeholder-val="{{ false }}"><button disabled="{{w.busy}}" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; box-sizing: border-box; border: 1px solid @@line; border-radius: 7px; background: @@raise; font-size: 13px; font-weight: 500; color: @@mid; cursor: default"><svg class="spin" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 1.5a5.5 5.5 0 105.5 5.5"></path></svg>Generating</button></sc-if>
+</div>
+<section style="display: flex; flex-direction: column; gap: 6px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600; color: @@mid">What it does</h3>
+<p style="margin: 0; font-size: 13.5px; line-height: 1.5; text-wrap: pretty">{{p.about}}</p>
+</section>
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; font-size: 13px; font-weight: 600; color: @@mid">Where the change is</h3>
+<sc-for list="{{p.files}}" as="f" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 5px">
+<div style="display: flex; justify-content: space-between; gap: 12px; font: 500 12px 'Geist Mono', monospace"><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{f.name}}</span><span style="flex: none; color: @@mid">{{f.n}} lines</span></div>
+<div style="display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: @@soft"><span style="width: {{f.a}}; background: @@addink"></span><span style="width: {{f.d}}; background: @@delink"></span></div>
+</div>
+</sc-for>
+</section>
+<section style="display: flex; flex-direction: column; gap: 0">
+<h3 style="margin: 0 0 6px; font-size: 13px; font-weight: 600; color: @@mid">From your extensions</h3>
+<sc-for list="{{p.ext}}" as="x" hint-placeholder-count="3">
+<div style="display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid @@soft"><span style="font-weight: 500">{{x.name}}</span><span style="text-align: right; color: {{x.color}}">{{x.val}}</span></div>
+</sc-for>
+</section>
+</aside>
+</sc-if>
+</div>
+<sc-if value="{{ts.any}}" hint-placeholder-val="{{ false }}"><section class="toasts" aria-label="Notifications" onMouseEnter="{{ts.hold}}" onMouseLeave="{{ts.free}}" style="position: absolute; right: 16px; bottom: 16px; z-index: 50; box-sizing: border-box; width: 372px; max-width: calc(100% - 24px); display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{ts.open}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 2px; padding: 4px 5px 4px 14px; border-radius: 10px; background: @@raise; box-shadow: 0 0 0 1px @@line, 0 10px 30px @@shadow"><span style="flex: 1; font-weight: 500">{{ts.count}}</span><button class="x" onClick="{{ts.flip}}" aria-expanded="true" style="height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; font-weight: 500; font-size: 12.5px; white-space: nowrap; color: @@mid">Show less</button><button class="x" onClick="{{ts.clear}}" style="height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; font-weight: 500; font-size: 12.5px; white-space: nowrap; color: @@ink">Close all</button></div></sc-if>
+<sc-if value="{{ts.back}}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" style="height: {{ts.backH}}; margin-bottom: -8px; position: relative"><sc-for list="{{ts.back}}" as="b" hint-placeholder-count="2"><span style="position: absolute; left: {{b.in}}; right: {{b.in}}; top: {{b.top}}; height: 24px; border-radius: 10px; background: {{b.bg}}; box-shadow: 0 0 0 1px @@line"></span></sc-for></div></sc-if>
+<div role="status" class="tlist" style="position: relative; display: flex; flex-direction: column; gap: 8px"><sc-for list="{{ts.items}}" as="t" hint-placeholder-count="1"><div class="toast" style="border-radius: 10px; background: @@raise; box-shadow: 0 0 0 1px @@line, 0 10px 30px @@shadow"><div style="display: flex; align-items: flex-start; gap: 11px; padding: 10px 8px 10px 14px"><svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="{{t.color}}" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 6px"><circle cx="7" cy="7" r="5.5"></circle><path d="{{t.icon}}"></path></svg><div style="flex: 1; min-width: 0; padding: 4px 0; line-height: 1.45"><div style="font-weight: 600">{{t.title}}</div><div style="color: @@mid">{{t.text}}</div></div><button class="x" onClick="{{t.close}}" aria-label="Close {{t.title}}" title="Close" style="flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: @@mid"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"></path></svg></button></div>
+<sc-if value="{{ts.more}}" hint-placeholder-val="{{ false }}"><div style="display: flex; justify-content: space-between; padding: 4px 5px; border-top: 1px solid @@line"><button class="x" onClick="{{ts.flip}}" aria-expanded="false" style="height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; font-weight: 500; font-size: 12.5px; white-space: nowrap; color: @@ink">{{ts.more}}</button><button class="x" onClick="{{ts.clear}}" style="height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; font-weight: 500; font-size: 12.5px; white-space: nowrap; color: @@mid">Close all</button></div></sc-if></div></sc-for></div>
+</section></sc-if>
+<!--SEARCH-->
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+const ok='@@addink', bad='@@delink', mid='@@mid';
+const PRS=[
+{id:1,v:['you'],s:['core'],who:'Mina Okafor',ini:'MO',repo:'acme/relay',num:482,time:'8 min',unread:1,reason:'Review requested',snip:'Replaces the fixed 30 s retry with exponential backoff',title:'Retry webhook deliveries with backoff',add:214,del:38,about:'Failed webhooks now wait longer between each attempt, up to five tries. After the fifth, the delivery moves to a dead letter queue instead of being dropped.',files:[['src/delivery/retry.ts',96],['src/delivery/worker.ts',61],['test/retry.test.ts',72],['src/config/limits.ts',23]],ext:[['CI','41 of 42 checks passed',bad],['Coverage','92% of new lines',ok],['Walkthrough','Ready to read',mid]]},
+{id:2,v:['you','mention'],s:['core'],who:'Tomás Rey',ini:'TR',repo:'acme/relay',num:479,time:'25 min',unread:1,reason:'Replied to you',snip:'“Good catch, I moved the lock inside the transaction.”',title:'Stop duplicate sends when two workers wake together',add:58,del:21,about:'Two workers could pick up the same delivery at once. Each delivery is now locked inside the transaction that reads it.',files:[['src/queue/claim.ts',44],['test/claim.test.ts',35]],ext:[['CI','All 42 checks passed',ok],['Coverage','100% of new lines',ok],['Threads','1 waiting for you',mid]]},
+{id:3,v:['you'],s:['sec'],who:'Priya Nair',ini:'PN',repo:'acme/gateway',num:1207,time:'1 h',unread:1,reason:'Security owner',snip:'Touches src/auth, which needs an owner to approve',title:'Rotate signing keys without a restart',add:173,del:64,about:'The gateway reloads its signing keys when they change. Old keys stay valid for ten minutes so requests in flight still verify.',files:[['src/auth/keys.go',108],['src/auth/verify.go',77],['src/auth/keys_test.go',52]],ext:[['CI','All 118 checks passed',ok],['Secret scan','Nothing found',ok],['Walkthrough','Ready to read',mid]]},
+{id:4,v:['you'],s:[],who:'Jonas Lind',ini:'JL',repo:'acme/console',num:865,time:'3 h',unread:0,reason:'Changed since review',snip:'2 new commits since you approved',title:'Show delivery history on the endpoint page',add:342,del:12,about:'Adds a table of recent deliveries to each endpoint, with the response code and a button to send again.',files:[['app/endpoints/History.tsx',201],['app/endpoints/page.tsx',88],['app/api/history.ts',65]],ext:[['CI','All 63 checks passed',ok],['Preview deploy','Ready',ok],['Visual diff','3 screens changed',mid]]},
+{id:5,v:['you','mention'],s:[],who:'Aiko Mori',ini:'AM',repo:'acme/docs',num:310,time:'5 h',unread:0,reason:'Mentioned',snip:'“Is the retry table still right after #482?”',title:'Document retry limits and the dead letter queue',add:87,del:9,about:'Explains when a delivery is retried, how long each wait is and how to replay deliveries that failed for good.',files:[['guides/retries.mdx',74],['reference/limits.mdx',22]],ext:[['CI','All 6 checks passed',ok],['Preview deploy','Ready',ok]]},
+{id:6,v:['wait'],s:['core'],who:'Mina Okafor',ini:'MO',repo:'acme/relay',num:471,time:'Yesterday',unread:0,reason:'Waiting on author',snip:'You asked for a test on empty payloads',title:'Reject payloads over 256 KB before queueing',add:49,del:6,about:'Large payloads are refused at the edge with a clear error, so they never reach the queue.',files:[['src/intake/limit.ts',38],['test/limit.test.ts',17]],ext:[['CI','All 42 checks passed',ok],['Coverage','81% of new lines',mid],['Threads','1 waiting for the author',mid]]},
+{id:7,v:['wait'],s:['sec'],who:'Priya Nair',ini:'PN',repo:'acme/gateway',num:1198,time:'Yesterday',unread:0,reason:'Waiting on author',snip:'You requested changes to the token expiry',title:'Shorten session tokens to one hour',add:31,del:28,about:'Session tokens now last one hour and refresh quietly while someone is active.',files:[['src/auth/session.go',41],['src/auth/session_test.go',18]],ext:[['CI','All 118 checks passed',ok],['Secret scan','Nothing found',ok],['Threads','2 waiting for the author',mid]]},
+{id:8,v:['done'],s:[],who:'Jonas Lind',ini:'JL',repo:'acme/console',num:858,time:'Tue',unread:0,reason:'Approved',snip:'Merged by Jonas Lind',title:'Fix time zones in the usage chart',add:19,del:14,about:'Usage is grouped by the day in the viewer’s own time zone.',files:[['app/usage/chart.tsx',33]],ext:[['CI','All 63 checks passed',ok],['Visual diff','1 screen changed',mid]]}
+];
+const FR='M10 13c-.4-6.5 2.5-8.8 6-8.8s6.6 2.3 6.2 8.8c-1-3-2.4-4.3-4-4.6-3 .6-6.5.7-8.2 4.6z';
+const AV={MO:{bg:'#4B3A66',skin:'#8A5A3C',hair:'#1E1512',top:'#E4B94F',back:'M16 1.5a9.5 9.5 0 100 19a9.5 9.5 0 100-19z',front:FR},
+TR:{bg:'#24476E',skin:'#D9A27A',hair:'#2B1D16',top:'#DDE3EA',back:'M10 10h12v3h-12z',front:FR},
+PN:{bg:'#6A3040',skin:'#B97C55',hair:'#17110F',top:'#5FA8A0',back:'M8.5 25c-1.5-17 2-21.5 7.5-21.5s9 4.5 7.5 21.5z',front:FR},
+JL:{bg:'#5B4526',skin:'#EBC3A0',hair:'#C99A4E',top:'#3E5C86',back:'M10 10h12v3h-12z',front:FR},
+AM:{bg:'#1F5540',skin:'#E8BE9A',hair:'#1A1618',top:'#D9735E',back:'M9 18c-1-11 2-14.5 7-14.5s8 3.5 7 14.5z',front:FR},
+Y:{bg:'#3A3A41',skin:'#C99570',hair:'#4A3222',top:'#8E9BB0',back:'M10 10h12v3h-12z',front:FR}};
+/* [approvals, approvals needed], [checks passed, checks], walkthrough: ready, none, or off when the service has none for this repository */
+const INFO={482:[[0,2],[41,42],'ready'],479:[[1,2],[42,42],'none'],1207:[[1,2],[118,118],'ready'],865:[[1,2],[63,63],'ready'],310:[[1,1],[6,6],'off'],471:[[0,2],[42,42],'none'],1198:[[0,2],[118,118],'none'],858:[[2,2],[63,63],'ready']};
+/* Confetti: bursts from the middle, falls, and some of it settles on the floor */
+const rnd=(i,k)=>{const x=Math.sin(i*127.1+k*311.7)*43758.5453;return x-Math.floor(x);};
+const BITS=Array.from({length:110},(_,i)=>{const r=k=>rnd(i+1,k),side=r(1)*2-1,stay=i%5<3,w=5+Math.round(r(2)*4);return{css:{width:w+'px',height:(i%4===0?w:Math.round(w*1.8))+'px',borderRadius:i%4===0?'50%':'1.5px',background:['@@blue','@@amber','@@addink','@@delink','@@kw','@@ink'][i%6],
+'--x1':side*30+'cqw','--y1':-(8+r(3)*30)+'cqh','--x2':side*47+'cqw','--y2':stay?'calc(62cqh - '+Math.round(w*1.3+r(4)*r(4)*26)+'px)':'66cqh','--r1':Math.round((r(5)-.5)*540)+'deg','--r2':Math.round((r(6)-.5)*1400)+'deg','--o':stay?.9:0,'--t':(1.9+r(7)*1.5).toFixed(2)+'s','--w':(.15+r(8)*.25).toFixed(2)+'s'}};});
+/*SEARCHJS*/
+class Component extends DCLogic {
+constructor(p){super(p);this.state={view:'you',peek:1,af:null,custom:[],gone:{},made:{},walks:true,more:false,toasts:[],tOpen:false,sx:{...SX0},/*INIT*/};}
+sxRef=el=>{this.sxEl=el;};
+rootRef=el=>{this.rootEl=el;};
+rowRef=el=>{this.rowEl=el;};
+componentWillUnmount(){Object.values(this.tt||{}).forEach(clearTimeout);clearTimeout(this.t2);}
+/* Notifications stack at the bottom right, newest in front. They close by themselves after 6 seconds, but not while the pointer is over them or the stack is open. */
+notify(kind,title,text){const id=this.tid=(this.tid||100)+1;this.setState(s=>({toasts:[...s.toasts,{id,kind,title,text}]}));this.expire(id);}
+expire(id){this.tt=this.tt||{};this.tt[id]=setTimeout(()=>{if(this.over||this.state.tOpen)this.expire(id);else this.dismiss(id);},6000);}
+dismiss(id){clearTimeout(this.tt&&this.tt[id]);this.setState(s=>{const toasts=s.toasts.filter(t=>t.id!==id);if(!toasts.length)this.over=false;return{toasts,tOpen:s.tOpen&&toasts.length>1};});}
+make(p){if(INFO[p.num][2]==='off'){this.notify('warn','Not supported','Walkthroughs aren’t available for '+p.repo+'.');return;}
+const put=v=>this.setState(s=>({made:{...s.made,[p.num]:v}}));put('busy');this.t2=setTimeout(()=>{put('ready');this.notify('ok','Walkthrough ready',p.title);},2200);}
+keys=e=>{const k=e.key.toLowerCase(),plain=!(e.metaKey||e.ctrlKey||e.altKey)&&!this.state.sx.open&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName||'');
+if(plain&&k==='enter'&&e.target===this.rootEl&&this.rowEl){this.rowEl.click();return;}
+if(plain&&this.nav&&'jke'.includes(k)&&k){this.nav(k);return;}
+if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='j'){e.preventDefault();this.setState(s=>({sx:{...SX0,...(s.af||{}),open:true}}));}};
+componentDidUpdate(_,s){if(!s)return;const o=this.state.sx.open;if(!s.sx.open&&o){const i=document.getElementById('search');i&&i.focus();}else if(s.sx.open&&!o&&this.rootEl)this.rootEl.focus({preventScroll:true});}
+renderVals(){
+const S=this.state, has=(p,k)=>S.gone[p.id]?k==='done':p.v.includes(k)||p.s.includes(k);
+const mk=([k,label])=>{const on=!S.af&&S.view===k;return{label,short:{you:'Review',mention:'Mentions',wait:'Waiting',done:'Done'}[k],tab:on?'@@ink':'@@mid',unread:PRS.filter(p=>has(p,k)&&p.unread&&!S.gone[p.id]).length,icon:IC[k],on,n:PRS.filter(p=>has(p,k)).length,bg:on?'@@line':'transparent',fg:on?'@@ink':'@@mid',weight:500,pick:()=>this.setState({more:false,af:null,view:k,peek:(PRS.find(p=>has(p,k))||PRS[0]).id})};};
+const V=[['you','Needs your review'],['mention','Mentions and replies'],['wait','Waiting on author'],['done','Done']], W=[['core','Delivery team'],['sec','Security owned']];
+const IC={you:'M2 9.5l2-6h8l2 6v3.5H2zM2 9.5h3.5l1 1.5h3l1-1.5H14',mention:'M10.5 8a2.5 2.5 0 11-5 0a2.5 2.5 0 015 0v.8c0 1 .6 1.700 1.5 1.700s1.700-.8 1.700-2.5A5.700 5.700 0 108 13.700c1.200 0 2.200-.3 3-.8',wait:'M8 4.5V8l2.300 1.5M13.700 8A5.700 5.700 0 112.300 8a5.700 5.700 0 0111.400 0z',done:'M5.300 8.200l1.900 1.900 3.600-4M13.700 8A5.700 5.700 0 112.300 8a5.700 5.700 0 0111.400 0z',core:'M8 5a2.200 2.200 0 11-4.400 0A2.200 2.200 0 018 5zM1.800 13c.2-2.700 1.700-4 4-4s3.800 1.300 4 4M10.5 3.100a2.200 2.200 0 010 3.900M11.800 9.400c1.400.5 2.200 1.700 2.400 3.600',sec:'M8 1.800l5 1.900v4c0 3-2 5.200-5 6.5-3-1.300-5-3.5-5-6.5v-4z',filter:'M2.5 4h11M4.5 8h7M6.5 12h3'};
+const hits=S.af&&sxPRs(S.af).map(p=>p.num);
+const list=PRS.filter(p=>hits?hits.includes(p.num):has(p,S.view));
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),name=f=>[...f.chips.map(c=>c.v),f.q].filter(Boolean).join(', ');
+const setF=f=>this.setState({af:f&&(f.chips.length||f.q)?f:null});
+const cur=list.find(p=>p.id===S.peek)||list[0]||PRS[0];
+this.nav=k=>{if(!list.length)return;const i=list.indexOf(cur),to=list[k==='j'?Math.min(i+1,list.length-1):k==='k'?Math.max(i-1,0):i+1]||list[i-1];if(k==='e'){if(!hits&&S.view!=='done')this.setState({gone:{...S.gone,[cur.id]:true},peek:to?to.id:1});}else this.setState({peek:to.id});};
+const walk=p=>S.made[p.num]||INFO[p.num][2],party=!list.length&&!hits&&S.view==='you';
+const red=(i,n)=>cur.num===482?[15,14,0,9][i]/n:cur.del/(cur.add+cur.del);
+const max=Math.max(...cur.files.map(f=>f[1]));
+const known=!!S.af&&S.custom.some(f=>same(f,S.af));
+return{more:S.more,moreIn:S.more?'in':'',moreFg:S.more||S.af||['core','sec'].includes(S.view)?'@@ink':'@@mid',flipMore:()=>this.setState({more:!S.more}),unsaved:!known,addFilter:()=>this.setState({sx:{...SX0,chips:S.af?S.af.chips:[],q:'@',open:true}}),root:this.rootRef,keys:this.keys,sx:sxView(this,{apply:setF,now:S.af}),filtered:!!S.af,clear:()=>setF(null),save:()=>{if(!S.custom.some(f=>same(f,S.af)))this.setState({custom:[...S.custom,S.af]});},
+fchips:S.af?[...S.af.chips.map((c,i)=>({k:'@'+c.k,v:c.v,drop:()=>setF({...S.af,chips:S.af.chips.filter((_,j)=>j!==i)})})),...(S.af.q?[{k:'text',v:S.af.q,drop:()=>setF({...S.af,q:''})}]:[])]:[],views:V.map(mk),saved:[...W.map(mk),...S.custom.map(f=>{const on=!!S.af&&same(f,S.af);return{label:name(f),icon:IC.filter,n:sxPRs(f).length,on,bg:on?'@@line':'transparent',fg:on?'@@ink':'@@mid',weight:500,pick:()=>setF(f)};})],heading:S.af?(known?name(S.af):'Filtered'):[...V,...W].find(v=>v[0]===S.view)[1],sub:list.length?list.filter(p=>p.unread).length+' unread of '+list.length:'',empty:!list.length&&!party,emptyText:hits?'No pull requests match. Remove a filter or pick another view.':'Nothing here right now.',party,bits:party?BITS:[],some:!!list.length,ts:(()=>{const n=S.toasts.length,open=S.tOpen&&n>1,I={warn:['@@amber','M7 4v3.5M7 9.6v.3'],ok:['@@addink','M4.5 7.2l1.8 1.8 3.2-3.7'],bad:['@@delink','M5 5l4 4M9 5l-4 4'],live:['@@blue','M7 6.5v3.2M7 4.1v.3']},b=Math.min(2,n-1);
+return{any:n>0,open,count:n+' notifications',more:n>1&&!open?'Show '+(n-1)+' more':'',back:n>1&&!open?Array.from({length:b},(_,i)=>({top:i*7+'px',in:(b-i)*9+'px',bg:i===b-1?'@@panel':'@@sheet'})):null,backH:b*7+'px',items:(open?S.toasts:S.toasts.slice(-1)).map(t=>({...t,color:I[t.kind][0],icon:I[t.kind][1],close:()=>this.dismiss(t.id)})),
+flip:()=>this.setState({tOpen:!S.tOpen}),clear:()=>{Object.values(this.tt||{}).forEach(clearTimeout);this.over=false;this.setState({toasts:[],tOpen:false});},hold:()=>{this.over=true;},free:()=>{this.over=false;}};})(),w:{ready:S.walks&&walk(cur)==='ready',busy:S.walks&&walk(cur)==='busy',none:S.walks&&/none|off/.test(walk(cur)),make:()=>this.make(cur)},
+rows:list.map(p=>({...p,...(([[a,n],[c,t]],w)=>({ap:a+'/'+n,apC:a>=n?ok:mid,apTip:a+' of '+n+' approvals',ck:c+'/'+t,ckC:c<t?bad:ok,ckD:c<t?'M5 5l4 4M9 5l-4 4':'M4.5 7.2l1.8 1.8 3.2-3.7',ckTip:c+' of '+t+' checks passed',wtReady:S.walks&&w==='ready',wtBusy:S.walks&&w==='busy',wtNone:S.walks&&/none|off/.test(w),make:()=>this.make(p),wtTip:w==='ready'?'Walkthrough ready':w==='busy'?'Generating a walkthrough':'No walkthrough yet'}))(INFO[p.num],walk(p)),ref:p===cur?this.rowRef:undefined,av:AV[p.ini],weight:p.unread?600:400,bg:p===cur?'@@raise':'transparent',rBg:p.unread?'@@blue':'@@mid',rFg:p.unread?'@@ink':'@@mid',peek:()=>{if(this.state.peek!==p.id)this.setState({peek:p.id});}})),
+p:{...cur,av:AV[cur.ini],files:cur.files.map(([name,n],i)=>({name,n,a:n/max*100*(1-red(i,n))+'%',d:n/max*100*red(i,n)+'%'})),ext:cur.ext.map(([name,val,color])=>({name,val,color}))}};
+}
+}
+</script>
+</body>
+</html>

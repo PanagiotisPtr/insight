@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review a pull request</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+*{scrollbar-width:thin;scrollbar-color:#3A3A41 transparent}
+body{margin:0;color-scheme:dark;background:@@ground}
+a{color:@@blue;text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;cursor:pointer}textarea,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid @@blue;outline-offset:2px}
+.app{height:100vh;min-height:760px;outline:none}
+.tree{width:224px;flex:none}.diff{flex:1 1 600px;min-width:0}.panel{flex:0 0 372px;min-width:0}
+.ln:hover .plus{opacity:1}.tr:hover{background:@@soft}
+.app{container:app/inline-size}
+.tb:hover{background:@@line!important}.mi:hover{background:@@line}
+.menu{transform-origin:top right;animation:menu .16s cubic-bezier(.2,.8,.2,1)}@keyframes menu{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+.x:hover{background:@@line!important;color:@@ink!important}
+.away{position:absolute;inset:0;z-index:38;border:0;background:transparent;cursor:default}
+.dn{transition:transform .18s}[aria-expanded="true"]>.dn{transform:rotate(180deg)}
+.brk,.tgl,.scrim{display:none}
+.tgl{align-items:center;gap:7px;height:28px;padding:0 8px;border:1px solid @@line;border-radius:7px;background:@@raise;font-weight:500}
+@keyframes fade{from{opacity:0}}
+@container app (max-width:1100px){.cols{position:relative;overflow:hidden}.tgl.ai{display:flex}
+.scrim{display:block;position:absolute;inset:0;z-index:44;border:0;background:rgba(0,0,0,.55);cursor:default;animation:fade .2s}
+.panel{position:absolute;right:0;top:0;bottom:0;z-index:45;box-sizing:border-box;width:min(372px,90%);transform:translateX(102%);visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility .26s}
+.panel.in,.tree.in{transform:none!important;visibility:visible!important}}
+@container app (max-width:900px){.brk{display:block;flex-basis:100%;order:2;height:0}.decide{order:1}.srch,.wk,.dd{order:3}.srch{max-width:none!important}
+.tgl.files{display:flex}.tree{position:absolute;left:0;top:0;bottom:0;z-index:45;width:min(264px,80%);transform:translateX(-102%);visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility .26s}
+.note{margin-left:24px!important}}
+@container app (max-width:560px){.app-in{padding-bottom:57px}.sub,.wk .lbl,.kbd{display:none}.hd{position:static!important}.hd h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brk{margin-bottom:-8px}
+.decide{position:absolute!important;left:0;right:0;bottom:0;z-index:40;box-sizing:border-box;padding:12px;border-top:1px solid @@soft;background:@@panel}.decide>button{flex:1;justify-content:center}.submit{top:auto!important;bottom:62px;right:12px!important;width:calc(100cqw - 24px)!important;max-width:none!important}
+.dd .lbl,.dd .dn{display:none}.wk,.dd>button{width:34px;padding:0!important;justify-content:center}.menu{right:-8px!important}.brk{margin-top:-2px}.tgl .lbl{display:none}.note{margin-left:12px!important;margin-right:12px!important}}
+@container app (max-width:620px){.sx-st{display:none}}
+@media(prefers-reduced-motion:reduce){.panel,.tree,.dn{transition:none!important}.menu{animation:none}.scrim{animation:none}}
+</style>
+</helmet>
+<div class="app" ref="{{root}}" tabindex="-1" onKeyDown="{{keys}}" style="position: relative; box-sizing: border-box; display: flex; flex-direction: column; background: @@ground; color: @@ink; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.4">
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}"><button class="away" onClick="{{closeMenu}}" aria-label="Close menu"></button></sc-if>
+<header class="hd" style="position: relative; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 52px; box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid @@soft">
+<a href="Main.dc.html" aria-label="Back to inbox" style="display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: @@mid"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 3L5 9l6 6"></path></svg></a>
+<div style="flex: 1 1 240px; min-width: 0">
+<h1 style="margin: 0; font-size: 14px; line-height: 1.35; font-weight: 600">Retry webhook deliveries with backoff</h1>
+<div class="sub" style="font-size: 13px; color: @@mid; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">acme/relay #482 by Mina Okafor, from <span style="font: 500 12px 'Geist Mono', monospace">mina/backoff</span> into <span style="font: 500 12px 'Geist Mono', monospace">main</span>{{status}}</div>
+</div>
+<button class="srch" onClick="{{sx.show}}" style="flex: 1 1 200px; min-width: 34px; max-width: 420px; overflow: hidden; display: flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 10px; border: 1px solid @@line; border-radius: 7px; background: @@panel; color: @@mid; text-align: left; white-space: nowrap"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l4 4"></path></svg><span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis">Search, or type @ to filter</span><kbd class="kbd" style="font: 500 12px 'Geist Mono', monospace">⌘J</kbd></button>
+<div class="brk"></div>
+<a class="wk tb" href="Walkthrough.dc.html" aria-label="Walkthrough" style="display: flex; align-items: center; gap: 7px; height: 32px; box-sizing: border-box; padding: 0 11px; border: 1px solid @@line; border-radius: 7px; background: @@raise; color: @@ink; font-weight: 500; white-space: nowrap; text-decoration: none"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="2.5" cy="3" r="1.5"></circle><circle cx="11.5" cy="11" r="1.5"></circle><path d="M4 3h5a2 2 0 010 4H5a2 2 0 000 4h5"></path></svg><span class="lbl">Walkthrough</span></a>
+<div class="dd" style="position: relative">
+<button class="tb" onClick="{{vm.flip}}" aria-haspopup="menu" aria-expanded="{{vm.open}}" aria-label="View: {{vm.label}}" style="display: flex; align-items: center; gap: 7px; height: 32px; box-sizing: border-box; padding: 0 11px; border: 1px solid @@line; border-radius: 7px; background: @@raise; color: @@ink; font-weight: 500; white-space: nowrap; text-decoration: none"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="@@mid" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{vm.icon}}"></path></svg><span class="lbl">{{vm.label}}</span><svg class="dn" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="@@mid" stroke-width="1.5" aria-hidden="true" style="flex: none"><path d="M2 3.5l3 3 3-3"></path></svg></button>
+<sc-if value="{{vm.open}}" hint-placeholder-val="{{ false }}"><div class="menu" role="menu" aria-label="View" style="position: absolute; right: 0; top: 38px; z-index: 40; width: 244px; box-sizing: border-box; padding: 5px; border-radius: 10px; background: @@raise; box-shadow: 0 0 0 1px @@line, 0 16px 40px @@shadow"><sc-for list="{{vm.items}}" as="m" hint-placeholder-count="3"><button class="mi" role="menuitemradio" aria-checked="{{m.on}}" onClick="{{m.pick}}" style="display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 9px; border: 0; border-radius: 6px; background: transparent; text-align: left"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="@@mid" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="{{m.icon}}"></path></svg><span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 500">{{m.label}}</span><span style="display: block; color: @@mid; font-size: 12.5px">{{m.tip}}</span></span><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="@@blue" stroke-width="1.8" aria-hidden="true" style="flex: none; margin-top: 3px; opacity: {{m.tick}}"><path d="M2.5 7.5l3 3 6-7"></path></svg></button></sc-for></div></sc-if>
+</div>
+<div class="dd" style="position: relative">
+<button class="tb" onClick="{{cm.flip}}" aria-haspopup="menu" aria-expanded="{{cm.open}}" aria-label="Comments: {{cm.label}}" style="display: flex; align-items: center; gap: 7px; height: 32px; box-sizing: border-box; padding: 0 11px; border: 1px solid @@line; border-radius: 7px; background: @@raise; color: @@ink; font-weight: 500; white-space: nowrap; text-decoration: none"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="@@mid" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{cm.icon}}"></path></svg><span class="lbl">{{cm.label}}</span><svg class="dn" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="@@mid" stroke-width="1.5" aria-hidden="true" style="flex: none"><path d="M2 3.5l3 3 3-3"></path></svg></button>
+<sc-if value="{{cm.open}}" hint-placeholder-val="{{ false }}"><div class="menu" role="menu" aria-label="Comments" style="position: absolute; right: 0; top: 38px; z-index: 40; width: 244px; box-sizing: border-box; padding: 5px; border-radius: 10px; background: @@raise; box-shadow: 0 0 0 1px @@line, 0 16px 40px @@shadow"><sc-for list="{{cm.items}}" as="m" hint-placeholder-count="3"><button class="mi" role="menuitemradio" aria-checked="{{m.on}}" onClick="{{m.pick}}" style="display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 9px; border: 0; border-radius: 6px; background: transparent; text-align: left"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="@@mid" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="{{m.icon}}"></path></svg><span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 500">{{m.label}}</span><span style="display: block; color: @@mid; font-size: 12.5px">{{m.tip}}</span></span><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="@@blue" stroke-width="1.8" aria-hidden="true" style="flex: none; margin-top: 3px; opacity: {{m.tick}}"><path d="M2.5 7.5l3 3 6-7"></path></svg></button></sc-for></div></sc-if>
+</div>
+<div class="decide" style="position: relative; display: flex; gap: 8px">
+<button onClick="{{approve}}" aria-pressed="{{approved}}" title="{{apTip}}" style="display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid {{apLine}}; border-radius: 7px; background: {{apBg}}; color: {{apFg}}; font-weight: 500"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7"></path></svg>{{apLabel}}</button>
+<button onClick="{{toggleSubmit}}" aria-expanded="{{submitOpen}}" style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px; border: 0; border-radius: 7px; background: @@ink; color: @@onink; font-weight: 500">Submit review<sc-if value="{{nDrafts}}" hint-placeholder-val="{{ false }}"><span style="min-width: 18px; border-radius: 4px; text-align: center; font-size: 11.5px; line-height: 18px; background: @@hl; color: @@hlink">{{nDrafts}}</span></sc-if></button>
+<sc-if value="{{submitOpen}}" hint-placeholder-val="{{ false }}">
+<div class="submit" style="position: absolute; right: 0; top: 40px; width: 372px; max-width: 90vw; box-sizing: border-box; padding: 16px; border-radius: 10px; background: @@raise; box-shadow: 0 0 0 1px @@line, 0 16px 40px @@shadow; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: {{apDot}}; color: {{apInk}}"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="{{apIcon}}"></path></svg></span><span style="flex: 1; font-size: 14px; font-weight: 500">{{apText}}</span><button class="x" onClick="{{toggleSubmit}}" aria-label="Close" title="Close" style="flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: @@mid"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"></path></svg></button></div>
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: @@line; color: @@ink"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 2.5h10v7H6.5L4 12V9.5H2z"></path></svg></span><span style="font-size: 14px; font-weight: 500">{{cmText}}</span></div>
+</div>
+<textarea id="summary" aria-label="Review summary" placeholder="Add a summary (optional)" rows="3" value="{{summary}}" onInput="{{onSummary}}" style="box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid @@line; border-radius: 8px; background: @@ground; resize: vertical; line-height: 1.45"></textarea>
+<sc-if value="{{deciding}}" hint-placeholder-val="{{ true }}"><div role="group" aria-label="Decision" style="display: flex; padding: 2px; border: 1px solid @@line; border-radius: 7px; background: @@panel"><sc-for list="{{verdicts}}" as="v" hint-placeholder-count="3"><button onClick="{{v.pick}}" aria-pressed="{{v.on}}" style="flex: 1 1 auto; height: 28px; padding: 0 8px; border: 0; border-radius: 5px; background: {{v.bg}}; font-weight: 500">{{v.label}}</button></sc-for></div></sc-if>
+<button onClick="{{submit}}" style="height: 34px; border: 0; border-radius: 7px; background: @@ink; color: @@onink; font-weight: 500">{{submitLabel}}</button>
+</div>
+</sc-if>
+</div>
+</header>
+
+<div class="cols" style="flex: 1; min-height: 0; display: flex; gap: 0">
+<sc-if value="{{drawer}}" hint-placeholder-val="{{ false }}"><button class="scrim" onClick="{{closeDrawer}}" aria-label="Close panel"></button></sc-if>
+<nav class="tree {{treeIn}}" aria-label="Changed files" style="display: flex; flex-direction: column; gap: 1px; box-sizing: border-box; padding: 4px 8px; border-right: 1px solid @@soft; background: @@panel; overflow-y: auto">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 3px 5px 10px; font-size: 13px; color: @@mid"><span>{{seenText}}</span><button onClick="{{op.show}}" aria-label="Open a file by name" title="Open a file by name" style="display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: @@mid"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l4 4"></path></svg><kbd style="font: 500 12px 'Geist Mono', monospace">⌘P</kbd></button></div>
+<sc-for list="{{tree}}" as="f" hint-placeholder-count="8">
+<div style="display: flex; align-items: center; border-radius: 6px; background: {{f.bg}}">
+<button onClick="{{f.pick}}" aria-current="{{f.on}}" aria-expanded="{{f.open}}" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 {{f.pad}}; border: 0; background: transparent; text-align: left; color: {{f.fg}}">
+<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" style="flex: none; opacity: {{f.chev}}; transform: {{f.turn}}"><path d="M3.5 2l3 3-3 3"></path></svg>
+<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="@@mid" stroke-width="1.2" aria-hidden="true" style="flex: none"><path d="{{f.icon}}"></path></svg>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500">{{f.name}}</span></button>
+<sc-if value="{{f.notes}}" hint-placeholder-val="{{ false }}"><span title="{{f.noteTip}}" style="flex: none; min-width: 18px; border-radius: 4px; text-align: center; font-size: 11.5px; font-weight: 500; background: {{f.noteBg}}; color: {{f.noteFg}}">{{f.notes}}</span></sc-if>
+<sc-if value="{{f.isFile}}" hint-placeholder-val="{{ true }}"><label style="flex: none; display: grid; place-items: center; width: 30px; height: 28px; cursor: pointer"><input type="checkbox" checked="{{f.seen}}" onChange="{{f.see}}" aria-label="Viewed {{f.name}}" style="width: 13px; height: 13px; margin: 0; accent-color: @@ink"></label></sc-if>
+</div>
+</sc-for>
+</nav>
+
+<main class="diff" style="display: flex; flex-direction: column; background: @@sheet; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 12px 0 18px; border-bottom: 1px solid @@soft">
+<button class="tgl files" onClick="{{showFiles}}" aria-label="Files"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1.5 3h4l1.5 1.5h5.5v7h-11z"></path></svg><span class="lbl">Files</span></button>
+<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12.5px 'Geist Mono', monospace">{{path}}</span>
+<div style="flex: none; display: flex; align-items: center; gap: 10px"><span style="font: 500 12px 'Geist Mono', monospace"><span style="color: @@addink">+{{adds}}</span> <span style="color: @@delink">−{{dels}}</span></span><button onClick="{{fd.show}}" aria-label="Find in the diff" title="Find in the diff" style="display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; color: @@mid"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l4 4"></path></svg><kbd class="kbd" style="font: 500 12px 'Geist Mono', monospace">⌘F</kbd></button><button class="tgl ai" onClick="{{showPanel}}" aria-label="Ask AI, threads and activity"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M7 1.5l1.400 4.100L12.5 7 8.400 8.400 7 12.5 5.600 8.400 1.5 7l4.100-1.400z"></path></svg><span class="lbl">Ask AI</span></button></div>
+</div>
+<sc-if value="{{fd.open}}" hint-placeholder-val="{{ false }}">
+<div role="search" aria-label="Find in the diff" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 44px; box-sizing: border-box; padding: 6px 12px 6px 18px; border-bottom: 1px solid @@soft; background: @@panel">
+<div style="flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 4px 0 10px; border: 1px solid @@blue; border-radius: 7px; background: @@ground; color: @@mid"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l4 4"></path></svg><input id="find" aria-label="Find" autocomplete="off" placeholder="Find in the diff" value="{{fd.q}}" onInput="{{fd.onQ}}" onKeyDown="{{fd.onKey}}" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: @@ink; font: 400 13px 'Geist Mono', monospace"><button onClick="{{fd.flipCase}}" aria-pressed="{{fd.cs}}" aria-label="Match case" title="Match case" style="height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: {{fd.csBg}}; color: {{fd.csFg}}; font-size: 12.5px; font-weight: 500">Aa</button></div>
+<span role="status" style="min-width: 62px; text-align: right; color: @@mid; font-variant-numeric: tabular-nums; white-space: nowrap">{{fd.count}}</span>
+<div style="display: flex"><button onClick="{{fd.prev}}" aria-label="Previous match" title="Previous match, Shift Enter" style="display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: @@ink"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8l4-4 4 4"></path></svg></button><button onClick="{{fd.next}}" aria-label="Next match" title="Next match, Enter" style="display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: @@ink"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 4l4 4 4-4"></path></svg></button></div>
+<div role="group" aria-label="Where to find" style="display: flex; padding: 2px; border: 1px solid @@line; border-radius: 7px"><sc-for list="{{fd.scopes}}" as="s" hint-placeholder-count="2"><button onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="height: 26px; padding: 0 9px; border: 0; border-radius: 5px; background: {{s.bg}}; font-size: 12.5px; font-weight: 500; white-space: nowrap">{{s.label}}</button></sc-for></div>
+<button onClick="{{fd.close}}" style="height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: @@mid; font-weight: 500">Done</button>
+</div>
+</sc-if>
+<sc-if value="{{queued}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{showLive}}" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 18px; border: 0; border-bottom: 1px solid @@soft; background: @@bluesoft; color: @@ink; font-size: 13px; text-align: left"><span><strong style="font-weight: 600">CI</strong> just added 1 annotation to this file</span><span style="color: @@blue; font-weight: 500">Show it</span></button>
+</sc-if>
+<sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 360px; display: flex; flex-direction: column">
+<div style="flex: 1; min-height: 0; display: flex; overflow: auto; padding: 12px 0; font: 400 12.5px/22px 'Geist Mono', monospace">
+<div aria-hidden="true" style="flex: none; width: 56px; box-sizing: border-box; padding-right: 14px; text-align: right; white-space: pre; color: @@mid">{{nums}}</div>
+<textarea id="editor" aria-label="Edit {{path}}" value="{{draft}}" onInput="{{onEdit}}" spellcheck="false" wrap="off" style="flex: 1; min-width: 0; border: 0; outline: 0; resize: none; padding: 0; background: transparent; font: inherit; overflow-y: hidden"></textarea>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid @@soft">
+<span style="flex: 1 1 200px; font-size: 13px; color: @@mid">{{editNote}}</span>
+<button onClick="{{suggest}}" style="height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: @@ink; color: @@onink; font-weight: 500">Add as draft suggestion</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{diffing}}" hint-placeholder-val="{{ true }}">
+<div ref="{{pane}}" style="flex: 1; min-height: 0; overflow: auto; padding: 10px 0 40px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="16">
+<div>
+<div ref="{{r.ref}}" style="display: flex; box-shadow: {{r.glow}}; position: relative">
+<sc-for list="{{r.cells}}" as="c" hint-placeholder-count="1">
+<div class="ln" style="flex: 1 1 0; min-width: 0; display: flex; background: {{c.bg}}; font: 400 12.5px/22px 'Geist Mono', monospace">
+<button onClick="{{c.compose}}" aria-label="Comment on line {{c.no}}" disabled="{{c.blank}}" style="position: relative; flex: none; display: flex; justify-content: flex-end; align-items: flex-start; width: 52px; padding: 0 10px 0 0; border: 0; background: transparent; text-align: right; font: inherit; font-size: 12px; color: {{c.numC}}"><span class="plus" aria-hidden="true" style="position: absolute; left: 6px; top: 2px; width: 18px; height: 18px; border-radius: 4px; background: {{c.plusBg}}; color: @@onink; line-height: 17px; text-align: center; opacity: 0">+</span>{{c.no}}</button>
+<span aria-hidden="true" style="flex: none; width: 18px; color: {{c.numC}}">{{c.sign}}</span>
+<code style="flex: 1; min-width: 0; padding-right: 12px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere"><sc-for list="{{c.toks}}" as="t" hint-placeholder-count="3"><span onMouseEnter="{{t.enter}}" onMouseLeave="{{t.leave}}" style="{{t.css}}">{{t.t}}<sc-if value="{{t.open}}" hint-placeholder-val="{{ false }}"><span style="{{t.pop}}">
+<span style="display: block; padding: 11px 14px 7px; font: 500 12px/1.5 'Geist Mono', monospace">{{t.h.sig}}</span>
+<span style="display: block; padding: 0 14px 10px; font-size: 13px; line-height: 1.4">{{t.h.doc}}</span>
+<span style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; border-top: 1px solid @@soft; font-size: 13px"><span style="color: @@blue; font-weight: 600">{{t.h.at}}</span><span style="color: @@mid">{{t.h.uses}}</span></span>
+<span style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; border-top: 1px solid @@soft; border-radius: 0 0 10px 10px; background: @@panel; font-size: 13px"><span style="font-weight: 600">{{t.h.from}}</span><span style="color: @@mid">{{t.h.extra}}</span></span>
+</span></sc-if></span></sc-for></code>
+</div>
+</sc-for>
+</div>
+<sc-for list="{{r.notes}}" as="n" hint-placeholder-count="0">
+<div class="note" ref="{{n.ref}}" style="margin: 8px 18px 10px 70px; border: 1px solid {{n.edge}}; border-radius: 8px; background: @@raise; max-width: 650px">
+<div style="padding: 12px 14px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{n.color}}"></span><strong style="font-weight: 600">{{n.src}}</strong><span style="color: @@mid">{{n.kind}}</span><sc-if value="{{n.badge}}" hint-placeholder-val="{{ false }}"><span style="margin-left: auto; padding: 1px 7px; border-radius: 4px; font-size: 12px; font-weight: 500; background: {{n.badgeBg}}; color: {{n.badgeFg}}">{{n.badge}}</span></sc-if></div>
+<sc-if value="{{n.reading}}" hint-placeholder-val="{{ true }}"><p style="margin: 6px 0 0; font-size: 13px; line-height: 1.5; text-wrap: pretty">{{n.text}}</p></sc-if>
+<sc-if value="{{n.editing}}" hint-placeholder-val="{{ false }}"><textarea aria-label="Edit draft comment" rows="3" value="{{n.text}}" onInput="{{n.onText}}" style="box-sizing: border-box; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid @@blue; border-radius: 7px; background: @@ground; line-height: 1.5; resize: vertical"></textarea></sc-if>
+<sc-if value="{{n.fix}}" hint-placeholder-val="{{ false }}"><div style="margin-top: 10px; color: @@mid">Suggested change</div><div style="margin-top: 4px; padding: 8px 12px; border-radius: 6px; background: @@add; font: 400 12px/1.6 'Geist Mono', monospace; overflow-wrap: anywhere">{{n.fix}}</div></sc-if>
+<sc-if value="{{n.acts}}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px"><sc-for list="{{n.acts}}" as="a" hint-placeholder-count="3"><button onClick="{{a.go}}" style="height: 30px; padding: 0 11px; border: 1px solid {{a.line}}; border-radius: 7px; background: {{a.bg}}; color: {{a.fg}}; font-weight: 500; font-size: 12.5px">{{a.label}}</button></sc-for></div></sc-if>
+</div>
+<sc-if value="{{n.chatOpen}}" hint-placeholder-val="{{ false }}">
+<div style="border-top: 1px solid @@line">
+<div style="display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 6px 0 14px; color: @@mid"><span style="flex: 1">Your questions to AI. Only you can see these.</span>
+<button onClick="{{n.grow}}" style="height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-weight: 500">{{n.growLabel}}</button><button onClick="{{n.hide}}" style="height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-weight: 500">Hide</button></div>
+<sc-if value="{{n.chat}}" hint-placeholder-val="{{ false }}"><div ref="{{n.scroll}}" tabindex="0" aria-label="Thread messages" style="max-height: {{n.max}}; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 6px 14px 16px">
+<sc-for list="{{n.chat}}" as="m" hint-placeholder-count="2"><div style="display: flex; gap: 10px; padding-top: {{m.top}}"><sc-if value="{{m.av}}" hint-placeholder-val="{{ false }}"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: {{m.av.bg}}"><path d="{{m.av.back}}" fill="{{m.av.hair}}"></path><path d="M3 34c0-8 5-11 13-11s13 3 13 11z" fill="{{m.av.top}}"></path><path d="M13 17h6v7a3 3 0 01-6 0z" fill="{{m.av.skin}}"></path><ellipse cx="16" cy="13.5" rx="5.6" ry="6.6" fill="{{m.av.skin}}"></ellipse><path d="{{m.av.front}}" fill="{{m.av.hair}}"></path></svg></sc-if><sc-if value="{{m.ai}}" hint-placeholder-val="{{ true }}"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: @@hl"><path d="M12 6l1.6 4.4L18 12l-4.4 1.6L12 18l-1.6-4.4L6 12l4.4-1.6z" fill="@@amber"></path></svg></sc-if><div style="flex: 1; min-width: 0"><div style="display: flex; align-items: center; gap: 8px; min-height: 24px"><strong style="flex: 1; font-weight: 600">{{m.who}}</strong><sc-if value="{{m.use}}" hint-placeholder-val="{{ false }}"><button onClick="{{m.use}}" style="height: 24px; padding: 0 8px; border: 1px solid @@line; border-radius: 6px; background: transparent; color: @@mid; font-weight: 500; font-size: 12.5px">Use as comment</button></sc-if></div><div style="line-height: 1.5; overflow-wrap: anywhere; text-wrap: pretty">{{m.text}}</div></div></div></sc-for>
+</div></sc-if>
+<div style="display: flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 0 8px 0 14px; border-top: 1px solid @@line"><input aria-label="Ask about this comment" placeholder="{{n.hint}}" value="{{n.draft}}" onInput="{{n.onDraft}}" onKeyDown="{{n.key}}" style="flex: 1; min-width: 0; height: 32px; border: 0; outline: 0; background: transparent"><button onClick="{{n.send}}" aria-label="Send" style="width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: @@ink; color: @@onink; display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 14V3M3.5 7.5L8 3l4.5 4.5"></path></svg></button></div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{r.folded}}" hint-placeholder-val="{{ false }}">
+<button class="note" onClick="{{r.unfold}}" style="display: flex; align-items: center; gap: 8px; margin: 6px 18px 6px 70px; height: 30px; padding: 0 12px; border: 1px solid @@line; border-radius: 8px; background: transparent; color: @@mid"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="@@addink" stroke-width="1.8" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7"></path></svg>Resolved, {{r.count}}<span style="color: @@ink; font-weight: 500">Show</span></button>
+</sc-if>
+<sc-if value="{{r.thread}}" hint-placeholder-val="{{ false }}">
+<div class="note" style="margin: 8px 18px 10px 70px; padding: 12px 14px; border: 1px solid @@line; border-radius: 8px; background: @@raise; max-width: 620px">
+<sc-for list="{{r.thread}}" as="m" hint-placeholder-count="2">
+<div style="{{m.box}}">
+<div style="display: flex; gap: 10px"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: {{m.av.bg}}"><path d="{{m.av.back}}" fill="{{m.av.hair}}"></path><path d="M3 34c0-8 5-11 13-11s13 3 13 11z" fill="{{m.av.top}}"></path><path d="M13 17h6v7a3 3 0 01-6 0z" fill="{{m.av.skin}}"></path><ellipse cx="16" cy="13.5" rx="5.6" ry="6.6" fill="{{m.av.skin}}"></ellipse><path d="{{m.av.front}}" fill="{{m.av.hair}}"></path></svg><div style="flex: 1; min-width: 0"><div style="display: flex; align-items: center; gap: 6px; min-height: 20px; font-size: 13px"><strong style="font-weight: 600">{{m.who}}</strong><span style="color: @@mid">{{m.time}}</span><sc-if value="{{m.draft}}" hint-placeholder-val="{{ false }}"><span style="padding: 1px 7px; border-radius: 4px; font-size: 12px; font-weight: 500; background: @@hl; color: @@hlink">Draft</span></sc-if><span style="flex: 1"></span><button onClick="{{m.reply}}" style="height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: @@mid; font-size: 12.5px; font-weight: 500">Reply</button><sc-if value="{{m.root}}" hint-placeholder-val="{{ false }}"><button onClick="{{m.resolve}}" style="height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: @@mid; font-size: 12.5px; font-weight: 500">{{m.resolveLabel}}</button></sc-if></div><div style="line-height: 1.45; overflow-wrap: anywhere">{{m.text}}</div>
+<sc-if value="{{m.replying}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 4px 4px 11px; border: 1px solid @@blue; border-radius: 8px; background: @@panel"><input id="reply" aria-label="Reply to {{m.who}}" placeholder="Reply to {{m.who}}" value="{{text}}" onInput="{{onText}}" onKeyDown="{{replyKey}}" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent"><button onClick="{{cancel}}" style="height: 28px; padding: 0 8px; border: 0; background: transparent; color: @@mid; font-weight: 500">Cancel</button><button onClick="{{sendReply}}" style="height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: @@ink; color: @@onink; font-weight: 500">Add draft</button></div></sc-if>
+</div></div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{r.composing}}" hint-placeholder-val="{{ false }}">
+<div class="note" style="margin: 8px 18px 10px 70px; padding: 12px; border: 1px solid @@blue; border-radius: 8px; background: @@raise; max-width: 616px; display: flex; flex-direction: column; gap: 10px">
+<textarea id="comment" aria-label="Comment on this line" placeholder="Leave a comment" value="{{text}}" onInput="{{onText}}" rows="3" style="border: 0; outline: 0; resize: vertical; background: transparent; line-height: 1.45"></textarea>
+<div style="display: flex; gap: 8px; justify-content: flex-end"><button onClick="{{cancel}}" style="height: 30px; padding: 0 11px; border: 0; background: transparent; font-weight: 500">Cancel</button><button onClick="{{send}}" style="height: 30px; padding: 0 11px; border: 0; border-radius: 7px; background: @@ink; color: @@onink; font-weight: 500">Add draft</button></div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</main>
+
+<aside class="panel {{panelIn}}" aria-label="Side panel" style="display: flex; flex-direction: column; background: @@panel; border-left: 1px solid @@soft; overflow: hidden">
+<div role="group" aria-label="Panels" style="display: flex; padding: 0 8px; border-bottom: 1px solid @@line">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="flex: 1 1 auto; height: 40px; padding: 0 8px; border: 0; background: transparent; font-size: 13px; font-weight: 500; color: {{t.fg}}; box-shadow: {{t.line}}">{{t.label}}</button></sc-for>
+</div>
+<sc-if value="{{isAsk}}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px">
+<sc-for list="{{chat}}" as="m" hint-placeholder-count="2">
+<div style="align-self: {{m.side}}; max-width: {{m.max}}; box-sizing: border-box; padding: {{m.pad}}; border-radius: 12px; background: {{m.bg}}; line-height: 1.5; overflow-wrap: anywhere">
+<div style="white-space: pre-line">{{m.text}}</div>
+<sc-if value="{{m.refs}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px"><sc-for list="{{m.refs}}" as="f" hint-placeholder-count="2"><button onClick="{{f.go}}" style="min-height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: @@bluesoft; color: @@blue; font: 500 12px 'Geist Mono', monospace">{{f.label}}</button></sc-for></div></sc-if>
+</div>
+</sc-for>
+</div>
+<div style="padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; border: 1px solid @@line; border-radius: 9px; background: @@raise">
+<input id="ask" aria-label="Ask about this pull request" placeholder="Ask about this change" value="{{ask}}" onInput="{{onAsk}}" onKeyDown="{{askKey}}" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent">
+<button onClick="{{sendAsk}}" aria-label="Send" style="width: 30px; height: 30px; border: 0; border-radius: 6px; background: @@ink; color: @@onink; display: grid; place-items: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 14V3M3.5 7.5L8 3l4.5 4.5"></path></svg></button>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isThreads}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div role="group" aria-label="Which threads" style="display: flex; gap: 4px; padding: 10px 14px 8px"><sc-for list="{{tfilters}}" as="f" hint-placeholder-count="3"><button onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: {{f.bg}}; color: {{f.fg}}; font-weight: 500">{{f.label}} <span style="color: @@mid; font-variant-numeric: tabular-nums">{{f.n}}</span></button></sc-for></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px">
+<sc-for list="{{tgroups}}" as="g" hint-placeholder-count="2"><div>
+<div style="padding: 10px 10px 4px; font: 500 12px 'Geist Mono', monospace; color: @@mid; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.file}}</div>
+<sc-for list="{{g.rows}}" as="t" hint-placeholder-count="2"><button class="tr" onClick="{{t.go}}" aria-current="{{t.here}}" style="display: flex; gap: 10px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: {{t.bg}}; text-align: left"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: {{t.av.bg}}"><path d="{{t.av.back}}" fill="{{t.av.hair}}"></path><path d="M3 34c0-8 5-11 13-11s13 3 13 11z" fill="{{t.av.top}}"></path><path d="M13 17h6v7a3 3 0 01-6 0z" fill="{{t.av.skin}}"></path><ellipse cx="16" cy="13.5" rx="5.6" ry="6.6" fill="{{t.av.skin}}"></ellipse><path d="{{t.av.front}}" fill="{{t.av.hair}}"></path></svg><span style="flex: 1; min-width: 0"><span style="display: flex; align-items: center; gap: 6px"><span style="font-weight: 600">{{t.who}}</span><span style="color: @@mid">{{t.time}}</span><span style="flex: 1"></span><sc-if value="{{t.done}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="@@addink" stroke-width="1.8" aria-label="Resolved"><path d="M2.5 7.5l3 3 6-7"></path></svg></sc-if><span style="font: 500 12px 'Geist Mono', monospace; color: @@blue">{{t.line}}</span></span>
+<span style="display: block; margin-top: 2px; line-height: 1.45; text-wrap: pretty">{{t.text}}</span>
+<sc-if value="{{t.last}}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 7px; margin-top: 8px; color: @@mid"><svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true" style="flex: none; display: block; border-radius: 50%; background: {{t.last.av.bg}}"><path d="{{t.last.av.back}}" fill="{{t.last.av.hair}}"></path><path d="M3 34c0-8 5-11 13-11s13 3 13 11z" fill="{{t.last.av.top}}"></path><path d="M13 17h6v7a3 3 0 01-6 0z" fill="{{t.last.av.skin}}"></path><ellipse cx="16" cy="13.5" rx="5.6" ry="6.6" fill="{{t.last.av.skin}}"></ellipse><path d="{{t.last.av.front}}" fill="{{t.last.av.hair}}"></path></svg><span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{t.last.text}}</span><span style="flex: none">{{t.last.n}}</span></span></sc-if></span></button></sc-for>
+</div></sc-for>
+<sc-if value="{{noThreads}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 16px 10px; color: @@mid">No threads here.</p></sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isList}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 6px 18px 18px">
+<sc-for list="{{items}}" as="i" hint-placeholder-count="4">
+<button onClick="{{i.go}}" style="display: block; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid @@soft; background: transparent; text-align: left"><span style="display: flex; justify-content: space-between; gap: 12px"><span style="font-weight: 600">{{i.head}}</span><span style="flex: none; font-size: 13px; color: @@mid">{{i.meta}}</span></span><span style="display: block; margin-top: 2px; line-height: 1.45; color: @@mid">{{i.text}}</span></button>
+</sc-for>
+</div>
+</sc-if>
+</aside>
+</div>
+<div class="app-in"></div>
+<!--SEARCH-->
+<sc-if value="{{op.open}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: 92px 16px 16px">
+<button onClick="{{op.close}}" tabindex="-1" aria-hidden="true" style="position: absolute; inset: 0; border: 0; background: rgba(0,0,0,.55); cursor: default"></button>
+<div role="dialog" aria-label="Open a file" style="position: relative; width: 600px; max-width: 100%; border-radius: 12px; background: @@raise; box-shadow: 0 0 0 1px @@line, 0 24px 70px @@shadow; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; height: 52px; box-sizing: border-box; padding: 0 12px 0 18px; border-bottom: 1px solid @@line; color: @@mid"><svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M3 1.5h5l3 3v8H3zM8 1.5v3h3"></path></svg><input id="openfile" aria-label="File name" autocomplete="off" placeholder="Open a file in this pull request" value="{{op.q}}" onInput="{{op.onQ}}" onKeyDown="{{op.onKey}}" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: @@ink; font: 400 15px Geist, system-ui, sans-serif"><button class="x" onClick="{{op.close}}" aria-label="Close" title="Close" style="flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: @@mid"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"></path></svg></button></div>
+<div style="max-height: 420px; overflow-y: auto; padding: 6px">
+<sc-for list="{{op.rows}}" as="r" hint-placeholder-count="4"><button onClick="{{r.go}}" onMouseEnter="{{r.over}}" style="box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: 7px; background: {{r.bg}}; text-align: left"><span style="flex: none; font-weight: 500"><sc-for list="{{r.name}}" as="s" hint-placeholder-count="1"><span style="color: {{s.c}}; background: {{s.b}}; border-radius: 2px; white-space: pre">{{s.t}}</span></sc-for></span><span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: @@mid"><sc-for list="{{r.dir}}" as="s" hint-placeholder-count="1"><span style="color: {{s.c}}; background: {{s.b}}; border-radius: 2px; white-space: pre">{{s.t}}</span></sc-for></span><span style="flex: none; color: @@mid">{{r.note}}</span><span style="flex: none; font: 500 12px 'Geist Mono', monospace"><span style="color: @@addink">+{{r.adds}}</span> <span style="color: @@delink">−{{r.dels}}</span></span></button></sc-for>
+<sc-if value="{{op.none}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 20px 12px; color: @@mid">No file in this pull request has that name.</p></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+const RETRY='src/delivery/retry.ts', WORKER='src/delivery/worker.ts', LIMITS='src/config/limits.ts', TEST='test/retry.test.ts';
+/* [kind, old line, new line, text]; « » wraps text an annotation highlights */
+const CODE={
+[RETRY]:[
+[' ',12,12,"export async function retry(delivery: Delivery) {"],
+[' ',13,13,"  const attempt = delivery.attempts + 1;"],
+['-',14,0,"  if (attempt > 3) return drop(delivery);"],
+['-',15,0,"  await sleep(30_000);"],
+['-',16,0,"  return send(delivery);"],
+['+',0,14,"  if (attempt > MAX_ATTEMPTS) {"],
+['+',0,15,"    return deadLetter(delivery, 'attempts_exhausted');"],
+['+',0,16,"  }"],
+['+',0,17,"  const wait = nextDelay(attempt);"],
+['+',0,18,"  await queue.schedule(delivery, { after: wait });"],
+[' ',17,19,"}"],
+[' ',18,20,""],
+['+',0,21,"export function nextDelay(attempt: number): number {"],
+['+',0,22,"  const base = 1_000 * 2 ** (attempt - 1);"],
+['+',0,23,"  return «Math.min(base, MAX_DELAY) + »jitter(250);"],
+['+',0,24,"}"],
+['+',0,25,""],
+['+',0,26,"// Runs every second and sends each delivery whose wait is over."],
+['+',0,27,"export async function drainDue(limit = 100) {"],
+['+',0,28,"  const due = await queue.due({ limit });"],
+['+',0,29,"  for (const delivery of due) {"],
+['+',0,30,"    const claimed = await queue.claim(delivery);"],
+['+',0,31,"    if (!claimed) continue;"],
+['+',0,32,"    try {"],
+['+',0,33,"      await send(delivery);"],
+['+',0,34,"      await queue.done(delivery);"],
+['+',0,35,"    } catch (error) {"],
+['+',0,36,"      log.warn('retry failed', { id: delivery.id, error });"],
+['+',0,37,"      await retry(delivery);"],
+['+',0,38,"    }"],
+['+',0,39,"  }"],
+['+',0,40,"}"],
+['+',0,41,""],
+['+',0,42,"// Replays a delivery by hand from the dead letter queue."],
+['+',0,43,"export async function replay(id: string) {"],
+['+',0,44,"  const delivery = await queue.dead.find(id);"],
+['+',0,45,"  if (!delivery) throw new NotFound(id);"],
+['+',0,46,"  delivery.attempts = 0;"],
+['+',0,47,"  await queue.schedule(delivery, { after: 0 });"],
+['+',0,48,"  log.info('delivery replayed', { id });"],
+['+',0,49,"}"]],
+[WORKER]:[
+[' ',31,31,"  const result = await send(delivery);"],
+['-',32,0,"  if (!result.ok) await retry(delivery);"],
+['+',0,32,"  if (result.ok) return markSent(delivery);"],
+['+',0,33,"  if (isPermanent(result.status)) return deadLetter(delivery, 'rejected');"],
+['+',0,34,"  await retry(delivery);"],
+[' ',33,35,"}"]],
+[TEST]:[
+[' ',38,38,"describe('nextDelay', () => {"],
+['+',0,39,"  it('doubles each time', () => {"],
+['+',0,40,"    expect(nextDelay(3)).toBeGreaterThanOrEqual(4_000);"],
+['+',0,41,"  });"],
+['+',0,42,"  it('never waits longer than the limit', () => {"],
+['+',0,43,"    expect(nextDelay(10)).toBeLessThanOrEqual(MAX_DELAY);"],
+['+',0,44,"  });"],
+[' ',39,45,"});"]],
+[LIMITS]:[
+[' ',1,1,"// How hard we try before giving up on an endpoint."],
+['-',2,0,"export const RETRY_EVERY = 30_000;"],
+['+',0,2,"export const MAX_ATTEMPTS = 5;"],
+['+',0,3,"export const MAX_DELAY = 60_000;"]]};
+const HOVER={
+jitter:{sig:'jitter(max: number): number',doc:'Returns a random number from 0 to max, so retries do not all arrive at the same moment.',at:'src/lib/random.ts:8',uses:'Used in 3 places',from:'Production traces',extra:'0.02 ms average'},
+nextDelay:{sig:'nextDelay(attempt: number): number',doc:'How long to wait before the next attempt, in milliseconds. Doubles from one second.',at:'src/delivery/retry.ts:21',uses:'New in this change',from:'Coverage',extra:'All lines tested'},
+MAX_ATTEMPTS:{sig:'const MAX_ATTEMPTS = 5',doc:'Attempts allowed before a delivery moves to the dead letter queue.',at:'src/config/limits.ts:2',uses:'New in this change',from:'Code owners',extra:'Delivery team'},
+MAX_DELAY:{sig:'const MAX_DELAY = 60_000',doc:'The longest wait between two attempts: one minute.',at:'src/config/limits.ts:3',uses:'New in this change',from:'Code owners',extra:'Delivery team'},
+deadLetter:{sig:'deadLetter(d: Delivery, reason: Reason): Promise<void>',doc:'Stores a delivery that will not be retried, so it can be replayed by hand.',at:'src/queue/dead.ts:14',uses:'Used in 4 places',from:'Production traces',extra:'About 120 a day'}};
+const KW=/^(export|async|function|const|return|if|await|for|of|try|catch|throw|new|continue)$/;
+const FR='M10 13c-.4-6.5 2.5-8.8 6-8.8s6.6 2.3 6.2 8.8c-1-3-2.4-4.3-4-4.6-3 .6-6.5.7-8.2 4.6z';
+const AV={MO:{bg:'#4B3A66',skin:'#8A5A3C',hair:'#1E1512',top:'#E4B94F',back:'M16 1.5a9.5 9.5 0 100 19a9.5 9.5 0 100-19z',front:FR},
+TR:{bg:'#24476E',skin:'#D9A27A',hair:'#2B1D16',top:'#DDE3EA',back:'M10 10h12v3h-12z',front:FR},
+PN:{bg:'#6A3040',skin:'#B97C55',hair:'#17110F',top:'#5FA8A0',back:'M8.5 25c-1.5-17 2-21.5 7.5-21.5s9 4.5 7.5 21.5z',front:FR},
+JL:{bg:'#5B4526',skin:'#EBC3A0',hair:'#C99A4E',top:'#3E5C86',back:'M10 10h12v3h-12z',front:FR},
+AM:{bg:'#1F5540',skin:'#E8BE9A',hair:'#1A1618',top:'#D9735E',back:'M9 18c-1-11 2-14.5 7-14.5s8 3.5 7 14.5z',front:FR},
+Y:{bg:'#3A3A41',skin:'#C99570',hair:'#4A3222',top:'#8E9BB0',back:'M10 10h12v3h-12z',front:FR}};
+const ANN=[{id:'ai',src:'AI review',kind:'Possible bug',color:'@@amber',text:'Jitter is added after the limit, so a wait can go up to 250 ms past MAX_DELAY.',fix:'return Math.min(base + jitter(250), MAX_DELAY);'},{id:'ci',src:'CI',kind:'Test failed just now',color:'@@delink',text:'“never waits longer than the limit” expected at most 60000 and got 60118.',fix:''}];
+const STAT={[RETRY]:[81,15],[WORKER]:[47,14],[TEST]:[72,0],[LIMITS]:[14,9]};
+const FILES=[RETRY,WORKER,TEST,LIMITS];
+/*SEARCHJS*/
+const ORDER=[LIMITS,RETRY,WORKER,TEST];
+/* every match of the find text: file, line index, start, end */
+const findAll=(f,file)=>{const out=[],q=f.cs?f.q:f.q.toLowerCase();if(!f.open||!q)return out;for(const p of f.all?ORDER:[file])CODE[p].forEach((l,i)=>{const t=l[3].replace(/[«»]/g,''),h=f.cs?t:t.toLowerCase();for(let s=h.indexOf(q);s>=0;s=h.indexOf(q,s+q.length))out.push({f:p,i,s,e:s+q.length});});return out;};
+/* letters in order, so "rts" finds retry.ts. Returns the matched positions, or null */
+const fuzzy=(t,q)=>{const h=t.toLowerCase(),at=h.indexOf(q);if(at>=0)return[...q].map((_,i)=>at+i);const out=[];let i=-1;for(const ch of q){i=h.indexOf(ch,i+1);if(i<0)return null;out.push(i);}return out;};
+const marked=(t,on)=>{const out=[];[...t].forEach((ch,i)=>{const hit=on.includes(i),z=out[out.length-1];if(z&&z.hit===hit)z.t+=ch;else out.push({t:ch,hit,c:hit?'@@hlink':'inherit',b:hit?'@@hl':'transparent'});});return out;};
+class Component extends DCLogic {
+constructor(p){super(p);this.state={mode:'Unified',file:RETRY,hov:RETRY+'23jitter',seen:{[LIMITS]:true},live:false,ann:{ai:'open',ci:'open'},words:{},asks:{},chats:{},openChat:null,tall:false,edAnn:null,approving:false,flash:null,decision:'Comment',summary:'',done:'',sugg:{},compose:null,text:'',ask:'',tab:'Ask AI',submit:false,shut:{},edits:{},
+show:'All',resolved:{[RETRY+13]:true},unfolded:{},replyTo:null,threads:{[RETRY+13]:[{who:'Tomás Rey',ini:'TR',time:'1 h ago',text:'Does attempts start at 0 for a new delivery?'},{who:'Mina Okafor',ini:'MO',time:'48 min ago',depth:1,text:'Yes, so the first retry is attempt 1.'}],[WORKER+33]:[{who:'Priya Nair',ini:'PN',time:'35 min ago',text:'Should a 429 count as permanent? The endpoint is asking us to slow down, not to stop.'},{who:'Mina Okafor',ini:'MO',time:'15 min ago',depth:1,text:'Good point. I’ll take 429 out of the list.'},{who:'Priya Nair',ini:'PN',time:'14 min ago',depth:2,text:'Thanks, that works for me.'}],[TEST+43]:[{who:'Jonas Lind',ini:'JL',time:'22 min ago',text:'This can fail at random because of the jitter. Can we fix the random seed here?'}],[RETRY+15]:[{who:'Tomás Rey',ini:'TR',bg:'#1B3454',time:'20 min ago',text:'Who finds out when something lands in the dead letter queue?'},{who:'Mina Okafor',ini:'MO',bg:'#3A2A4F',time:'12 min ago',depth:1,text:'On-call gets an alert once it holds 100 items. I’ll link the runbook in the description.'}]},
+sx:{...SX0},find:{open:false,q:'',at:0,cs:false,all:false},op:{open:false,q:'',sel:0},drawer:null,menu:null,tf:'Open',/*INIT*/chat:[{me:1,text:'Can this ever wait longer than MAX_DELAY?'},{text:'Yes, by up to 250 ms. The limit is applied to the base delay first and jitter is added after it.\n\nMoving jitter inside Math.min keeps the total under one minute. With five attempts the longest wait is about 16 seconds, so only direct callers of nextDelay would notice today.',refs:[[RETRY,'retry.ts:23'],[LIMITS,'limits.ts:3']]}]};}
+paneRef=el=>{this.paneEl=el;};
+cardRef=el=>{this.cardEl=el;};
+lineRef=el=>{this.lineEl=el;};
+chatRef=el=>{this.chatEl=el;};
+/* keeps the newest message in view, and the whole card inside the diff pane */
+settle(){if(this.jump&&this.lineEl&&this.paneEl){this.jump=false;const p=this.paneEl.getBoundingClientRect(),l=this.lineEl.getBoundingClientRect(),z=p.height/this.paneEl.offsetHeight||1;this.paneEl.scrollTo({top:this.paneEl.scrollTop+(l.top-p.top)/z-this.paneEl.offsetHeight/3,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+const n=(this.state.chats[this.state.openChat]||[]).length,c=this.chatEl;if(c&&(n!==this.shown||this.reveal))c.scrollTop=c.scrollHeight;
+if((this.reveal||n!==this.shown)&&this.cardEl&&this.paneEl&&this.state.openChat){const p=this.paneEl.getBoundingClientRect(),k=this.cardEl.getBoundingClientRect(),z=p.height/this.paneEl.offsetHeight||1;const over=(k.bottom-p.bottom)/z+16;if(over>0)this.paneEl.scrollTop+=over;}
+this.shown=n;this.reveal=false;}
+rootRef=el=>{this.rootEl=el;};
+/* the browser's own find and print give way to these while the app has focus */
+keys=e=>{if(!(e.metaKey||e.ctrlKey)||e.altKey||e.shiftKey)return;const k=e.key.toLowerCase();if(k==='f'){e.preventDefault();this.openFind();}else if(k==='p'){e.preventDefault();this.openFile();}else if(k==='j'){e.preventDefault();this.setState(s=>({op:{...s.op,open:false},sx:{...SX0,chips:s.sx.chips,open:true}}));}};
+openFind(){this.setState(s=>({find:{...s.find,open:true},op:{...s.op,open:false},sx:{...s.sx,open:false},hov:null,flash:null,mode:s.mode==='Suggest edit'?'Unified':s.mode}));const i=document.getElementById('find');if(i){i.focus();i.select();}}
+openFile(){this.setState(s=>({drawer:null,op:{open:true,q:'',sel:0},sx:{...s.sx,open:false},hov:null}));}
+/* change what is being found, and move to the first match in this file */
+refind(o,file=this.state.file){const find={...this.state.find,...o},ms=findAll(find,file),at=ms.findIndex(m=>m.f===file);this.showMatch(find,ms,at,file);}
+step(d){const S=this.state,ms=findAll(S.find,S.file),n=ms.length;if(!n)return;let at=Math.min(S.find.at,n-1)+d;
+if(S.find.at<0){at=ms.findIndex(m=>ORDER.indexOf(m.f)>ORDER.indexOf(S.file));if(at<0)at=n;if(d<0)at--;}
+this.showMatch(S.find,ms,(at+n)%n,S.file);}
+showMatch(find,ms,at,file){this.jump=!!ms[at];this.setState({find:{...find,at},file:ms[at]?ms[at].f:file,flash:null,hov:null,compose:null});}
+componentDidMount(){this.reveal=true;this.jump=this.state.find.open;this.settle();this.t2=setTimeout(()=>{this.reveal=true;this.jump=this.jump||this.state.find.open;this.settle();},400);}
+componentDidUpdate(_,s){this.settle();if(!s)return;const S=this.state;for(const [k,id] of [['sx','search'],['find','find'],['op','openfile']]){if(!s[k].open&&S[k].open){const i=document.getElementById(id);if(i){i.focus();i.select();}}
+else if(s[k].open&&!S[k].open&&!S.sx.open&&!S.op.open&&this.rootEl)this.rootEl.focus({preventScroll:true});}}
+sxRef=el=>{this.sxEl=el;};
+sxGoRef=el=>{this.sxGo=el;};
+askNote(id){const t=(this.state.asks[id]||'').trim();if(!t)return;this.setState(s=>({asks:{...s.asks,[id]:''},chats:{...s.chats,[id]:[...(s.chats[id]||[]),{me:1,text:t},{sys:1,text:'No model is connected in this mockup. In the app, your AI provider streams its answer here.'}]}}));}
+componentWillUnmount(){clearTimeout(this.tm);clearTimeout(this.t2);clearTimeout(this.t3);}
+toks(text,key,hits=[]){
+const out=[];let mark=false,idx=0,pos=0;const S=this.state;
+for(const part of text.split(/([«»])/)){
+if(part==='«'){mark=true;continue;}if(part==='»'){mark=false;continue;}
+for(const t of part.match(/\/\/.*|'[^']*'|\b\d[\d_]*\b|\w+|[^\w']+/g)||[]){
+idx++;const h=HOVER[t],id=key+t;let c='@@ink';
+if(t.startsWith('//'))c='@@mid';else if(t[0]==="'")c='@@str';else if(/^\d/.test(t))c='@@num';else if(KW.test(t))c='@@kw';
+if(mark)c='@@hlink';
+const css={color:c};if(mark)css.background='@@hl';
+if(h){css.position='relative';css.textDecoration='underline dotted';css.textUnderlineOffset='5px';css.cursor='help';if(S.hov===id&&!(mark))css.background='@@bluesoft';}
+const up=(key.startsWith(RETRY)&&+key.match(/\d+$/)[0]>20)||/4[0-5]$/.test(key);
+const pop={position:'absolute',zIndex:30,left:0,[up?'bottom':'top']:'24px',width:'336px',maxWidth:'70cqw',borderRadius:'10px',background:'@@raise',color:'@@ink',boxShadow:'0 0 0 1px @@line, 0 14px 40px @@shadow',fontFamily:"'Geist', system-ui, sans-serif",whiteSpace:'normal',cursor:'default'};
+const enter=h?()=>{clearTimeout(this.tm);this.setState({hov:id});}:undefined,leave=h?()=>{clearTimeout(this.tm);this.tm=setTimeout(()=>this.setState({hov:null}),220);}:undefined;
+const from=pos,to=pos+t.length;pos=to;const cuts=[from,to];for(const m of hits)for(const x of [m.s,m.e])if(x>from&&x<to)cuts.push(x);cuts.sort((x,y)=>x-y);
+for(let j=0;j<cuts.length-1;j++){const m=hits.find(m=>m.s<=cuts[j]&&m.e>cuts[j]);out.push({t:t.slice(cuts[j]-from,cuts[j+1]-from),css:m?{...css,background:m.on?'@@blue':'#26436B',color:m.on?'@@onink':'@@ink'}:css,pop,h:h||{},open:!!h&&j===0&&S.hov===id,enter,leave});}
+}}
+return out;}
+cell(l,side){
+if(!l)return{no:'',sign:'',bg:'@@panel',numC:'@@mid',plusBg:'transparent',toks:[],blank:true};
+const [k,o,n,t]=l,no=side==='L'?o:(n||o),f=this.state.file;
+return{no,sign:k===' '?'':k==='-'?'−':'+',blank:false,plusBg:'@@blue',bg:k==='+'?'@@add':k==='-'?'@@dele':'transparent',numC:k==='+'?'@@addink':k==='-'?'@@delink':'@@mid',toks:this.toks(t,f+(k==='-'||side==='L'?'old':'')+no,(this.hits&&this.hits.get(l))||[]),compose:()=>this.setState({replyTo:null,compose:(k==='-'?'-':'')+f+no,text:''})};}
+go(file,line){clearTimeout(this.t3);this.jump=!!line;if(line)this.t3=setTimeout(()=>this.setState({flash:null}),1800);this.setState({drawer:null,flash:line?file+line:null,hov:null,compose:null,file,mode:this.state.mode==='Suggest edit'?'Unified':this.state.mode});}
+reply(text){if(!text.trim())return;this.setState(s=>({ask:'',chat:[...s.chat,{me:1,text},{text:'No model is connected in this mockup. In the app, your AI provider streams its answer here and can link to lines.'}]}));}
+renderVals(){
+const S=this.state,set=o=>this.setState(o),F=S.file;
+const src=CODE[F];const FM=findAll(S.find,F),fAt=Math.min(S.find.at,FM.length-1),cur=FM[fAt];this.hits=new Map();FM.forEach((m,i)=>{if(m.f===F){const l=src[m.i];this.hits.set(l,[...(this.hits.get(l)||[]),{s:m.s,e:m.e,on:i===fAt}]);}});const curLine=cur&&cur.f===F?src[cur.i]:null;
+const plain=src.filter(l=>l[0]!=='-').map(l=>l[3].replace(/[«»]/g,'')).join('\n');
+const setAnn=(id,v)=>({ann:{...S.ann,[id]:v},edAnn:null});
+const notes=l=>{if(F!==RETRY||l[2]!==23)return [];
+return ANN.filter(n=>S.ann[n.id]!=='gone'&&(n.id!=='ci'||S.live)).map(n=>{
+const id=n.id,st=S.ann[id],draft=st==='draft',posted=st==='posted',chat=S.chats[id]||[],open=S.openChat===id;
+const b=(label,go,main)=>({label,go,bg:main?'@@ink':'@@soft',fg:main?'@@onink':'@@ink',line:main?'@@ink':'@@line'});
+const askB=b(chat.length&&!open?'Show thread ('+chat.length+')':'Ask about this',()=>{this.reveal=true;set({openChat:id,hov:null});});
+const acts=posted?[]:draft?[S.edAnn===id?b('Done',()=>set({edAnn:null}),1):b('Edit',()=>set({edAnn:id})),b('Remove from review',()=>set(setAnn(id,'open')))]:[b('Accept',()=>set({...setAnn(id,'draft'),hov:null}),1)];
+if(!open&&!posted)acts.push(askB);if(!draft&&!posted)acts.push(b('Dismiss',()=>set(setAnn(id,'gone'))));
+const send=()=>this.askNote(id);
+return{src:draft||posted?'You':n.src,kind:draft||posted?'from '+n.src:n.kind,color:n.color,edge:draft?'#5C4A1C':'@@line',badge:draft?'Draft':posted?'Posted':'',badgeBg:draft?'@@hl':'@@add',badgeFg:draft?'@@hlink':'@@addink',
+text:S.words[id]??n.text,fix:n.fix,editing:S.edAnn===id,reading:S.edAnn!==id,onText:e=>set({words:{...S.words,[id]:e.target.value}}),acts:acts.length?acts:null,
+chatOpen:open,ref:open?this.cardRef:undefined,scroll:this.chatRef,max:S.tall?'520px':'270px',growLabel:S.tall?'Shorter':'Taller',grow:()=>{this.reveal=true;set({tall:!S.tall});},hide:()=>set({openChat:null}),
+chat:chat.length?chat.map((m,i)=>({text:m.text,who:m.me?'You':'AI',av:m.me?AV.Y:null,ai:!m.me,top:i?'16px':'0',use:m.me||posted||m.sys?null:()=>set({...setAnn(id,'draft'),words:{...S.words,[id]:m.text}})})):null,
+hint:chat.length?'Ask a follow-up':'Ask why, or how to word it',draft:S.asks[id]||'',onDraft:e=>set({asks:{...S.asks,[id]:e.target.value}}),key:e=>{if(e.key==='Enter')send();},send};});};
+const thr=key=>{const ms=S.threads[key],done=!!S.resolved[key],none={folded:false,thread:null};
+if(!ms||S.show==='Hidden'||(done&&S.show==='Unresolved'))return none;
+if(done&&!S.unfolded[key])return{folded:true,count:ms.length===1?'1 comment':ms.length+' comments',unfold:()=>set({unfolded:{...S.unfolded,[key]:true}}),thread:null};
+return{folded:false,thread:ms.map((m,i)=>{const d=Math.min(m.depth||0,4);return{...m,av:AV[m.ini]||AV.Y,box:d?{marginLeft:(d-1)*34+11+'px',paddingLeft:'22px',paddingTop:'12px',borderLeft:'1px solid @@line'}:{paddingTop:i?'12px':0},root:i===0&&!m.draft,resolveLabel:done?'Reopen':'Resolve',resolve:()=>set({resolved:{...S.resolved,[key]:!done},unfolded:{...S.unfolded,[key]:false},replyTo:null}),replying:!!S.replyTo&&S.replyTo.key===key&&S.replyTo.i===i,reply:()=>set({replyTo:{key,i},compose:null,text:''})};})};};
+const sendReply=()=>{const r=S.replyTo;if(!r||!S.text.trim())return;const ms=[...S.threads[r.key]],d=ms[r.i].depth||0;let at=r.i+1;while(at<ms.length&&(ms[at].depth||0)>d)at++;ms.splice(at,0,{who:'You',ini:'Y',time:'Just now',draft:true,depth:d+1,text:S.text});set({threads:{...S.threads,[r.key]:ms},replyTo:null,text:''});};
+const extra=l=>{const no=l[2]||l[1],key=(l[0]==='-'?'-':'')+F+no;const hit=l[0]!=='-'&&S.flash===F+no;return{ref:hit||(!S.flash&&curLine===l)?this.lineRef:undefined,glow:hit?'inset 0 0 0 1.5px @@blue':'none',notes:S.show==='Hidden'?[]:notes(l),...thr(key),composing:S.compose===key};};
+const rows=[];
+if(S.mode==='Split'){let i=0;while(i<src.length){if(src[i][0]===' '){rows.push({cells:[this.cell(src[i],'L'),this.cell(src[i],'R')],...extra(src[i])});i++;continue;}
+const d=[],a=[];while(src[i]&&src[i][0]==='-')d.push(src[i++]);while(src[i]&&src[i][0]==='+')a.push(src[i++]);
+for(let j=0;j<Math.max(d.length,a.length);j++){const x=a[j]&&extra(a[j]),y=d[j]&&extra(d[j]);rows.push({ref:(x&&x.ref)||(y&&y.ref)||undefined,glow:x?x.glow:'none',cells:[this.cell(d[j],'L'),this.cell(a[j],'R')],notes:x?x.notes:[],...((x&&(x.thread||x.folded)?x:y)?(({folded,count,unfold,thread})=>({folded,count,unfold,thread}))(x&&(x.thread||x.folded)?x:y):{thread:null}),composing:!!((x&&x.composing)||(y&&y.composing))});}}}
+else for(const l of src)rows.push({cells:[this.cell(l,'U')],...extra(l)});
+const nNotes=(S.ann.ai==='gone'?0:1)+(S.live&&S.ann.ci!=='gone'?1:0);
+const base=f=>f.split('/').pop(),drafts=[];
+for(const n of ANN)if(S.ann[n.id]==='draft')drafts.push({where:'retry.ts:23',text:S.words[n.id]??n.text,drop:()=>set(setAnn(n.id,'open'))});
+for(const [k,ms] of Object.entries(S.threads))ms.forEach((m,i)=>{if(m.draft){const q=k.match(/^-?(.*\.ts)(\d+)$/);drafts.push({where:base(q[1])+':'+q[2],text:m.text,drop:()=>{const t={...S.threads},r=ms.filter((_,j)=>j!==i);if(r.length)t[k]=r;else delete t[k];set({threads:t});}});}});
+for(const f of FILES)if(S.sugg[f])drafts.push({where:base(f),text:'Suggested edit',drop:()=>set({sugg:{...S.sugg,[f]:false}})});
+drafts.sort((a,b)=>a.where.localeCompare(b.where,undefined,{numeric:true}));
+drafts.forEach((d,i)=>d.top=i?'1px solid @@line':'0');
+if(S.approving){drafts.unshift({where:'Approval',text:'You approve this pull request.',top:'0',drop:()=>set({approving:false})});if(drafts[1])drafts[1].top='1px solid @@line';}
+const nc=drafts.length-(S.approving?1:0),cm=nc===1?'1 comment':nc+' comments';
+const submit=dec=>set({done:dec,approving:false,submit:false,summary:'',edAnn:null,sugg:{},ann:Object.fromEntries(Object.entries(S.ann).map(([k,v])=>[k,v==='draft'?'posted':v])),threads:Object.fromEntries(Object.entries(S.threads).map(([k,ms])=>[k,ms.map(m=>({...m,draft:false}))]))});
+const nThreads=Object.keys(S.threads).filter(k=>!S.resolved[k]).length;
+const draft=S.edits[F]??plain;
+const node={};for(const f of FILES){let n=node;const ps=f.split('/');ps.forEach((x,i)=>{n=n[x]??=(i===ps.length-1?f:{});});}
+const tree=[],walk=(n,path,d)=>{for(const [k,v] of Object.entries(n).sort((a,b)=>(typeof a[1]==='string')-(typeof b[1]==='string')||a[0].localeCompare(b[0]))){const pad=6+d*14+'px';
+if(typeof v==='string')tree.push({isFile:true,name:k,pad,on:v===F,bg:v===F?'@@line':'transparent',fg:S.seen[v]&&v!==F?'@@mid':'@@ink',chev:0,turn:'none',icon:'M3 1.5h5l3 3v8H3zM8 1.5v3h3',...(S.find.open&&S.find.q?{notes:findAll({...S.find,all:false},v).length,noteTip:'Matches',noteBg:'@@bluesoft',noteFg:'@@blue'}:{notes:v===RETRY?nNotes:0,noteTip:'Annotations',noteBg:'@@hl',noteFg:'@@hlink'}),seen:!!S.seen[v],see:()=>set({seen:{...S.seen,[v]:!S.seen[v]}}),pick:()=>{set({file:v,hov:null,compose:null,drawer:null});if(S.find.open)this.refind({},v);}});
+else{const id=path+k+'/',open=!S.shut[id];tree.push({name:k,pad,open,bg:'transparent',fg:'@@mid',chev:1,turn:open?'rotate(90deg)':'none',icon:'M1.5 3h4l1.5 1.5h5.5v7h-11z',notes:0,pick:()=>set({shut:{...S.shut,[id]:open}})});if(open)walk(v,id,d+1);}}};
+walk(node,'',0);
+const thrs=Object.entries(S.threads).map(([k,ms])=>{const q=k.match(/^-?(.*\.ts)(\d+)$/),f=q[1],n=+q[2],z=ms[ms.length-1],done=!!S.resolved[k],here=S.flash===f+n;return{k,f,n,done,mine:ms.some(m=>m.who==='You'),here,bg:here?'@@line':'transparent',av:AV[ms[0].ini]||AV.Y,who:ms[0].who,time:ms[0].draft?'Draft':ms[0].time,line:'line '+n,text:ms[0].text,last:ms.length>1?{av:AV[z.ini]||AV.Y,text:(z.draft?'Draft: ':'')+z.text,n:ms.length-1===1?'1 reply':ms.length-1+' replies'}:null,go:()=>{set({show:done?'All':S.show==='Hidden'?'Unresolved':S.show,unfolded:{...S.unfolded,[k]:true}});this.go(f,n);}};}).sort((a,b)=>ORDER.indexOf(a.f)-ORDER.indexOf(b.f)||a.n-b.n);
+const inT={Open:t=>!t.done,Yours:t=>t.mine,Resolved:t=>t.done},tl=thrs.filter(inT[S.tf]);
+const T={Activity:[['CI','Just now','“never waits longer than the limit” failed.',TEST,43],['Mina Okafor','12 min ago','Replied on retry.ts, line 15.',RETRY,15],['AI review','14 min ago','Added 1 annotation to retry.ts.',RETRY,23],['Mina Okafor','18 min ago','Asked for your review.',RETRY]].map(([head,meta,text,f,n])=>({head,meta,text,go:()=>this.go(f,n)}))};
+const O=S.op,oq=O.q.trim().toLowerCase(),setO=o=>set({op:{...O,...o}});
+const found=ORDER.map(f=>{const name=base(f),dir=f.slice(0,-name.length-1),n=fuzzy(name,oq);if(n)return{f,name:marked(name,n),dir:marked(dir,[]),rank:name.toLowerCase().indexOf(oq)===0?0:1};const w=fuzzy(f,oq),cut=dir.length+1;return w&&{f,name:marked(name,w.filter(i=>i>=cut).map(i=>i-cut)),dir:marked(dir,w.filter(i=>i<cut)),rank:2};}).filter(Boolean).sort((a,b)=>a.rank-b.rank||base(a.f).length-base(b.f).length);
+const oSel=Math.min(O.sel,found.length-1),openIt=f=>{this.setState({op:{...O,open:false}});if(S.find.open)this.refind({},f);else this.go(f);};
+const op={open:O.open,q:O.q,show:()=>this.openFile(),close:()=>setO({open:false}),onQ:e=>setO({q:e.target.value,sel:0}),none:!found.length,
+rows:found.map((x,i)=>({...x,bg:i===oSel?'@@line':'transparent',adds:STAT[x.f][0],dels:STAT[x.f][1],note:x.f===F?'Open now':S.seen[x.f]?'Viewed':'',go:()=>openIt(x.f),over:()=>{if(O.sel!==i)setO({sel:i});}})),
+onKey:e=>{const n=found.length;if(e.key==='Escape')setO({open:false});else if(e.key==='Enter'&&n){e.preventDefault();openIt(found[oSel].f);}else if(n&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();setO({sel:(oSel+(e.key==='ArrowDown'?1:-1)+n)%n});}}};
+const N=S.find,fd={open:N.open,q:N.q,cs:N.cs,csBg:N.cs?'@@bluesoft':'transparent',csFg:N.cs?'@@blue':'@@mid',count:!N.q?'':fAt>=0?(fAt+1)+' of '+FM.length:FM.length?FM.length+' in other files':'No matches',show:()=>this.openFind(),close:()=>set({find:{...N,open:false}}),onQ:e=>this.refind({q:e.target.value}),flipCase:()=>this.refind({cs:!N.cs}),next:()=>this.step(1),prev:()=>this.step(-1),
+scopes:[['This file',false],['All files',true]].map(([label,all])=>({label,on:N.all===all,bg:N.all===all?'@@line':'transparent',pick:()=>this.refind({all})})),
+onKey:e=>{if(e.key==='Enter'){e.preventDefault();this.step(e.shiftKey?-1:1);}else if(e.key==='Escape')set({find:{...N,open:false}});}};
+return{op,fd,root:this.rootRef,keys:this.keys,sxGo:this.sxGoRef,sx:sxView(this,{jump:(f,n)=>this.go(f,n),inbox:'SearchApplied.dc.html'}),
+drawer:S.drawer,treeIn:S.drawer==='files'?'in':'',panelIn:S.drawer==='panel'?'in':'',closeDrawer:()=>set({drawer:null}),showFiles:()=>set({drawer:'files',hov:null}),showPanel:()=>set({drawer:'panel',hov:null}),
+menuOpen:!!S.menu,closeMenu:()=>set({menu:null}),
+...(()=>{const mk=(id,cur,rows,pick)=>({open:S.menu===id,flip:()=>set({menu:S.menu===id?null:id,submit:false,hov:null}),label:(rows.find(x=>x[0]===cur)||rows[0])[1],icon:(rows.find(x=>x[0]===cur)||rows[0])[3],items:rows.map(([k,label,tip,icon])=>({label,tip,icon,on:k===cur,tick:k===cur?1:0,pick:()=>set({menu:null,...pick(k)})}))});
+return{vm:mk('view',S.mode,[['Unified','Unified','One column','M2 3h10M2 7h10M2 11h10'],['Split','Split','Old and new side by side','M1.5 2.5h11v9h-11zM7 2.5v9'],['Suggest edit','Suggest edit','Edit the file and send it as a suggestion','M2 12l.7-3L9.5 2.2l2.3 2.3L5 11.3z']],mode=>({mode,hov:null})),
+cm:mk('show',S.show,[['All','All comments','Resolved ones are folded','M2 2.5h10v7H6.5L4 12V9.5H2z'],['Unresolved','Unresolved','Hide resolved comments','M2 2.5h10v7H6.5L4 12V9.5H2zM7 4.5v2M7 7.6v.3'],['Hidden','No comments','Show only the code','M2 2.5h10v7H6.5L4 12V9.5H2zM1.5 1l11 11.5']],show=>({show,replyTo:null}))};})(),
+approve:()=>set({approving:!S.approving,done:'',decision:'Comment'}),approved:S.approving||S.done==='Approve',apLabel:S.done==='Approve'?'Approved':'Approve',apTip:S.approving?'Sent when you submit. Click to undo.':'Adds your approval to the review',apBg:S.approving||S.done==='Approve'?'@@add':'@@raise',apFg:S.approving||S.done==='Approve'?'@@addink':'@@ink',apLine:S.approving||S.done==='Approve'?'#25583B':'@@line',deciding:!S.approving,
+pane:this.paneRef,drafts,nDrafts:drafts.length,apText:S.approving?'Approve':S.decision==='Request changes'?'Request changes':'Not approving',apIcon:S.approving?'M2.5 7.5l3 3 6-7':S.decision==='Request changes'?'M4 4l6 6M10 4l-6 6':'M3.5 7h7',apDot:S.approving?'@@add':S.decision==='Request changes'?'@@dele':'@@line',apInk:S.approving?'@@addink':S.decision==='Request changes'?'@@delink':'@@mid',cmText:nc?cm+' will be published':'No comments to publish',summary:S.summary,onSummary:e=>set({summary:e.target.value}),submit:()=>submit(S.approving?'Approve':S.decision),submitLabel:'Submit review',
+status:{'':'',Comment:'. You commented just now',Approve:'. You approved just now','Request changes':'. You requested changes just now'}[S.done],
+toggleSubmit:()=>set({submit:!S.submit,menu:null}),submitOpen:S.submit,
+verdicts:['Comment','Request changes'].map(label=>({label,on:S.decision===label,bg:S.decision===label?'@@line':'transparent',pick:()=>set({decision:label})})),
+tree,
+seenText:FILES.filter(f=>S.seen[f]).length+' of '+FILES.length+' viewed',
+path:F,adds:STAT[F][0],dels:STAT[F][1],
+queued:S.mode!=='Suggest edit'&&!S.live&&F===RETRY,showLive:()=>set({live:true,show:S.show==='Hidden'?'Unresolved':S.show,hov:null}),
+editing:S.mode==='Suggest edit',diffing:S.mode!=='Suggest edit',nums:draft.split('\n').map((_,i)=>i+src[0][2]).join('\n'),draft,onEdit:e=>set({edits:{...S.edits,[F]:e.target.value}}),editNote:S.sugg[F]?'Saved as a draft. It posts when you submit your review.':'Your edit is a suggestion. The author decides whether to apply it.',suggest:()=>{if(draft!==plain)set({sugg:{...S.sugg,[F]:true}});},
+rows,text:S.text,onText:e=>set({text:e.target.value}),cancel:()=>set({compose:null,replyTo:null}),sendReply,replyKey:e=>{if(e.key==='Enter')sendReply();else if(e.key==='Escape')set({replyTo:null});},
+send:()=>{if(!S.text.trim())return;const k=S.compose;set({threads:{...S.threads,[k]:[...(S.threads[k]||[]),{who:'You',ini:'You'[0],bg:'@@line',time:'Just now',draft:true,text:S.text}]},compose:null,text:'',show:S.show==='Hidden'?'Unresolved':S.show});},
+tabs:['Ask AI','Threads','Activity'].map(k=>({label:k==='Threads'?'Threads '+nThreads:k,on:S.tab===k,fg:S.tab===k?'@@ink':'@@mid',line:S.tab===k?'inset 0 -1px 0 @@ink':'none',pick:()=>set({tab:k})})),
+isAsk:S.tab==='Ask AI',isList:S.tab==='Activity',isThreads:S.tab==='Threads',tfilters:Object.keys(inT).map(label=>({label,n:thrs.filter(inT[label]).length,on:S.tf===label,bg:S.tf===label?'@@line':'transparent',fg:S.tf===label?'@@ink':'@@mid',pick:()=>set({tf:label})})),tgroups:ORDER.map(f=>({file:f,rows:tl.filter(t=>t.f===f)})).filter(g=>g.rows.length),noThreads:!tl.length,items:T[S.tab]||[],
+chat:S.chat.map(m=>({text:m.text,side:m.me?'flex-end':'stretch',max:m.me?'86%':'100%',pad:m.me?'10px 14px':'0',bg:m.me?'@@line':'transparent',refs:m.refs?m.refs.map(([f,label])=>({label,go:()=>this.go(f,+label.split(':')[1])})):null})),
+
+ask:S.ask,onAsk:e=>set({ask:e.target.value}),askKey:e=>{if(e.key==='Enter')this.reply(S.ask);},sendAsk:()=>this.reply(S.ask)};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+*{scrollbar-width:thin;scrollbar-color:#3A3A41 transparent}
+body{margin:0;color-scheme:dark;background:@@ground}
+a{color:@@mid;text-decoration:none}a:hover{color:@@ink}
+button,select{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid @@blue;outline-offset:2px}
+.app{min-height:100vh}.side{width:200px;flex:none}.set{flex:1 1 560px;min-width:0}.pre{flex:0 0 520px;min-width:0}
+.app{container:app/inline-size}
+@container app (max-width:1180px){.cols{flex-wrap:wrap}.pre{flex:1 1 100%}}
+@container app (max-width:760px){.side{width:100%;flex-direction:row!important;flex-wrap:wrap}.set{padding:24px 16px!important}.pre{padding:24px 16px!important}}
+</style>
+</helmet>
+<div class="app" style="display: flex; flex-direction: column; background: @@ground; color: @@ink; font-family: 'Geist', system-ui, sans-serif; font-size: 13px; line-height: 1.45">
+<header style="display: flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid @@soft">
+<a href="Main.dc.html" aria-label="Back to inbox" style="display: grid; place-items: center; width: 32px; height: 32px"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 3L5 9l6 6"></path></svg></a>
+<h1 style="flex: 1; margin: 0; font-size: 14px; font-weight: 600">Settings</h1>
+<button onClick="{{reset}}" style="height: 30px; padding: 0 12px; border: 1px solid @@line; border-radius: 7px; background: @@raise; font-weight: 500">Reset to defaults</button>
+</header>
+<div class="cols" style="flex: 1; display: flex; align-items: stretch">
+<nav class="side" aria-label="Settings" style="display: flex; flex-direction: column; gap: 1px; box-sizing: border-box; padding: 12px 8px; border-right: 1px solid @@soft; background: @@panel">
+<a href="#look" style="padding: 7px 10px; font-weight: 500">Appearance</a>
+<a href="#panels" style="padding: 7px 10px; font-weight: 500">Panels</a>
+<a href="#ext" style="padding: 7px 10px; font-weight: 500">Extensions</a>
+<a href="#build" style="padding: 7px 10px; font-weight: 500">Build your own</a>
+</nav>
+<main class="set" style="box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 40px">
+<section id="look" style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -.015em">Appearance</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 52px; border-bottom: 1px solid @@soft"><span style="font-weight: 500">Accent</span>
+<div style="display: flex; gap: 6px"><sc-for list="{{accents}}" as="a" hint-placeholder-count="4"><button onClick="{{a.pick}}" aria-label="{{a.name}}" aria-pressed="{{a.on}}" style="width: 28px; height: 28px; padding: 0; border: 3px solid @@ground; border-radius: 50%; background: {{a.c}}; box-shadow: {{a.ring}}"></button></sc-for></div></div>
+<sc-for list="{{opts}}" as="o" hint-placeholder-count="3">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 52px; border-bottom: 1px solid @@soft"><span style="font-weight: 500">{{o.label}}</span>
+<div role="group" aria-label="{{o.label}}" style="display: flex; padding: 2px; border: 1px solid @@line; border-radius: 7px; background: @@panel"><sc-for list="{{o.items}}" as="i" hint-placeholder-count="3"><button onClick="{{i.pick}}" aria-pressed="{{i.on}}" style="height: 26px; padding: 0 11px; border: 0; border-radius: 5px; background: {{i.bg}}; font-weight: 500">{{i.label}}</button></sc-for></div></div>
+</sc-for>
+</section>
+<section id="panels">
+<h2 style="margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -.015em">Panels</h2>
+<sc-for list="{{panels}}" as="p" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; border-bottom: 1px solid @@soft"><label for="{{p.id}}" style="font-weight: 500">{{p.name}}</label>
+<select id="{{p.id}}" value="{{p.at}}" onChange="{{p.set}}" style="height: 30px; padding: 0 8px; border: 1px solid @@line; border-radius: 7px; background: @@raise"><option value="Left">Left</option><option value="Right">Right</option><option value="Bottom">Bottom</option><option value="Hidden">Hidden</option></select></div>
+</sc-for>
+</section>
+<section id="ext">
+<h2 style="margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -.015em">Extensions</h2>
+<sc-for list="{{exts}}" as="x" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid @@soft"><div style="flex: 1; min-width: 0"><div style="font-weight: 500">{{x.name}}</div><div style="color: @@mid">{{x.adds}}</div></div>
+<button role="switch" aria-checked="{{x.on}}" aria-label="{{x.name}}" onClick="{{x.flip}}" style="flex: none; display: flex; align-items: center; justify-content: {{x.side}}; width: 38px; height: 22px; box-sizing: border-box; padding: 3px; border: 0; border-radius: 11px; background: {{x.bg}}"><span style="width: 16px; height: 16px; border-radius: 50%; background: {{x.knob}}"></span></button></div>
+</sc-for>
+</section>
+</main>
+<aside class="pre" aria-label="Live preview" style="box-sizing: border-box; padding: 32px 32px 48px; border-left: 1px solid @@soft; background: @@panel; display: flex; flex-direction: column; gap: 40px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.015em">Preview</h2>
+<div style="border: 1px solid @@line; border-radius: 10px; background: @@ground; overflow: hidden">
+<div style="display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid @@soft; font: 500 12px 'Geist Mono', monospace"><span>retry.ts</span><span style="color: {{accent}}">1 thread</span></div>
+<div style="padding: 8px 0; font-family: 'Geist Mono', monospace; font-size: {{size}}; line-height: {{lead}}">
+<sc-for list="{{code}}" as="c" hint-placeholder-count="4"><div style="display: flex; background: {{c.bg}}"><span style="flex: none; width: 30px; text-align: center; color: {{c.fg}}">{{c.s}}</span><code style="font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0">{{c.t}}</code></div></sc-for>
+</div>
+<div style="padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{shown}}" as="n" hint-placeholder-count="2"><div style="padding: {{pad}}; border: 1px solid @@line; border-radius: 8px; background: @@raise"><span style="font-weight: 600">{{n.src}}</span> <span style="color: #C9C9CF">{{n.text}}</span></div></sc-for>
+<button style="align-self: flex-start; height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: {{accent}}; color: @@onink; font-weight: 500">Add comment</button>
+</div>
+</div>
+</section>
+<section id="build" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.015em">Build your own</h2>
+<p style="margin: 0; font-size: 14px; line-height: 1.55; color: #C9C9CF">An extension can add annotations, hover cards, panels, walkthroughs and commands. It can read them from the pull request or push them live.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 2px" role="group" aria-label="Example"><sc-for list="{{samples}}" as="s" hint-placeholder-count="3"><button onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="height: 28px; padding: 0 11px; border: 0; border-radius: 6px; background: {{s.bg}}; font-weight: 500">{{s.label}}</button></sc-for></div>
+<pre style="margin: 0; padding: 16px; border: 1px solid @@line; border-radius: 10px; background: @@ground; font: 400 12.5px/1.65 'Geist Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere">{{sample}}</pre>
+</section>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+const DEF={accent:'#7DB3FF',size:'Medium',density:'Compact',diff:'Green and red',sample:'Hover card',at:{Files:'Left','Ask AI':'Right',Threads:'Right',Activity:'Right'},on:{ci:true,ai:true,walk:true,cov:true,own:true,tr:true}};
+const EXT=[['ci','CI results','Annotations and live events'],['ai','AI review','Annotations and chat'],['walk','Walkthroughs','Reads them, or generates one when it is missing'],['cov','Coverage','Line markers and hover cards'],['own','Code owners','Hover cards and inbox labels'],['tr','Production traces','Hover cards and a side panel']];
+const NOTE={ci:['CI','expected at most 60000 and got 60118.'],ai:['AI review','Jitter is added after the limit.'],cov:['Coverage','This line is tested.'],own:['Code owners','Delivery team looks after this file.'],tr:['Production traces','Takes 0.02 ms on average.']};
+const SAMPLE={
+'Hover card':"export default defineExtension({\n  id: 'acme.traces',\n  hover: {\n    match: { kind: 'function' },\n    async render({ symbol, api }) {\n      const t = await api.fetch(symbol.name);\n      return card(`${t.average} ms average`);\n    },\n  },\n});",
+'Annotation':"export default defineExtension({\n  id: 'acme.lint',\n  annotations({ pullRequest }) {\n    return pullRequest.metadata.lint.map((l) => ({\n      file: l.file,\n      line: l.line,\n      message: l.text,\n      suggestion: l.suggestion,\n    }));\n  },\n});",
+'Walkthrough':"export default defineExtension({\n  id: 'acme.walkthrough',\n  walkthrough({ pullRequest }) {\n    return pullRequest.metadata.walkthrough;\n  },\n});\n\n// The markdown it returns:\n\n## Limits\n\nA delivery now gets five attempts.\n\n[limits.ts:2](src/config/limits.ts#L2)",
+'Inbox details':"// The backend sends the rows, Insight draws them.\n{\n  \"pullRequest\": \"acme/relay#482\",\n  \"details\": [\n    {\n      \"label\": \"CI\",\n      \"value\": \"41 of 42 checks passed\",\n      \"tone\": \"bad\"\n    },\n    {\n      \"label\": \"Coverage\",\n      \"value\": \"92% of new lines\",\n      \"tone\": \"good\"\n    }\n  ]\n}",
+'Live event':"export default defineExtension({\n  id: 'acme.ci',\n  connect({ pullRequest, emit }) {\n    const feed = new EventSource(pullRequest.checksUrl);\n    feed.onmessage = (e) =>\n      emit('annotation.added', JSON.parse(e.data));\n    return () => feed.close();\n  },\n});"};
+class Component extends DCLogic {
+constructor(p){super(p);this.state={...DEF};}
+renderVals(){
+const S=this.state,set=o=>this.setState(o);
+const seg=(label,key,items)=>({label,items:items.map(l=>({label:l,on:S[key]===l,bg:S[key]===l?'@@line':'transparent',pick:()=>set({[key]:l})}))});
+const blue=S.diff!=='Green and red',A=blue?['#10243F','#7DB3FF']:['@@add','@@addink'],D=blue?['#33210D','#F0B27A']:['@@dele','@@delink'];
+return{accent:S.accent,reset:()=>set({...DEF}),
+accents:[['Blue','#7DB3FF'],['Mint','#6FD6B0'],['Coral','#FF9E8A'],['White','#EDEDEF']].map(([name,c])=>({name,c,on:S.accent===c,ring:S.accent===c?'0 0 0 1.5px '+c:'none',pick:()=>set({accent:c})})),
+opts:[seg('Code size','size',['Small','Medium','Large']),seg('Density','density',['Compact','Relaxed']),seg('Diff colors','diff',['Green and red','Blue and orange'])],
+panels:Object.keys(S.at).map(name=>({id:'panel-'+name.replace(' ','-'),name,at:S.at[name],set:e=>set({at:{...S.at,[name]:e.target.value}})})),
+exts:EXT.map(([k,name,adds])=>({name,adds,on:S.on[k],side:S.on[k]?'flex-end':'flex-start',bg:S.on[k]?S.accent:'@@line',knob:S.on[k]?'@@onink':'@@mid',flip:()=>set({on:{...S.on,[k]:!S.on[k]}})})),
+size:{Small:'11.5px',Medium:'12.5px',Large:'14px'}[S.size],lead:S.density==='Compact'?'1.7':'2.05',pad:S.density==='Compact'?'8px 12px':'13px 14px',
+code:[['','const attempt = delivery.attempts + 1;'],['−','await sleep(30_000);'],['+','const wait = nextDelay(attempt);'],['+','await queue.schedule(delivery, { after: wait });']].map(([s,t])=>({s,t,bg:s==='+'?A[0]:s?D[0]:'transparent',fg:s==='+'?A[1]:D[1]})),
+shown:EXT.filter(([k])=>S.on[k]&&NOTE[k]).map(([k])=>({src:NOTE[k][0],text:NOTE[k][1]})),
+samples:Object.keys(SAMPLE).map(l=>({label:l,on:S.sample===l,bg:S.sample===l?'@@line':'transparent',pick:()=>set({sample:l})})),sample:SAMPLE[S.sample]};
+}
+}
+</script>
+</body>
+</html>
