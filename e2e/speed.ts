@@ -224,8 +224,11 @@ test('every budget', async () => {
     await i.find('region');
     await page().waitForTimeout(400);
     const w = await i.word(3, 'region').catch(() => i.word(5, 'region'));
-    await page().mouse.move(w.x - 2, w.y); await page().mouse.move(w.x, w.y);
-    await expect(page().getByRole('tooltip')).toBeVisible();
+    // The diff ignores the pointer until the jump to the match has ended, so keep moving a little, as a hand does.
+    await expect(async () => {
+      await page().mouse.move(w.x - 2, w.y); await page().mouse.move(w.x, w.y);
+      await expect(page().getByRole('tooltip')).toBeVisible({ timeout: 400 });
+    }).toPass({ timeout: 5000 });
     await expect(page().getByRole('article', { name: 'Your draft' })).toBeInViewport();
     await page().screenshot({ path: 'dist/speed-scroll.png', scale: 'css' });
     await scroll('the 100,000-line diff: thread, hover card, find', 'main [role=region]', w);

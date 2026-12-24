@@ -95,7 +95,7 @@ export function createEngine(options: EngineOptions) {
       pullOf(q.id);
       await files.ensure(q.id);
       const p = store.patches(q.id);
-      if (!p) throw new UserError(host.online ? 'The files could not be loaded.' : 'These files were not downloaded before the client went offline.');
+      if (!p) throw new UserError(host.online ? files.why.get(q.id) ?? 'The files could not be loaded.' : 'These files were not downloaded before the client went offline.');
       return p;
     }),
     seen: action(z.object({ id }), (q) => { if (store.markSeen(q.id)) { bus.emit({ type: 'inbox' }); refresh(); } }),

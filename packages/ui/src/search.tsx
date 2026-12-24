@@ -131,10 +131,10 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
           {fresh && !items.length && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : pulls?.textUnavailable ? 'Text search is catching up. Nothing found so far.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
           {answer.error && !choosing && <p className={css.none} role="alert">{answer.error.message}</p>}
         </div>
-        <div className={css.foot}>
+        {(items.length > 0 || canApply) && <div className={css.foot}>
           {items.length > 0 && <><span><b>↑ ↓</b> move</span><span><b>Enter</b> {key ? 'add filter' : choosing ? 'choose' : 'open'}</span></>}
           {canApply && <Button style={{ background: 'transparent', color: 'var(--ink)' }} onClick={apply}>Apply View <span style={{ color: 'var(--mid)', fontWeight: 400 }}>⌘ Enter</span></Button>}
-        </div>
+        </div>}
       </div>
     </Veil>
   );

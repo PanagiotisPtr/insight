@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Insight } from './app.ts';
@@ -29,6 +31,7 @@ test('settings apply at once and survive a restart', async ({ insight: i }) => {
   await expect(root.page).toHaveAttribute('data-code', 'large');
   await expect(root.page).toHaveAttribute('data-density', 'relaxed');
   await expect(root.page).toHaveAttribute('data-diff', 'blue-orange');
+  await expect(root.page).toHaveAttribute('data-accent', 'mint');
   await i.openPull(RETRY, 'retry.ts');
   await expect(i.page.getByRole('complementary', { name: 'Bottom panel' }).getByRole('textbox', { name: 'Ask about this pull request' })).toBeVisible();
   await expect(i.button('Activity')).toHaveCount(0);
@@ -182,5 +185,65 @@ test.describe('the first start', () => {
     await i.button('Client settings').click();
     await i.page.getByRole('button', { name: 'Use the demo' }).click();
     await i.ready();
+  });
+});
+
+test.describe('a client in trouble', () => {
+  test.use({ args: [] });
+  for (const w of [1440, 720, 400]) test(`waiting, empty, error and offline screens, ${w} wide`, async ({ insight: i }) => {
+    const p = i.page;
+    mkdirSync('dist/states', { recursive: true });
+    const shows = async (name: string, text: string | RegExp) => {
+      const it = p.getByText(text).first();
+      await expect(it).toBeVisible();
+      await expect(it).toBeInViewport({ ratio: 1 });
+      await p.screenshot({ path: `dist/states/${name}-${w}.png`, scale: 'css' });
+      expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits`).toBe(true);
+    };
+    const open = (title: string) => i.row(title).getByRole('link').click();
+    await i.size(w, 900);
+    await i.button('Choose a client').click();
+    await p.getByRole('textbox').fill(`${process.execPath} ${fileURLToPath(new URL('../packages/conformance/test/stuck.ts', import.meta.url))}`);
+    await p.keyboard.press('Enter');
+    await shows('inbox-loading', 'Getting your pull requests');
+    await expect(i.row('Never arrives')).toBeVisible({ timeout: 10_000 });
+
+    await open('Never arrives');
+    await shows('review-loading', 'Getting the changes');
+    await i.menu('Back');
+    await open('Cannot be read');
+    await shows('review-error', 'The changes could not be read');
+    await expect(p.getByText('The code host is having trouble.')).toBeVisible();
+    await expect(i.button('Try again')).toBeVisible();
+    await i.menu('Back');
+
+    await open('Small and quiet');
+    await expect(p.locator('diffs-container')).toBeVisible();
+    await i.menu('Open File…');
+    await p.keyboard.type('zzzz');
+    await shows('file-none', 'No file in this pull request has that name.');
+    await p.keyboard.press('Escape');
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await expect(w < 1000 ? i.button('Ask AI, threads and activity') : i.button('Threads', { exact: true })).toBeVisible();
+    for (const [tab, text] of [['Threads', 'No threads here.'], ['Activity', 'Nothing has happened yet.']] as const) {
+      const t = i.button(tab, { exact: true });
+      if (!(await t.isVisible())) await i.button('Ask AI, threads and activity').click();
+      await t.click();
+      await shows(tab.toLowerCase(), text);
+    }
+    if (w < 1000) await p.keyboard.press('Escape');
+    await i.menu('Back');
+
+    await i.search('zzzzqqq');
+    await shows('search-none', /No pull requests match/i);
+    await p.keyboard.press('Escape');
+    await expect(p.getByRole('dialog')).toHaveCount(0);
+    await i.button(/^Waiting/).first().click();
+    await shows('inbox-none', 'Nothing here right now.');
+    await i.button(/^(Needs your r|R)eview/).first().click();
+    await i.row('Small and quiet').getByRole('button', { name: 'Generate walkthrough' }).click();
+    await expect(i.button('Signed out')).toBeVisible();
+    await open('Never arrives');
+    await shows('review-offline', 'The code is not on this Mac yet');
   });
 });

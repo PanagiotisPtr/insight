@@ -8,6 +8,8 @@ export class FileLoader {
   onLoaded: () => void = () => {};
   private active = new Map<string, Promise<void>>();
   private retryAt = new Map<string, number>();
+  /** Why the last try failed, in the client's own words. */
+  readonly why = new Map<string, string>();
   private store: Store;
   private host: Host;
   private bus: Bus;
@@ -62,6 +64,7 @@ export class FileLoader {
         page = r.nextPage;
       } while (page !== null);
       this.retryAt.delete(id);
+      this.why.delete(id);
       if (this.store.setFiles(id, revision, files)) {
         this.bus.emit({ type: 'pull', id, what: 'files' });
         this.onLoaded();
@@ -69,6 +72,7 @@ export class FileLoader {
     } catch (e) {
       this.log(`Could not load the files of ${id}: ${e instanceof Error ? e.message : e}`);
       this.retryAt.set(id, Date.now() + 15_000);
+      this.why.set(id, e instanceof Error ? e.message : String(e));
       setTimeout(() => this.wake(), 15_100).unref();
     }
   }

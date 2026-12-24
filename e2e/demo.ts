@@ -19,12 +19,6 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     /** Files and side panels are drawers when the window is small. */
     const files = async () => { const b = i.button('Files', { exact: true }); if (width < 1000 && await b.isVisible() && !(await i.button('worker.ts', { exact: true }).isVisible())) await b.click(); };
     const open = async (file: string) => { await files(); await i.button(file, { exact: true }).click(); await expect(p.locator('diffs-container')).toBeVisible(); };
-    const side = async (tab: string) => {
-      const t = p.getByRole('tab', { name: new RegExp(`^${tab}`) });
-      if (!(await t.isVisible())) await i.button('Ask AI, threads and activity').click();
-      await t.click();
-    };
-    const closeSide = async () => { if (width < 1000) { await k.press('Escape'); await expect(p.getByRole('tab', { name: 'Ask AI' })).toBeHidden(); } };
     await i.size(width, height);
 
     // 1. Start the demo and see a full inbox arrive.
