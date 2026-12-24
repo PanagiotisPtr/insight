@@ -1,1 +1,1 @@
-{"name":"@insight/conformance","version":"0.1.0","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@insight/protocol":"workspace:*"}}
+{"name":"@insight/conformance","version":"0.1.0","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@insight/protocol":"workspace:*"},"devDependencies":{"@insight/client-sdk":"workspace:*"}}

@@ -5,7 +5,11 @@ import { ClientNotifications, ClientRequests, HostNotifications, HostRequests, P
 
 type Io = 'input' | 'output';
 const json = (s: z.ZodType, io: Io) => {
-  const { $schema: _, ...rest } = z.toJSONSchema(s, { io });
+  const { $schema: _, ...rest } = z.toJSONSchema(s, {
+    io,
+    // Both sides ignore fields they do not know, so that newer versions can add some.
+    override: ({ jsonSchema }) => { if (jsonSchema.additionalProperties === false) delete jsonSchema.additionalProperties; },
+  });
   return rest;
 };
 // "input" is what the client may send, with defaults optional. "output" is what Insight always sends in full.

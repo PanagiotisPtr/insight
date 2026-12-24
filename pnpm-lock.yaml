@@ -56,6 +56,10 @@ importers:
       '@insight/protocol':
         specifier: workspace:*
         version: link:../protocol
+    devDependencies:
+      '@insight/client-sdk':
+        specifier: workspace:*
+        version: link:../client-sdk
 
   packages/engine:
     dependencies:

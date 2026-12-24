@@ -1,0 +1,449 @@
+# Write a client for Insight
+
+Insight shows and submits code reviews. It knows nothing about your code host, your CI or your AI service. A **client** is a program you write that connects Insight to them.
+
+Insight starts your client on the same Mac and talks to it over standard input and output, as an editor does with a language server. There is no port, no server and no token. Use any language.
+
+What you need:
+
+- This guide.
+- [`protocol.schema.json`](protocol.schema.json), the exact shape of every message as JSON Schema.
+- `pnpm conformance -- <your command>`, which runs your client and tells you which rules it breaks.
+
+Writing in TypeScript? `packages/client-sdk` handles the transport, checks every message and gives you types. [`packages/mock-client`](../packages/mock-client/src/main.ts) uses it. For a small client without any library, see [`examples/python-client`](../examples/python-client).
+
+## The smallest useful client
+
+A client has to handle six requests: [`initialize`](#initialize), [`sync/start`](#syncstart), [`revision/files`](#revisionfiles), [`review/submit`](#reviewsubmit), [`review/status`](#reviewstatus) and [`shutdown`](#shutdown). It sends one: [`sync/push`](#syncpush).
+
+Everything else is optional. You say what you support in `initialize`, and Insight hides or explains the rest.
+
+## Messages
+
+Messages are [JSON-RPC 2.0](https://www.jsonrpc.org/specification), one per line, in UTF-8. A message never contains a raw line break, because JSON writes one inside a string as `\n`.
+
+- Read requests from standard input. Write answers and your own messages to standard output, and flush after every line.
+- **Write nothing else to standard output.** Logs go to standard error. Insight shows the last line of standard error when your client stops unexpectedly.
+- A message with a `method` and an `id` is a request, and needs exactly one answer with the same `id`. A message with a `method` and no `id` is a notification, and gets no answer.
+- Both sides send requests, and each side chooses its own ids. An answer has no `method`, so you can always tell an answer to you from a request to you, even when the ids are equal.
+- Answers may come in any order. Do not let a slow request, such as an AI answer, block the others.
+- Ignore fields you do not know. Ignore notifications you do not know. Answer a request you do not know with error `-32601`.
+- Dates are ISO 8601 with a time zone, such as `2026-03-02T09:30:00Z`. Line and column numbers start at 1.
+
+An answer has a `result`:
+
+```json
+{ "jsonrpc": "2.0", "id": 7, "result": { "mode": "resume" } }
+```
+
+Or it has an `error`. Insight shows the message to the reviewer, so write it for a person:
+
+```json
+{ "jsonrpc": "2.0", "id": 7, "error": { "code": -32603, "message": "You are signed out of the code host." } }
+```
+
+| Code | Meaning |
+| --- | --- |
+| `-32601` | You do not know this method |
+| `-32602` | Something in the request does not exist, such as an unknown revision |
+| `-32603` | Anything else went wrong |
+| `-32800` | The request was cancelled |
+
+## The life of a client
+
+1. Insight starts your client and sends `initialize`. You answer with who you are and what you can do.
+2. Insight sends `sync/start` with the last cursor it stored, or `null` the first time. You answer `resume` or `snapshot`. **Do not push anything before that answer.**
+3. You send what changed with `sync/push`, and keep doing so for as long as you run.
+4. Meanwhile Insight asks for files, answers and cards when the reviewer needs them.
+5. Insight sends `shutdown` and closes your standard input. Save what you need and exit within two seconds. Also exit when standard input ends without a `shutdown`, because then Insight itself is gone.
+
+If your client stops, Insight starts it again, waiting a little longer each time, and carries on from the last cursor.
+
+### Cursors
+
+A cursor is a string that means "everything up to here has been sent". You choose what is in it. An event number is a good one. Insight stores it together with the changes of the same push and gives it back in `sync/start`. It never looks inside.
+
+- **`resume`**: you know this cursor. Send only what happened after it.
+- **`snapshot`**: the cursor is `null`, or you do not know it, or it is too old. Send everything that exists now. Set `snapshotComplete` to `true` on the last push. Insight then removes whatever you did not send. Drafts and settings of the reviewer always stay.
+
+A client that keeps no history can always answer `snapshot`. That is allowed.
+
+If your client stops in the middle of a snapshot, the next `sync/start` has the cursor `null`, and you start the snapshot again.
+
+## What Insight asks
+
+### initialize
+
+The first message. Say which version of the contract you speak, who is signed in, and what you support.
+
+```json request
+{ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "1.0", "insightVersion": "0.1.0" } }
+```
+
+```json result
+{
+  "protocolVersion": "1.0",
+  "client": { "name": "Acme client", "version": "2.3.0" },
+  "reviewer": { "id": "sam", "name": "Sam Ortiz", "teams": ["Delivery", "Security"] },
+  "capabilities": { "ai": true, "hover": true, "fileContent": true, "requestChanges": true },
+  "sources": [
+    { "id": "ci", "name": "CI", "description": "Failed tests, on the line that failed" },
+    { "id": "owners", "name": "Code owners", "description": "Hover cards" }
+  ],
+  "fields": [{ "key": "team", "label": "Teams", "description": "Team that owns the change" }]
+}
+```
+
+- `protocolVersion`: always `1.0` for this guide. Insight refuses a client with another first number.
+- `reviewer`: the person who uses Insight. Their `id` has to be the same id you use for them as an author or a requested reviewer, and `teams` the same names you use in review requests. The inbox depends on it.
+- `capabilities`: what is left out counts as `false`.
+
+| Capability | What you promise |
+| --- | --- |
+| `ai` | You answer [`ai/send`](#aisend) |
+| `walkthroughGenerate` | You answer [`walkthrough/generate`](#walkthroughgenerate). Without it you can still send finished walkthroughs in a push |
+| `hover` | You answer [`hover/get`](#hoverget) |
+| `fileContent` | You answer [`file/content`](#filecontent). Without it the reviewer cannot expand unchanged lines or suggest edits in a whole file |
+| `requestChanges` | `review/submit` may have the decision `requestChanges` |
+| `resolveThreads` | `review/submit` may contain `resolve` items |
+
+- `sources`: everything of yours that adds annotations or hover rows. Each one gets a switch in Settings.
+- `fields`: extra filters for search. Each key becomes an `@key`. `@author`, `@package`, `@repo` and other common filters already exist. A key has lowercase letters, digits and dashes.
+
+### sync/start
+
+Says where Insight left off. See [Cursors](#cursors).
+
+```json request
+{ "jsonrpc": "2.0", "id": 2, "method": "sync/start", "params": { "cursor": "evt_90210" } }
+```
+
+```json result
+{ "mode": "resume" }
+```
+
+Write this answer first and only then start pushing.
+
+### revision/files
+
+The changed files of one revision of a pull request. Insight keeps them, so it asks once per revision.
+
+```json request
+{ "jsonrpc": "2.0", "id": 3, "method": "revision/files", "params": { "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "page": null } }
+```
+
+```json result
+{
+  "files": [
+    {
+      "path": "src/limits.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "patch": "@@ -1,2 +1,3 @@\n // How hard we try.\n-export const EVERY = 30_000;\n+export const ATTEMPTS = 5;\n+export const DELAY = 60_000;\n"
+    },
+    { "path": "logo.png", "status": "added", "additions": 0, "deletions": 0, "patch": null }
+  ],
+  "nextPage": null
+}
+```
+
+- `patch` is a unified diff of this one file. It starts at the first `@@` line, without the `diff`, `---` and `+++` lines. The numbers in each `@@` line have to be right, and so do `additions` and `deletions`.
+- `patch` is `null` for a binary file, or for one that is too big to show.
+- `status` is `added`, `modified`, `deleted` or `renamed`. A renamed file also has `previousPath`.
+- Send big pull requests in pages of a few hundred files. Set `nextPage` to any string that is not empty, and Insight sends it back as `page`. `null` means that this was the last page.
+- Answer with an error when you do not have the revision. Never answer with another one.
+
+### file/content
+
+Needs the capability `fileContent`. The full text of one file, before (`old`) or after (`new`) the change. It has to match the lines in the patch.
+
+```json request
+{ "jsonrpc": "2.0", "id": 4, "method": "file/content", "params": { "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "path": "src/limits.ts", "side": "new" } }
+```
+
+```json result
+{ "content": "// How hard we try.\nexport const ATTEMPTS = 5;\nexport const DELAY = 60_000;\n" }
+```
+
+For the `old` side of a renamed file, `path` is still the new path.
+
+### review/submit
+
+Posts a review. This is the one request that changes something for other people, so read this part twice.
+
+```json request
+{
+  "jsonrpc": "2.0", "id": 5, "method": "review/submit",
+  "params": {
+    "submissionId": "0b0f8c1e-6a51-4b27-9d1c-3f1a0c9f8f55",
+    "pullRequest": "acme/relay#482",
+    "revision": "9f2c1e7",
+    "decision": "approve",
+    "summary": "Nice work.",
+    "items": [
+      { "id": "d1", "type": "comment", "path": "src/limits.ts", "side": "new", "line": 3, "body": "Is a minute enough?" },
+      { "id": "d2", "type": "comment", "path": "src/limits.ts", "side": "new", "line": 2, "body": "", "suggestion": { "startLine": 2, "endLine": 2, "text": "export const ATTEMPTS = 6;" } },
+      { "id": "d3", "type": "reply", "threadId": "t_71", "parentId": "c_204", "body": "Good, that covers it." },
+      { "id": "d4", "type": "resolve", "threadId": "t_71", "resolved": true }
+    ]
+  }
+}
+```
+
+```json result
+{
+  "status": "accepted",
+  "changes": [
+    {
+      "type": "thread.set",
+      "thread": {
+        "id": "t_90", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 3,
+        "comments": [{ "id": "c_310", "author": { "id": "sam", "name": "Sam Ortiz" }, "body": "Is a minute enough?", "createdAt": "2026-03-02T09:30:00Z" }]
+      }
+    }
+  ]
+}
+```
+
+- `decision` is `approve`, `requestChanges` or `comment`. `summary` may be empty. `items` may be empty.
+- A comment with `line: null` is about the whole file. A `suggestion` replaces the lines `startLine` to `endLine` of the new file with `text`. An empty `text` removes them.
+- **Never post the same `submissionId` twice.** When you get one again, return the result you returned before. Store the id before or together with posting, on disk, so that you still know it after a crash. If your code host accepts an idempotency key, send the `submissionId`.
+- What you posted has to come back to Insight. Put the new threads and the changed pull request in `changes`, which Insight applies together with the result, or send them in the next `sync/push`. The drafts disappear when the result arrives, so with `changes` there is no gap. Sending the same thing in both places is fine.
+
+`status` is one of three:
+
+| Status | Meaning | What Insight does |
+| --- | --- | --- |
+| `accepted` | Everything is posted | Removes the drafts |
+| `partial` | Some of it is posted | Keeps only the items in `failed` as drafts, each with its reason |
+| `rejected` | Nothing is posted | Keeps every draft and shows `message` |
+
+```json result review/submit
+{
+  "status": "partial",
+  "message": "One comment could not be posted.",
+  "decisionPosted": true,
+  "failed": [{ "id": "d1", "reason": "That line is not part of the change any more." }]
+}
+```
+
+`decisionPosted` says whether the decision and the summary were posted. Without it Insight assumes that they were.
+
+Return `rejected` when the code host refuses, for example because the revision is out of date. Use an `error` only when you are sure that nothing was posted. If you do not know, do not answer at all: stop, and let Insight ask `review/status`. It also asks that when it has waited 30 seconds.
+
+### review/status
+
+Insight asks this when it never got the answer to a submission, for example because your client crashed. It decides whether the reviewer may send the review again, so a wrong answer posts a review twice.
+
+```json request
+{ "jsonrpc": "2.0", "id": 6, "method": "review/status", "params": { "submissionId": "0b0f8c1e-6a51-4b27-9d1c-3f1a0c9f8f55" } }
+```
+
+```json result
+{ "state": "finished", "result": { "status": "accepted" } }
+```
+
+- `finished`: it was handled. `result` is required, and is the same as the answer to `review/submit`.
+- `pending`: it is still being posted. Insight asks again.
+- `unknown`: you never posted it. Insight offers to send it again.
+
+### ai/send
+
+Needs the capability `ai`. One question in a conversation, with everything said before it.
+
+```json request
+{
+  "jsonrpc": "2.0", "id": 8, "method": "ai/send",
+  "params": {
+    "conversationId": "chat-1",
+    "messages": [{ "role": "user", "text": "Can this wait longer than a minute?" }],
+    "context": { "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "path": "src/limits.ts", "side": "new", "line": 3 },
+    "progressToken": "p-17"
+  }
+}
+```
+
+```json result
+{ "text": "No. `DELAY` is the upper limit.", "references": [{ "path": "src/limits.ts", "line": 3 }] }
+```
+
+- The last message is the question. `context` says what it is about. `path`, `side` and `line` are there when the reviewer asked about a line. `quote` is there when they asked about a comment or an annotation.
+- To stream, send the answer piece by piece with [`$/progress`](#progress) and the `progressToken`. The `text` in the result is the whole answer, and replaces the pieces.
+- `references` become links to the code. Only refer to files in the pull request, or to others when you support `fileContent`.
+
+### walkthrough/generate
+
+Needs the capability `walkthroughGenerate`. Writes a guided tour of a change, in Markdown. A link to `path#L4` or `path#L4-L9` shows that code beside the text.
+
+```json request
+{ "jsonrpc": "2.0", "id": 9, "method": "walkthrough/generate", "params": { "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "progressToken": "p-18" } }
+```
+
+```json result
+{ "markdown": "## Limits\n\nA delivery now gets five attempts.\n\n[limits.ts:2](src/limits.ts#L2)" }
+```
+
+While you work, `$/progress` can carry a short status, such as "Reading the change".
+
+### hover/get
+
+Needs the capability `hover`. What to show for the word under the pointer. Answer `null` when you have nothing to say, which is normal for most words.
+
+```json request
+{ "jsonrpc": "2.0", "id": 10, "method": "hover/get", "params": { "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "path": "src/limits.ts", "side": "new", "line": 3, "column": 14, "text": "DELAY" } }
+```
+
+```json result
+{
+  "title": "const DELAY = 60_000",
+  "body": "The longest wait between two attempts.",
+  "rows": [
+    { "label": "src/retry.ts:23", "value": "Used here", "target": { "path": "src/retry.ts", "line": 23 } },
+    { "label": "Code owners", "value": "Delivery team", "source": "owners" }
+  ]
+}
+```
+
+Be quick. After five seconds Insight gives up, and most pointers have moved on long before.
+
+### shutdown
+
+Insight is closing. Answer `null`, then exit.
+
+```json request
+{ "jsonrpc": "2.0", "id": 11, "method": "shutdown", "params": {} }
+```
+
+```json result
+null
+```
+
+### $/cancelRequest
+
+A notification. The reviewer does not need the answer to request `id` any more: the pointer moved on, or they pressed Stop.
+
+```json notification
+{ "jsonrpc": "2.0", "method": "$/cancelRequest", "params": { "id": 8 } }
+```
+
+Stop the work, send no more `$/progress` for it, and answer the request with error `-32800`. If the answer is already on its way, or the id is unknown, ignore the notification. You have to be able to read this message while you are still working on the request.
+
+## What you send
+
+### sync/push
+
+Changes, in the order they happened, and the cursor that follows them.
+
+```json request
+{
+  "jsonrpc": "2.0", "id": 41, "method": "sync/push",
+  "params": {
+    "cursor": "evt_90211",
+    "changes": [
+      { "type": "pullRequest.set", "pullRequest": {
+        "id": "acme/relay#482", "repo": "acme/relay", "number": 482,
+        "title": "Retry webhook deliveries with backoff",
+        "summary": "Failed webhooks now wait longer between each attempt.",
+        "description": "Replaces the fixed wait. See the runbook.",
+        "author": { "id": "mina", "name": "Mina Okafor" },
+        "state": "open", "sourceBranch": "mina/backoff", "targetBranch": "main", "revision": "9f2c1e7",
+        "createdAt": "2026-03-02T07:10:00Z", "updatedAt": "2026-03-02T09:20:00Z",
+        "additions": 2, "deletions": 1,
+        "reviewRequests": [{ "person": "sam" }, { "team": "Security", "label": "Security owner", "reason": "Touches src/auth." }],
+        "approvals": { "given": 0, "needed": 2 }, "checks": { "passed": 41, "failed": 1, "total": 42 },
+        "packages": ["@acme/delivery"], "fields": { "team": ["Delivery"] },
+        "details": [{ "label": "CI", "value": "41 of 42 checks passed", "tone": "bad" }]
+      } },
+      { "type": "thread.set", "thread": {
+        "id": "t_71", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 2, "resolved": false,
+        "comments": [
+          { "id": "c_203", "author": { "id": "tomas", "name": "Tomás Rey" }, "body": "Why five?", "createdAt": "2026-03-02T09:00:00Z" },
+          { "id": "c_204", "author": { "id": "mina", "name": "Mina Okafor" }, "body": "It covers an hour. @sam agreed.", "createdAt": "2026-03-02T09:10:00Z", "parentId": "c_203" }
+        ]
+      } },
+      { "type": "annotations.set", "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "source": "ci", "items": [
+        { "id": "retry-test", "path": "src/limits.ts", "startLine": 3, "endLine": 3, "tone": "bad", "title": "Test failed", "body": "expected at most 60000 and got 60118" }
+      ] },
+      { "type": "walkthrough.set", "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "markdown": "## Limits\n\n[limits.ts:2](src/limits.ts#L2)" },
+      { "type": "activity.add", "activity": { "id": "a_55", "pullRequest": "acme/relay#482", "actor": { "id": "mina", "name": "Mina Okafor" }, "title": "Pushed 2 commits", "at": "2026-03-02T09:20:00Z" } },
+      { "type": "thread.remove", "id": "t_12" },
+      { "type": "pullRequest.remove", "id": "acme/relay#401" }
+    ],
+    "snapshotComplete": false
+  }
+}
+```
+
+Insight answers once the changes are safe on disk:
+
+```json result
+null
+```
+
+**Wait for that answer before you send the next push.** That is what makes a slow Insight slow you down instead of filling your memory. If Insight closes the connection first, it does not have the push. The next `sync/start` tells you where to go on.
+
+An error means that the push broke the schema and nothing in it was stored. Sending it again will not help, so log it.
+
+| Change | What it does |
+| --- | --- |
+| `pullRequest.set` | Adds a pull request, or replaces it. Always send all of it, not only what changed |
+| `pullRequest.remove` | Removes it with everything that belongs to it. For one that was merged or closed, send `pullRequest.set` with that `state` instead |
+| `thread.set` | Adds or replaces a whole thread with all its comments, oldest first |
+| `thread.remove` | Removes a thread |
+| `annotations.set` | Replaces all annotations from one source on one pull request. An empty `items` clears them |
+| `walkthrough.set` | Adds or replaces the walkthrough |
+| `activity.add` | Adds a line to the activity list. An id that is already there is replaced |
+
+- **Order matters.** Send a pull request before anything that belongs to it.
+- `revision` has to change whenever the code changes, and only then. The head commit is a good one. When it changes, also send the threads whose `line` moved. Use `line: null` when the line is gone.
+- Every pull request the reviewer could want to find belongs in the sync, not only those that wait for them. Insight decides which view each one goes in:
+  - Needs your review: they, or one of their teams, are in `reviewRequests`, or the code changed since their last review.
+  - Mentions and replies: a comment says `@` with their `id` or name, or answers a comment of theirs.
+  - Waiting on author: they have a review in `reviews` on the current revision.
+- A snapshot can be split over many pushes. A few hundred changes per push works well. Use the same cursor for all of them, and `snapshotComplete` only on the last one.
+- An `avatar` is a small image as a `data:image/…` URL. Insight works offline and never loads one from the network.
+
+### client/status
+
+A notification. Tell Insight when something is wrong on your side, and when it works again. You do not have to send `ok` at the start.
+
+```json notification
+{ "jsonrpc": "2.0", "method": "client/status", "params": { "state": "signedOut", "message": "Your session has ended.", "url": "https://code.example.com/login" } }
+```
+
+`state` is `ok`, `degraded` (some things work) or `signedOut`. While signed out, reading, search and writing drafts keep working, and submitting and AI wait. `url` becomes a button that opens the page in the browser.
+
+Keep running while you are signed out. Do not exit.
+
+### $/progress
+
+A notification, for `ai/send` and `walkthrough/generate` only. `token` is the `progressToken` of that request.
+
+```json notification
+{ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "p-17", "text": "No. `DELAY` " } }
+```
+
+For `ai/send`, `text` is the next piece of the answer, with its spaces. For a walkthrough it is a short status.
+
+## Check your client
+
+```sh
+pnpm conformance -- python3 my_client.py
+```
+
+This runs your client three times, as Insight would, and lists every rule with `pass`, `FAIL` and the reason, or `skip`. It reads only, and starts your client with its normal settings.
+
+To check submitting too, name a pull request that may get a real comment:
+
+```sh
+pnpm conformance --submit-to 'acme/relay#482' -- python3 my_client.py
+```
+
+This posts one comment, sends the same submission again, restarts your client and asks what happened to it.
+
+## Use your client
+
+In Insight, open Settings, then Client, and type the command that starts it. The command runs in your login shell, so it sees the same `PATH` as your terminal. Use full paths for files.
+
+To see what Insight thinks of your messages, start it with `INSIGHT_LOG=1`.

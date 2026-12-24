@@ -18,8 +18,7 @@
           "required": [
             "protocolVersion",
             "insightVersion"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -171,8 +170,7 @@
           },
           "required": [
             "cursor"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -213,8 +211,7 @@
             "pullRequest",
             "revision",
             "page"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -307,8 +304,7 @@
             "revision",
             "path",
             "side"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -412,8 +408,7 @@
                           "startLine",
                           "endLine",
                           "text"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "required": [
@@ -423,8 +418,7 @@
                       "side",
                       "line",
                       "body"
-                    ],
-                    "additionalProperties": false
+                    ]
                   },
                   {
                     "type": "object",
@@ -455,8 +449,7 @@
                       "threadId",
                       "parentId",
                       "body"
-                    ],
-                    "additionalProperties": false
+                    ]
                   },
                   {
                     "type": "object",
@@ -482,8 +475,7 @@
                       "type",
                       "threadId",
                       "resolved"
-                    ],
-                    "additionalProperties": false
+                    ]
                   }
                 ]
               }
@@ -496,8 +488,7 @@
             "decision",
             "summary",
             "items"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -1305,8 +1296,7 @@
           },
           "required": [
             "submissionId"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -2148,8 +2138,7 @@
                 "required": [
                   "role",
                   "text"
-                ],
-                "additionalProperties": false
+                ]
               }
             },
             "context": {
@@ -2186,8 +2175,7 @@
               "required": [
                 "pullRequest",
                 "revision"
-              ],
-              "additionalProperties": false
+              ]
             },
             "progressToken": {
               "type": "string",
@@ -2199,8 +2187,7 @@
             "messages",
             "context",
             "progressToken"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -2261,8 +2248,7 @@
             "pullRequest",
             "revision",
             "progressToken"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "type": "object",
@@ -2321,8 +2307,7 @@
             "line",
             "column",
             "text"
-          ],
-          "additionalProperties": false
+          ]
         },
         "result": {
           "anyOf": [
@@ -2396,8 +2381,7 @@
       "shutdown": {
         "params": {
           "type": "object",
-          "properties": {},
-          "additionalProperties": false
+          "properties": {}
         },
         "result": {
           "type": "null"
@@ -2417,8 +2401,7 @@
         },
         "required": [
           "id"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   },

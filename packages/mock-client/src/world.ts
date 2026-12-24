@@ -147,7 +147,7 @@ export class World {
     if (known) return known;
     // The extra pull requests are worked out when someone asks, so thousands of them cost nothing.
     const i = /#(\d+)$/.exec(pull)?.[1];
-    return i && this.pulls.has(pull) ? made(Number(i)).files : null;
+    return i && this.pulls.get(pull)?.revision === revision ? made(Number(i)).files : null;
   }
 
   changes(pull: string, revision: string): FileChange[] | null {
