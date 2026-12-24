@@ -30,6 +30,10 @@ export function notify(n: Omit<Notice, 'id'> & { id?: string }) {
   expire(id);
   changed();
 }
+/** You are looking at it now. */
+export function seen(pullId: string) {
+  for (const n of list) if (n.pullId === pullId) drop(n.id);
+}
 const clear = () => {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();

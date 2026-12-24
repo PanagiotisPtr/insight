@@ -12,7 +12,7 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     const dir = `dist/demo/${name}`;
     mkdirSync(dir, { recursive: true });
     const p = i.page, k = p.keyboard;
-    const shot = async (step: string) => { await p.waitForTimeout(350); await p.screenshot({ path: `${dir}/${step}.png`, scale: 'css' }); };
+    const shot = async (step: string) => { await p.waitForTimeout(350); expect(await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.scrollLeft > 0 && !(e instanceof HTMLTextAreaElement || e instanceof HTMLInputElement)).length), `${step} is not slid sideways`).toBe(0); await p.screenshot({ path: `${dir}/${step}.png`, scale: 'css' }); };
     const dialog = p.getByRole('dialog');
     const drafts = p.getByRole('article', { name: 'Your draft' });
     const h1 = (text: string) => expect(p.getByRole('heading', { level: 1, name: text })).toBeVisible();

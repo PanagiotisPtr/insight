@@ -280,3 +280,27 @@ test('in a narrow window a refused review can be sent again right away', async (
   await panel.getByRole('button', { name: 'Submit again' }).click({ timeout: 1000 });
   await expect(panel).toHaveCount(0);
 });
+
+test('new changes do not move the code of a short file either', async ({ insight: i }) => {
+  await i.openPull(RETRY, 'limits.ts');
+  await i.page.waitForTimeout(300);
+  const y = () => i.line(2).evaluate((l) => Math.round(l.getBoundingClientRect().top));
+  const before = await y();
+  await i.do('push');
+  await expect(news(i, 'pushed new changes')).toBeVisible();
+  await i.page.waitForTimeout(300);
+  expect(await y()).toBe(before);
+});
+
+test('typing a long line in Suggest edit does not slide the page sideways', async ({ insight: i }) => {
+  await i.size(720, 900);
+  await i.row(RETRY).getByRole('link').click();
+  await i.button('Files', { exact: true }).click();
+  await i.openFile('limits.ts');
+  await i.view('Suggest edit');
+  await i.page.getByLabel('Edit src/config/limits.ts').click();
+  await i.page.keyboard.press('Meta+ArrowUp');
+  await i.page.keyboard.press('End');
+  await i.page.keyboard.type(' and a good deal more text than fits in this narrow window');
+  expect(await i.button('Files', { exact: true }).evaluate((b) => b.getBoundingClientRect().left)).toBeGreaterThan(0);
+});

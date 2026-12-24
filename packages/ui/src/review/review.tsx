@@ -169,8 +169,11 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     const code = diff.current?.scroller();
     const h = bar.current?.offsetHeight;
     if (!code || !h) return;
+    const content = code.firstElementChild as HTMLElement | null;
+    const below = content ? content.offsetTop + content.offsetHeight - code.offsetTop - code.scrollTop - code.clientHeight : h;
+    if (below < h) code.style.setProperty('--room', `${h - below + 8}px`);
     code.scrollTop += h;
-    return () => { code.scrollTop -= h; };
+    return () => { code.scrollTop -= h; code.style.removeProperty('--room'); };
   }, [told, path]);
   const reveal = () => {
     if (news?.push) {
@@ -479,7 +482,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
                 }} />
                 : wholeError ? <Empty title="The file could not be loaded"><span>{wholeError}</span><Button onClick={() => setEdit(false)}>Back to the diff</Button></Empty> : <Wait>Getting the file</Wait>)
                 : (
-                  <div className={css.pane} data-told={told} ref={pane} tabIndex={0} role="region" aria-label={`Changes in ${path}. Use the arrow keys to move through the lines, and C to comment.`} onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
+                  <div className={css.pane} ref={pane} tabIndex={0} role="region" aria-label={`Changes in ${path}. Use the arrow keys to move through the lines, and C to comment.`} onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
                     {placed.outside.length > 0 && (
                       <div className={css.outside}>
                         {placed.outside.map((e) => <NotesAt key={spotKey(e.spot)} at={e.at} spot={e.spot} composing={false} where={e.spot.line ? <>On line {e.spot.line}, outside this change. {capabilities.fileContent && patch !== null && <button type="button" onClick={() => showLine(e.spot.line)}>Show the line</button>}</> : 'On this file'} />)}

@@ -8,7 +8,7 @@ import { Inbox, type Place } from './inbox.tsx';
 import { Review } from './review/review.tsx';
 import { Search } from './search.tsx';
 import { SettingsScreen } from './settings.tsx';
-import { Toasts } from './toasts.tsx';
+import { seen, Toasts } from './toasts.tsx';
 import { Walkthrough } from './walkthrough.tsx';
 import { Welcome } from './welcome.tsx';
 
@@ -74,6 +74,9 @@ function Main({ setup }: { setup: Setup }) {
   }, [go, back, show, open]);
 
   useAppearance(boot);
+  const looking = 'id' in screen ? screen.id : null;
+  useEffect(() => { if (looking) seen(looking); }, [looking]);
+
   const nav = useMemo(() => ({ back, go, open, openSearch, show }), [back, go, open, openSearch, show]);
   return (
     <>

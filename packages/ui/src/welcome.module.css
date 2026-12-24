@@ -1,4 +1,4 @@
-.all { height: 100%; display: grid; place-items: center; padding: 60px 20px 20px; overflow-y: auto; -webkit-app-region: drag; }
-.box { width: 460px; max-width: 100%; display: flex; flex-direction: column; } .box > svg { width: 32px; height: 32px; margin-bottom: 20px; }
+.all { height: 100%; display: grid; grid-template-columns: minmax(0, 460px); place-content: center; padding: 60px 20px 20px; overflow-y: auto; -webkit-app-region: drag; }
+.box { min-width: 0; display: flex; flex-direction: column; } .box > svg { width: 32px; height: 32px; margin-bottom: 20px; }
 .box h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; } .box > p { margin: 8px 0 24px; font-size: 14px; line-height: 1.5; color: var(--mid); }
 .box section { padding: 18px 0; border-top: 1px solid var(--soft); -webkit-app-region: no-drag; } .box h2 { font-size: 14px; font-weight: 600; } .box section p { margin: 2px 0 12px; color: var(--mid); }

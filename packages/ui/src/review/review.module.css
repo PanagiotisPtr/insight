@@ -12,7 +12,7 @@
 .fact { display: flex; align-items: center; gap: 10px; } .fact > span { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--line); } .fact > span[data-tone=''] { color: var(--mid); } .fact > span[data-tone='good'] { background: var(--add); color: var(--addink); } .fact > span[data-tone='bad'] { background: var(--dele); color: var(--delink); } .fact b { flex: 1; font-size: 14px; font-weight: 500; }
 .problem { padding: 9px 11px; border-radius: 7px; background: var(--dele); color: var(--delink); line-height: 1.45; } .why { color: var(--mid); line-height: 1.45; }
 
-.cols { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.cols { position: relative; flex: 1; min-height: 0; display: flex; overflow: clip; }
 .left, .right, .bottom { display: flex; flex-direction: column; min-width: 0; background: var(--panel); overflow: hidden; }
 .left { flex: none; width: 224px; border-right: 1px solid var(--soft); } .left:has(> .tabs) { width: 300px; } .right { flex: 0 0 372px; border-left: 1px solid var(--soft); } .bottom { flex: 0 0 38%; border-top: 1px solid var(--soft); }
 .tabs { display: flex; flex: none; padding: 0 8px; border-bottom: 1px solid var(--line); } .tabs button { flex: 1 1 auto; height: 40px; padding: 0 8px; text-align: center; font-weight: 500; color: var(--mid); } .tabs button:hover { color: var(--ink); } .tabs button[aria-pressed='true'] { color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); } .bottom .tabs button { flex: 0 0 auto; padding: 0 14px; }
@@ -26,7 +26,7 @@
 .node label { flex: none; display: grid; place-items: center; width: 30px; height: 28px; cursor: pointer; } .node input { width: 13px; height: 13px; margin: 0; accent-color: var(--ink); }
 .badge { flex: none; min-width: 18px; padding: 0 4px; border-radius: 4px; text-align: center; font-size: 11.5px; font-weight: 500; line-height: 16px; background: var(--hl); color: var(--hlink); } .badge[data-kind='matches'] { background: var(--bluesoft); color: var(--accent); }
 
-.diff { flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); overflow: hidden; }
+.diff { flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); overflow: clip; }
 .bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 41px; padding: 0 12px 0 18px; border-bottom: 1px solid var(--soft); } .path { flex: 1; font: 500 12.5px var(--mono); } .barEnd { flex: none; display: flex; align-items: center; gap: 10px; }
 .size { font: 500 12px var(--mono); } .size b { font-weight: 500; color: var(--addink); } .size i { font-style: normal; color: var(--delink); }
 .tgl { align-items: center; gap: 7px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); font-weight: 500; } .tgl:hover { background: var(--line); }
@@ -36,7 +36,7 @@
 .news { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 6px 18px; border-bottom: 1px solid var(--soft); background: var(--bluesoft); } .news b { font-weight: 600; } .news > span:last-child { flex: none; color: var(--accent); font-weight: 500; } .news:hover > span:last-child { text-decoration: underline; }
 .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; } .pane:focus-visible { outline-offset: -2px; } .outside { flex: 0 1 auto; max-height: 45%; overflow-y: auto; border-bottom: 1px solid var(--soft); padding-bottom: 4px; }
 /* Even a short file can scroll as far as the bar is high. */
-.pane[data-told=true] .code > div { min-height: calc(100% + 60px); }
+.code::after { content: ''; display: block; height: var(--room, 0); }
 .code { flex: 1; min-height: 0; overflow: auto; outline: 0; } .plain { padding: 24px 18px; color: var(--mid); }
 .plus { display: grid; place-items: center; width: 18px; height: 18px; margin-top: calc((var(--lh) - 18px) / 2); border-radius: 4px; background: var(--accent); color: var(--onink); }
 .suggest { flex: 1; min-height: 0; display: flex; flex-direction: column; } .editor { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: auto; padding: 12px 0; font: 400 var(--code)/var(--lh) var(--mono); } .editor > div { flex: none; width: 56px; padding-right: 14px; text-align: right; white-space: pre; color: var(--mid); } .editor textarea { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; resize: none; background: transparent; font: inherit; overflow-y: hidden; white-space: pre; tab-size: 4; }
