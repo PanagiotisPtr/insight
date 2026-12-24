@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ErrorCode, RpcError, type HostParams, type ReviewItem, type SubmitResult } from '@insight/protocol';
 import type { Draft } from './api-types.ts';
+import type { Bus } from './bus.ts';
 import type { Host } from './host.ts';
 import type { Store } from './store.ts';
 
@@ -24,11 +25,13 @@ const item = (d: Draft): ReviewItem => {
 export class Reviews {
   private store: Store;
   private host: Host;
+  private bus: Bus;
   private checking = new Set<string>();
 
-  constructor(store: Store, host: Host) {
+  constructor(store: Store, host: Host, bus: Bus) {
     this.store = store;
     this.host = host;
+    this.bus = bus;
   }
 
   async submit(pullId: string) {
@@ -87,5 +90,10 @@ export class Reviews {
     const before = this.store.finishSubmission(payload.submissionId, payload.pullRequest, payload.items.map((i) => i.id), result);
     this.store.changed([payload.pullRequest, ...before.keys()]);
     this.host.onChange(before.keys());
+    const pullId = payload.pullRequest;
+    const title = this.store.pull(pullId)?.title ?? '';
+    if (result.status === 'accepted') this.bus.notice({ tone: 'good', title: payload.decision === 'approve' ? 'Approved' : 'Review submitted', text: title, pullId });
+    else if (result.status === 'partial') this.bus.notice({ tone: 'warn', title: 'Part of your review was not posted', text: result.message ?? title, pullId });
+    else this.bus.notice({ tone: 'bad', title: 'Your review was not posted', text: result.message ?? 'Your drafts are still here.', pullId });
   }
 }

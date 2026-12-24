@@ -43,7 +43,7 @@ export function createEngine(options: EngineOptions) {
   const files = new FileLoader(store, host, bus, log);
   const search = new Search(store, log);
   const chat = new Chat(store, host, bus);
-  const reviews = new Reviews(store, host);
+  const reviews = new Reviews(store, host, bus);
   let stopSearch = async () => {};
 
   host.onChange = () => { files.wake(); search.wake(); };

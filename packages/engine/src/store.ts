@@ -480,7 +480,13 @@ export class Store {
     return this.db.transaction(() => {
       const failed = new Map(result.failed.map((f) => [f.id, f.reason]));
       const posted = result.status === 'accepted' ? sent : result.status === 'partial' ? sent.filter((i) => !failed.has(i)) : [];
-      for (const d of posted) this.removeDraft(d);
+      const drafts = new Map(this.drafts(pullId).map((d) => [d.id, d]));
+      for (const id of posted) {
+        const d = drafts.get(id);
+        // The annotation lives on as the posted comment.
+        if (d?.type === 'comment' && d.origin) this.dismiss(pullId, d.origin.source, d.origin.annotationId, true);
+        this.removeDraft(id);
+      }
       for (const [draft, error] of failed) {
         const row = this.db.get<{ data: string }>('SELECT data FROM drafts WHERE id = ?', draft);
         if (row) this.db.run('UPDATE drafts SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(row.data), error }), draft);

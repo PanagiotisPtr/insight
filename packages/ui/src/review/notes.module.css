@@ -1,0 +1,43 @@
+.all { display: flex; flex-direction: column; font: 400 13px/1.45 var(--sans); color: var(--ink); padding: 1px 0; white-space: normal; }
+.card { margin: 8px 18px 10px 18px; max-width: 652px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); }
+.thread { padding: 12px 14px; max-width: 650px; }
+.mine { border-color: #5c4a1c; }
+.in { padding: 12px 14px; }
+.top { display: flex; align-items: center; gap: 8px; }
+.top b { font-weight: 600; } .top > span, .dim { color: var(--mid); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mid); flex: none; }
+.dot[data-tone='warn'] { background: var(--amber); } .dot[data-tone='bad'] { background: var(--delink); } .dot[data-tone='good'] { background: var(--addink); } .dot[data-tone='info'] { background: var(--accent); }
+.tag { flex: none; padding: 1px 7px; border-radius: 4px; font-size: 12px; font-weight: 500; background: var(--hl); color: var(--hlink) !important; }
+.old { background: var(--line); color: var(--mid) !important; }
+.push { margin-left: auto; }
+.body { margin-top: 6px; line-height: 1.5; text-wrap: pretty; }
+.fix { margin-top: 10px; color: var(--mid); }
+.fix pre { margin: 4px 0 0; padding: 8px 12px; border-radius: 6px; background: var(--add); color: var(--ink); font: 400 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.acts button { font-size: 12.5px; background: var(--soft); } .acts button:hover { background: var(--line); } .acts .go { background: var(--ink); }
+.err { display: flex; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: var(--dele); color: var(--delink); }
+.area { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 7px; background: var(--ground); line-height: 1.5; resize: vertical; outline: 0; }
+.msg { display: flex; gap: 10px; }
+.nest { margin-left: 11px; padding: 12px 0 0 22px; border-left: 1px solid var(--line); }
+.next { padding-top: 12px; }
+.line { display: flex; align-items: center; gap: 6px; min-height: 22px; } .line b { font-weight: 600; } .line > span { color: var(--mid); }
+.small { height: 22px; padding: 0 6px; border-radius: 5px; color: var(--mid); font-size: 12.5px; font-weight: 500; } .small:hover { background: var(--line); color: var(--ink); }
+.say { flex: 1; min-width: 0; }
+.reply { display: flex; align-items: flex-end; gap: 6px; margin-top: 10px; padding: 4px 4px 4px 11px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); }
+.reply textarea { flex: 1; min-width: 0; height: 28px; max-height: 200px; padding: 4px 0; border: 0; outline: 0; background: transparent; resize: none; field-sizing: content; line-height: 20px; }
+.reply button { height: 28px; }
+.compose { padding: 12px; max-width: 616px; border-color: var(--accent); display: flex; flex-direction: column; gap: 10px; }
+.compose textarea { border: 0; outline: 0; resize: vertical; background: transparent; line-height: 1.45; min-height: 58px; }
+.compose > div { display: flex; gap: 8px; justify-content: flex-end; }
+.fold { display: flex; align-items: center; gap: 8px; align-self: flex-start; margin: 6px 18px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--mid); }
+.fold:hover { background: var(--raise); } .fold svg { color: var(--addink); } .fold b { font-weight: 500; color: var(--ink); }
+.where { margin: 8px 18px 0; color: var(--mid); } .where button { color: var(--accent); } .where button:hover { text-decoration: underline; }
+.chat { border-top: 1px solid var(--line); }
+.chatTop { display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 6px 0 14px; color: var(--mid); } .chatTop span { flex: 1; } .chatTop button, .stopBtn { height: 28px; padding: 0 8px; border-radius: 6px; font-weight: 500; } .chatTop button:hover, .stopBtn:hover { background: var(--line); }
+.msgs { overflow-y: auto; overscroll-behavior: contain; padding: 6px 14px 16px; display: flex; flex-direction: column; gap: 16px; }
+.msgs .say > div:last-child { line-height: 1.5; }
+.use { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--mid); font-weight: 500; font-size: 12.5px; } .use:hover { background: var(--line); color: var(--ink); }
+.askBox { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 14px; border-top: 1px solid var(--line); } .askBox input { flex: 1; min-width: 0; height: 32px; border: 0; outline: 0; background: transparent; }
+.send { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--ink); color: var(--onink); } .send:disabled { opacity: .4; }
+@media (max-width: 900px) { .card, .fold, .where { margin-left: 6px; margin-right: 12px; } }
+@media (max-width: 560px) { .card { margin-left: 0; margin-right: 8px; } }

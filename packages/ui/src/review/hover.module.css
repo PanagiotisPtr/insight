@@ -1,0 +1,4 @@
+.pop { position: fixed; z-index: 48; width: 336px; max-width: calc(100vw - 16px); border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 14px 40px var(--shadow); overflow: hidden; user-select: text; }
+.sig { padding: 11px 14px 7px; font: 500 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+.doc { padding: 0 14px 10px; } .doc:first-child { padding-top: 11px; }
+.row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; border-top: 1px solid var(--soft); } .row b, .row button { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .row button { color: var(--accent); } .row button:hover { text-decoration: underline; } .row span { color: var(--mid); text-align: right; } .row:last-child { background: var(--panel); }

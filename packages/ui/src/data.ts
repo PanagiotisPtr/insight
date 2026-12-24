@@ -1,0 +1,54 @@
+import { keepPreviousData, QueryClient, useQuery } from '@tanstack/react-query';
+import type { ActionInput, ActionName, ActionResult, Filter, PullDetail, ViewId } from '@insight/engine';
+import { call, onEvents, onFresh } from './engine.ts';
+import { notify } from './toasts.tsx';
+
+/** Data is always right until an event says that it changed. */
+export const cache = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity, gcTime: 120_000, retry: 1, retryDelay: 200, networkMode: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false } },
+});
+
+export const useBoot = () => useQuery({ queryKey: ['boot'], queryFn: () => call('boot') });
+export type Where = { view: ViewId } | { filter: Filter };
+export const useInbox = (where: Where, limit: number) => useQuery({
+  queryKey: ['inbox', where, limit], queryFn: () => call('inbox', { ...where, limit }),
+  // More rows of the same list may show the old ones meanwhile. Another list may not.
+  placeholderData: (old, q) => (q && JSON.stringify(q.queryKey[1]) === JSON.stringify(where) ? keepPreviousData(old) : undefined),
+});
+export const usePreview = (id: string | undefined) => useQuery({ queryKey: ['preview', id], queryFn: () => call('preview', { id: id! }), enabled: id !== undefined });
+const pullQuery = (id: string) => ({ queryKey: ['pull', id], queryFn: () => call('pull', { id }) });
+const patchQuery = (id: string) => ({ queryKey: ['patches', id], queryFn: () => call('patches', { id }), gcTime: 60_000, structuralSharing: false as const });
+export const usePull = (id: string) => useQuery(pullQuery(id));
+export const usePatches = (id: string) => useQuery(patchQuery(id));
+export type Patches = ActionResult<'patches'>;
+/** Has a pull request ready before it is opened. */
+export const warm = (id: string) => { void cache.prefetchQuery(pullQuery(id)); void cache.prefetchQuery(patchQuery(id)); };
+
+const refresh = (...queryKey: unknown[]) => void cache.invalidateQueries({ queryKey });
+onEvents((events) => {
+  const done = new Set<string>();
+  const once = (...key: string[]) => { const k = key.join(' '); if (!done.has(k)) { done.add(k); refresh(...key); } };
+  for (const e of events) {
+    if (e.type === 'boot') once('boot');
+    else if (e.type === 'inbox') { once('inbox'); once('boot'); once('search'); }
+    else if (e.type === 'pull') {
+      once('pull', e.id);
+      once('preview', e.id);
+      if (e.what === 'files') once('patches', e.id);
+    } else if (e.type === 'notice') notify(e.notice);
+    else cache.setQueryData<PullDetail>(['pull', e.pullId], (d) => d && ({ ...d, messages: d.messages.map((m) => (m.id === e.messageId ? { ...m, text: e.text } : m)) }));
+  }
+});
+onFresh(() => refresh());
+
+const explain = (e: Error) => notify({ tone: 'bad', title: 'That didn’t work', text: e.message });
+/** Runs an action and says so when it fails. Returns whether it worked. */
+export const act = <N extends ActionName>(name: N, input: ActionInput<N>): Promise<boolean> =>
+  (call as (name: N, input: unknown) => Promise<unknown>)(name, input).then(() => true, (e: Error) => { explain(e); return false; });
+/** Shows the result of an action on one pull request before the engine has answered. */
+export function actNow<N extends ActionName>(id: string, change: (d: PullDetail) => PullDetail, name: N, input: ActionInput<N>) {
+  // A read that is already under way would bring the old state back.
+  void cache.cancelQueries({ queryKey: ['pull', id] });
+  cache.setQueryData<PullDetail>(['pull', id], (d) => d && change(d));
+  return act(name, input).then((ok) => { refresh('pull', id); return ok; });
+}

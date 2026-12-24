@@ -1,0 +1,6 @@
+.box { width: 600px; max-width: 100%; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 24px 70px var(--shadow); overflow: hidden; }
+.top { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px 0 18px; border-bottom: 1px solid var(--line); color: var(--mid); } .top input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 15px; }
+.list { max-height: 420px; overflow-y: auto; padding: 6px; } .list:empty { display: none; }
+.row { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 7px; cursor: pointer; } .row[aria-selected='true'] { background: var(--line); }
+.name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .dir { flex: 1; color: var(--mid); } .note { flex: none; color: var(--mid); } .size { flex: none; font: 500 12px var(--mono); } .size b { font-weight: 500; color: var(--addink); } .size i { font-style: normal; color: var(--delink); }
+.none { padding: 20px 18px 26px; color: var(--mid); }
