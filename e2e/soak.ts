@@ -1,4 +1,9 @@
-// Constant live updates while someone keeps reviewing: INSIGHT_APP=dist/Insight.app node e2e/soak.ts [hours]
+// Constant live updates while someone keeps reviewing: INSIGHT_APP=dist/Insight.app node e2e/soak.ts [hours] [rounds between crashes of the client]
+//
+// It passes when nothing failed, updates kept arriving in every minute, and memory did not leak. The data really grows
+// over the hours, so the measure is a restart: with the same data and after the same work, a fresh app may not use
+// much less than the one that ran all the time.
+// Wrap it in `caffeinate -dis`, so that the Mac stays awake meanwhile.
 // Writes one line per minute to dist/soak.ndjson, and the outcome to dist/soak.json.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -8,27 +13,35 @@ import { join } from 'node:path';
 import { Insight } from './app.ts';
 
 const hours = Number(process.argv[2] ?? 8);
+const crashEvery = Number(process.argv[3] ?? 150);
 mkdirSync('dist', { recursive: true });
 rmSync('dist/soak.ndjson', { force: true });
-const i = new Insight(await realpath(await mkdtemp(join(tmpdir(), 'insight-soak-'))), { MOCK_SPEED: '0.3', INSIGHT_LOG: '1' }, ['--demo']);
+const i = new Insight(await realpath(await mkdtemp(join(tmpdir(), 'insight-soak-'))), { MOCK_SPEED: '0.3', INSIGHT_LOG: '1' },
+  // Other windows may cover this one. It has to keep drawing, as if someone were looking.
+  ['--demo', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']);
 await i.start();
 const engineLog: string[] = [];
-i.app.process().stderr?.setEncoding('utf8').on('data', (s: string) => { if (/error|refused|stopped|failed/i.test(s)) engineLog.push(s.slice(0, 300)); });
-await i.ready();
-const p = i.page, k = p.keyboard;
-const cdp = await p.context().newCDPSession(p);
-await cdp.send('Performance.enable');
-await i.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.showInactive());
+let p = i.page, k = p.keyboard, cdp = await p.context().newCDPSession(p);
+const watch = async () => {
+  i.app.process().stderr?.setEncoding('utf8').on('data', (s: string) => { for (const l of s.split('\n')) if (/error|refused|stopped|failed|could not|does not match/i.test(l)) engineLog.push(`${new Date().toISOString()} ${l.slice(0, 300)}`); });
+  await i.ready();
+  p = i.page; k = p.keyboard;
+  cdp = await p.context().newCDPSession(p);
+  await cdp.send('Performance.enable');
+  await i.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.showInactive());
+};
+await watch();
 
 const start = Date.now();
 const end = start + hours * 3_600_000;
 const problems: string[] = [];
-let updates = 0, rounds = 0, crashes = 0;
+let updates = 0, refused = 0, tried = 0, rounds = 0, crashes = 0;
 const EVENTS = ['reply', 'mention', 'failChecks', 'passChecks', 'push', 'annotate', 'reply', 'passChecks', 'mention', 'push'];
 const news = setInterval(() => {
   if (!i.control.connected) return;
-  const what = updates % 40 === 39 ? 'create' : updates % 200 === 111 ? 'merge' : EVENTS[updates % EVENTS.length]!;
-  i.control.do(what).then(() => { updates++; }, (e: Error) => { updates++; if (!/not possible|already fixed|nothing|no open|merged|stopped|closed/i.test(e.message)) problems.push(`${what}: ${e.message}`); });
+  const n = tried++;
+  const what = n % 40 === 39 ? 'create' : n % 200 === 111 ? 'merge' : EVENTS[n % EVENTS.length]!;
+  i.control.do(what).then(() => { updates++; }, (e: Error) => { refused++; if (!/not possible|already fixed|nothing|no open|merged|stopped|closed/i.test(e.message)) problems.push(`${what}: ${e.message}`); });
 }, 2000);
 
 const pids = () => {
@@ -43,11 +56,15 @@ const pids = () => {
   }
   return out;
 };
-const sample = async () => {
+let before = 0;
+const sample = async (minute = true) => {
+  // Thirty are sent in a minute. Some of them have nothing to change.
+  if (minute && updates - before < 15) problems.push(`${new Date().toISOString()} only ${updates - before} updates in a minute`);
+  before = updates;
   await cdp.send('HeapProfiler.collectGarbage');
   const { metrics } = await cdp.send('Performance.getMetrics');
   const of = (n: string) => metrics.find((m) => m.name === n)!.value;
-  const line = { minute: Math.round((Date.now() - start) / 6000) / 10, updates, rounds, crashes, heapMB: Math.round(of('JSHeapUsedSize') / 104857.6) / 10, nodes: of('Nodes'), listeners: of('JSEventListeners'), rssMB: pids(), problems: problems.length + i.complaints.length + engineLog.length };
+  const line = { minute: Math.round((Date.now() - start) / 6000) / 10, updates, refused, rounds, crashes, seen: await p.evaluate(() => document.visibilityState), heapMB: Math.round(of('JSHeapUsedSize') / 104857.6) / 10, nodes: of('Nodes'), listeners: of('JSEventListeners'), rssMB: pids(), problems: problems.length + i.complaints.length + engineLog.length };
   appendFileSync('dist/soak.ndjson', JSON.stringify(line) + '\n');
   return line;
 };
@@ -75,11 +92,12 @@ const round = async () => {
   await wait(700);
   await p.getByRole('button', { name: /^Needs your review/ }).first().click();
   // Now and then the client dies, as it would when a network goes away for good.
-  if (rounds % 150 === 149) { crashes++; await i.control.do('crash').catch(() => {}); await wait(5000); }
+  if (rounds % crashEvery === crashEvery - 1) { crashes++; await i.control.do('crash').catch(() => {}); await wait(5000); }
   rounds++;
 };
 
-let next = start;
+let next = start + 60_000;
+await sample(false);
 while (Date.now() < end) {
   if (Date.now() >= next) { await sample(); next += 60_000; }
   try { await round(); } catch (e) {
@@ -92,9 +110,17 @@ while (Date.now() < end) {
   }
 }
 clearInterval(news);
-const last = await sample();
+const took = (Date.now() - start) / 3_600_000;
+/** The same work before each measurement, without news in between. */
+const settle = async () => { rounds = 0; for (let n = 0; n < 6; n++) await round(); await wait(3000); return sample(false); };
+const last = await settle();
+await i.restart();
+await watch();
+const fresh = await settle();
+const leak = { heapMB: Math.round((last.heapMB - fresh.heapMB) * 10) / 10, nodes: last.nodes - fresh.nodes, listeners: last.listeners - fresh.listeners, windowMB: last.rssMB.window! - fresh.rssMB.window!, engineMB: last.rssMB.engine! - fresh.rssMB.engine!, mainMB: last.rssMB.main! - fresh.rssMB.main! };
+for (const [what, most] of Object.entries({ heapMB: 10, nodes: 2000, listeners: 500, windowMB: 150, engineMB: 150, mainMB: 100 })) if (leak[what as keyof typeof leak] > most) problems.push(`${what}: ${leak[what as keyof typeof leak]} more than a fresh start, and at most ${most} is fine`);
 await i.stop();
-const result = { hours: (Date.now() - start) / 3_600_000, last, problems, complaints: i.complaints, engineLog };
+const result = { hours: took, last, fresh, leak, problems, complaints: i.complaints, engineLog };
 writeFileSync('dist/soak.json', JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
 process.exit(problems.length + i.complaints.length + engineLog.length ? 1 : 0);

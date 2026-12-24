@@ -69,7 +69,9 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
     setStep(++steps.current);
     if (typeof what === 'object') { setQ(q + what.typed); setSelected(0); waiting.current = rest; }
     else if (what === 'back') { if (q) setQ(q.slice(0, -1)); else update(chips.slice(0, -1), ''); waiting.current = rest; }
-    else if (what === 'apply') { if (canApply) apply(); } else if (items[at]) { items[at].go(); waiting.current = rest; }
+    else if (what === 'apply' && canApply) apply();
+    else if (what === 'pick' && items[at]) { items[at].go(); waiting.current = rest; }
+    else waiting.current = rest.filter((r) => typeof r === 'object' || r === 'back'); // Nothing to pick, but what was typed after it still counts.
   });
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [at, data]);
   // Leave the typed text alone, and put the cursor after it.
@@ -77,7 +79,9 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
 
   const onKey = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
-    const queued = waiting.current.length > 0 || step !== steps.current;
+    // Without an answer in sight, typing goes on as usual and replaces what was waiting.
+    const stuck = answer.isError || (fresh && later);
+    const queued = step !== steps.current || (waiting.current.length > 0 && !stuck);
     if (queued && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       const last = waiting.current.at(-1);

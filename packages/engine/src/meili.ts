@@ -58,9 +58,10 @@ export class Meili {
     }
   }
 
-  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async call<T>(method: string, path: string, body?: unknown, timeout = 30_000): Promise<T> {
     const res = await fetch(this.url + path, {
       method, headers: { authorization: `Bearer ${this.key}`, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(timeout),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const json = await res.json() as T & { message?: string };

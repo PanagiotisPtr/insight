@@ -179,14 +179,14 @@ test('every budget', async () => {
         if (n < 9) { await i.menu('Back'); await expect(i.row(HUGE)).toBeVisible(); await page().waitForTimeout(100); }
       }
       take('Open the 100,000-line pull request', 500);
-      for (let n = 0; n < 16; n++) { const now = await page().evaluate(() => document.querySelector('main [role=region]')!.getAttribute('aria-label')); t.push(await key(n % 2 ? '[' : ']', `document.querySelector('main [role=region]').getAttribute('aria-label')!==${JSON.stringify(now)}&&!!window.code()`)); await page().waitForTimeout(80); }
+      for (let n = 0; n < 40; n++) { const now = await page().evaluate(() => document.querySelector('main [role=region]')!.getAttribute('aria-label')); t.push(await key(n % 2 ? '[' : ']', `document.querySelector('main [role=region]').getAttribute('aria-label')!==${JSON.stringify(now)}&&!!window.code()`)); await page().waitForTimeout(80); }
       take('Large: go to the next file', 100);
-      for (let n = 0; n < 16; n++) t.push(await key('v', `/${n % 2 ? '0' : '1'} of 3,?000 viewed/.test(document.body.textContent)`));
+      for (let n = 0; n < 40; n++) t.push(await key('v', `/${n % 2 ? '0' : '1'} of 3,?000 viewed/.test(document.body.textContent)`));
       take('Large: mark a file viewed', 100);
       await i.find('');
       for (const all of [false, true]) {
         if (all) await i.button('All files').click();
-        for (const q of ['region', 'row 12']) { await page().getByRole('textbox', { name: 'Find' }).fill(''); await page().waitForTimeout(200); let typed = ''; for (const c of q) { typed += c; t.push(await key(c, `document.querySelector('input[aria-label=Find]').value===${JSON.stringify(typed)}&&/ of |No match|in other/.test(document.querySelector('[role=search] [role=status]').textContent)`)); } }
+        for (const q of ['region', 'row 12', 'table', 'export const', 'string', 'eu-west']) { await page().getByRole('textbox', { name: 'Find' }).fill(''); await page().waitForTimeout(200); let typed = ''; for (const c of q) { typed += c; t.push(await key(c, `document.querySelector('input[aria-label=Find]').value===${JSON.stringify(typed)}&&/ of |No match|in other/.test(document.querySelector('[role=search] [role=status]').textContent)`)); } }
         take(all ? 'Large: find in all files while typing' : 'Large: find in the long file while typing', 100);
       }
       await i.button('This file').click();
@@ -195,9 +195,9 @@ test('every budget', async () => {
     }
 
     // ---- Scrolling, at normal speed ----
-    const scroll = async (what: string, sel: string) => {
+    const scroll = async (what: string, sel: string, rest?: { x: number; y: number }) => {
       const b = (await page().locator(sel).first().boundingBox())!;
-      await page().mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 300));
+      if (!rest) await page().mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 300));
       await page().evaluate(() => { const w = window as unknown as { frames: number[]; run: boolean }; w.frames = []; w.run = true; let last = 0; const f = (t: number) => { if (last) w.frames.push(t - last); last = t; if (w.run) requestAnimationFrame(f); }; requestAnimationFrame(f); });
       const until = Date.now() + 5000;
       let n = 0;
@@ -217,8 +217,18 @@ test('every budget', async () => {
     await i.menu('Back');
     await i.openPull(HUGE);
     await page().waitForTimeout(500);
+    // With an open thread, a hover card and highlights from Find on screen when it starts.
+    await i.number(4).click();
+    await page().keyboard.type('Is this one still used?');
+    await page().keyboard.press('Meta+Enter');
     await i.find('region');
-    await scroll('the 100,000-line diff, with find', 'main [role=region]');
+    await page().waitForTimeout(400);
+    const w = await i.word(3, 'region').catch(() => i.word(5, 'region'));
+    await page().mouse.move(w.x - 2, w.y); await page().mouse.move(w.x, w.y);
+    await expect(page().getByRole('tooltip')).toBeVisible();
+    await expect(page().getByRole('article', { name: 'Your draft' })).toBeInViewport();
+    await page().screenshot({ path: 'dist/speed-scroll.png', scale: 'css' });
+    await scroll('the 100,000-line diff: thread, hover card, find', 'main [role=region]', w);
     await scroll('3,000 files in the tree', 'nav[aria-label="Changed files"]');
     expect(i.complaints).toEqual([]);
   } finally {

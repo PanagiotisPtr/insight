@@ -70,7 +70,8 @@ const KNOWN: Record<string, HoverCard> = {
 export function hover(world: World, p: HostParams<'hover/get'>): HoverCard | null {
   if (p.pullRequest === 'acme/relay#482' && KNOWN[p.text]) return KNOWN[p.text]!;
   const files = world.files(p.pullRequest, p.revision);
-  if (!files || files === 'huge' || !/^[A-Za-z_]\w{2,}$/.test(p.text)) return null;
+  if (files === 'huge') return p.text === 'region' ? { title: 'region: string', body: 'Where this row is served from.', rows: [] } : null;
+  if (!files || !/^[A-Za-z_]\w{2,}$/.test(p.text)) return null;
   const define = new RegExp(`\\b(?:function|const|class|type|interface|struct|func(?: \\([^)]*\\))?|let)\\s+${p.text}\\b|^type ${p.text}\\b`);
   let found: { path: string; line: number; text: string; note: string } | null = null;
   let uses = 0;

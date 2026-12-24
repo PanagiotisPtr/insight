@@ -215,7 +215,7 @@ export class Search {
         q: text, limit, matchingStrategy: 'all',
         attributesToRetrieve: full ? ['pull', 'part', 'text', 'path', 'line', 'who', 'lines'] : ['pull'],
         ...(chips.length ? { filter: `pull IN [${[...byKey.keys()].join(',')}]` } : {}),
-      });
+      }, 3000); // Titles are better than waiting any longer.
       return { docs: r.hits.flatMap((doc) => { const id = byKey.get(doc.pull); return id ? [{ id, doc }] : []; }), total: r.estimatedTotalHits };
     } catch (e) {
       this.log(`Search failed: ${e instanceof Error ? e.message : e}`);

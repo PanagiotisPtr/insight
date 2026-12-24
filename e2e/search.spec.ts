@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test } from './app.ts';
 
 test.beforeEach(({ insight }) => insight.ready());
@@ -82,4 +83,19 @@ test('typing on without waiting for results loses nothing', async ({ insight: i 
   await k.type('retry');
   await expect(i.page.getByRole('dialog').getByText('@author:')).toBeVisible();
   await expect(i.page.getByRole('option').first()).toContainText('Retry webhook deliveries');
+});
+
+test('typing goes on while text search is down', async ({ insight: i }) => {
+  const kill = setInterval(() => { try { execFileSync('pkill', ['-9', '-f', `${i.data}/.*search/data`]); } catch { /* None is running right now. */ } }, 60);
+  try {
+    await i.page.waitForTimeout(300);
+    await i.search('runbook');
+    await expect(i.page.getByText('Text search is catching up. Nothing found so far.')).toBeVisible();
+    await i.page.keyboard.press('Meta+Enter');
+    await i.page.keyboard.type(' for');
+    await i.page.keyboard.press('Backspace');
+    await expect(i.page.getByRole('combobox')).toHaveValue('runbook fo');
+    await i.page.getByRole('combobox').fill('backoff');
+    await expect(i.page.getByRole('option').first()).toContainText('Retry webhook deliveries');
+  } finally { clearInterval(kill); }
 });
