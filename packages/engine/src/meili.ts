@@ -34,10 +34,11 @@ export class Meili {
     const port = await freePort();
     this.url = `http://127.0.0.1:${port}`;
     await mkdir(this.dir, { recursive: true });
-    const child = spawn(this.binary, [
+    // If Insight itself is killed, the pipe closes and Meilisearch stops too. It would otherwise keep the index locked.
+    const child = spawn('/bin/sh', ['-c', 'exec 3<&0; "$0" "$@" & p=$!; (cat <&3 >/dev/null; kill $p 2>/dev/null) & exec 3<&-; wait $p', this.binary,
       '--db-path', join(this.dir, 'data'), '--dump-dir', join(this.dir, 'dumps'), '--snapshot-dir', join(this.dir, 'snapshots'),
       '--http-addr', `127.0.0.1:${port}`, '--env', 'production', '--no-analytics', '--log-level', 'ERROR',
-    ], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, MEILI_MASTER_KEY: this.key } });
+    ], { stdio: ['pipe', 'ignore', 'pipe'], env: { ...process.env, MEILI_MASTER_KEY: this.key } });
     this.child = child;
     child.stderr!.setEncoding('utf8').on('data', (t: string) => this.log(t.trim()));
     child.on('error', (e) => this.log(e.message));

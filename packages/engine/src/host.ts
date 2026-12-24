@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import type { Readable } from 'node:stream';
 import {
   Capabilities, ClientNotifications, ClientRequests, ErrorCode, HostRequests, Peer, PROTOCOL_VERSION, RpcError, streamTransport,
   type HostMethod, type HostParams, type HostResult, type PushParams, type Transport,
@@ -9,6 +10,8 @@ import { announce, newsFrom } from './notify.ts';
 import type { Store } from './store.ts';
 
 const VERSION = '0.1.0';
+export type Command = { line: string } | { file: string; args: string[] };
+
 const TIMEOUT: Partial<Record<HostMethod, number>> = {
   'initialize': 15_000, 'sync/start': 30_000, 'revision/files': 60_000, 'file/content': 20_000,
   'review/submit': 30_000, 'review/status': 10_000, 'hover/get': 5_000, 'shutdown': 2_000,
@@ -26,7 +29,6 @@ export class Host {
   private bus: Bus;
   private peer: Peer | null = null;
   private child: ChildProcess | null = null;
-  private command: string | null = null;
   private stopping = false;
   private failures = 0;
   private log: (line: string) => void;
@@ -44,9 +46,12 @@ export class Host {
   get online() { return this.peer !== null && !this.peer.closed && (this.connection.state === 'ok' || this.connection.state === 'degraded'); }
 
   /** Starts the client as a child process and restarts it if it stops. */
-  launch(command: string, env: Record<string, string> = {}) {
-    this.command = command;
-    const child = spawn(command, { shell: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+  launch(command: Command, env: Record<string, string> = {}) {
+    // A Mac app does not get the PATH from the person's shell, so a command they typed runs in a login shell.
+    // Its startup files may print things, so the messages travel on their own pipe until the client runs.
+    const shell = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh');
+    const [file, args] = 'line' in command ? [shell, ['-lc', `exec 1>&3 3>&-; ${command.line}`]] : [command.file, command.args];
+    const child: ChildProcess = spawn(file, args, { detached: true, stdio: ['pipe', 'line' in command ? 'ignore' : 'pipe', 'pipe', 'line' in command ? 'pipe' : 'ignore'], env: { ...process.env, ...env } });
     this.child = child;
     const started = Date.now();
     child.stderr!.setEncoding('utf8').on('data', (t: string) => t.split('\n').filter(Boolean).forEach((l) => this.log(l)));
@@ -58,7 +63,7 @@ export class Host {
       const delay = Math.min(30_000, 250 * 2 ** Math.min(this.failures, 7));
       setTimeout(() => { if (!this.stopping && !this.child) this.launch(command, env); }, delay);
     });
-    void this.attach(streamTransport(child.stdout!, child.stdin!));
+    void this.attach(streamTransport((child.stdout ?? child.stdio[3]) as Readable, child.stdin!));
   }
 
   /** Runs the handshake on a new connection, which replaces any earlier one. */
@@ -116,7 +121,12 @@ export class Host {
     });
     peer.onNotification.set('client/status', (raw) => {
       const s = ClientNotifications['client/status'].safeParse(raw);
-      if (s.success) this.setConnection({ ...s.data, syncing: this.connection.syncing });
+      if (!s.success) return;
+      // What arrives right after signing in again is catching up too.
+      if (this.connection.state === 'signedOut' && s.data.state !== 'signedOut') connectedAt = Date.now();
+      const back = !this.online;
+      this.setConnection({ ...s.data, syncing: this.connection.syncing });
+      if (back && this.online && connectedAt) this.onReady();
     });
     peer.onNotification.set('$/progress', (raw) => {
       const p = ClientNotifications['$/progress'].safeParse(raw);
@@ -182,8 +192,7 @@ export class Host {
     const gone = new Promise((r) => child.once('exit', r));
     const kill = (signal: NodeJS.Signals) => {
       try {
-        if (process.platform === 'win32') child.kill(signal);
-        else process.kill(-child.pid!, signal);
+        process.kill(-child.pid!, signal);
       } catch { /* already gone */ }
     };
     const soft = setTimeout(() => kill('SIGTERM'), 500);
