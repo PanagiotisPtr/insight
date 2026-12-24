@@ -11,7 +11,7 @@ import { notify } from '../toasts.tsx';
 import { Diff, step, type DiffHandle } from './diff.tsx';
 import { useHeld } from './hold.ts';
 import { HoverPop, useHover, wordsOf } from './hover.tsx';
-import { findIn, linesOf, sameLine, spotKey, textAt, wholeLines, type Line, type Match, type Spot } from './lines.ts';
+import { countIn, findInLine, forgetTexts, linesOf, Matches, sameLine, spotKey, textAt, warmTexts, wholeLines, type Line, type Match, type Spot } from './lines.ts';
 import type { Mark, Marks } from './marks.ts';
 import { dropDraft, isResolved, newDraft, NotesAt, RoomContext, type CommentDraft, type Placed, type Room } from './notes.tsx';
 import { OpenFile } from './openfile.tsx';
@@ -259,16 +259,19 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   // ---- Find ----
 
   const q = find?.q ?? '';
+  const matches = useMemo(() => new Matches(path ?? '', lines, q, find?.exact ?? false), [q, find?.exact, lines, path]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     if (!q) return m;
-    for (const f of files) { const p = patchOf.get(f.path); const n = p ? (f.path === path ? findIn(f.path, lines, q, find!.exact) : findIn(f.path, linesOfAll(p), q, find!.exact)).length : 0; if (n) m.set(f.path, n); }
+    for (const f of files) { const p = patchOf.get(f.path); const n = f.path === path ? matches.length : p ? countIn(p, q, find!.exact) : 0; if (n) m.set(f.path, n); }
     return m;
-  }, [q, find?.exact, files, patchOf, lines, path]);
-  const matches = useMemo(() => (q && path ? findIn(path, lines, q, find!.exact) : []), [q, find?.exact, lines, path]);
+  }, [q, find?.exact, files, patchOf, matches, path]);
   const before = useMemo(() => { let n = 0; for (const f of files) { if (f.path === path) break; n += counts.get(f.path) ?? 0; } return n; }, [counts, files, path]);
+  // Read every file before the first key press, and let go of the text afterwards.
+  const finding = find !== null;
+  useEffect(() => (finding ? warmTexts([...patchOf.values()].filter((p) => p !== null)) : forgetTexts()), [finding, patchOf]);
   const total = find?.all ? [...counts.values()].reduce((a, b) => a + b, 0) : matches.length;
-  const current: Match | undefined = matches[Math.min(find?.at ?? 0, matches.length - 1)];
+  const current: Match | undefined = matches.get(Math.min(find?.at ?? 0, matches.length - 1));
   const jump = useRef<'first' | 'last' | null>(null);
   const seek = useCallback((m: Match | undefined, soft = true) => { if (m) diff.current?.reveal(m, soft ? 'smooth' : 'instant'); }, []);
   // The first match of a new search, or of the file that find moved on to.
@@ -279,13 +282,13 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     jump.current = null;
     const at = last ? matches.length - 1 : 0;
     setFind((f) => f && { ...f, at });
-    const go = () => seek(matches[at], !moved);
+    const go = () => seek(matches.get(at), !moved);
     if (moved) requestAnimationFrame(() => requestAnimationFrame(go)); else go();
   }, [q, find?.exact, find?.all, path]);
   const next = useCallback((by: 1 | -1) => {
     if (!find) return;
     const at = Math.min(find.at, Math.max(0, matches.length - 1)) + by;
-    if (at >= 0 && at < matches.length) { setFind({ ...find, at }); seek(matches[at]); return; }
+    if (at >= 0 && at < matches.length) { setFind({ ...find, at }); seek(matches.get(at)); return; }
     if (find.all && counts.size > (matches.length ? 1 : 0)) {
       const i = files.findIndex((f) => f.path === path);
       for (let k = 1; k <= files.length; k++) {
@@ -296,7 +299,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     if (!matches.length) return;
     const round = (at + matches.length) % matches.length;
     setFind({ ...find, at: round });
-    seek(matches[round]);
+    seek(matches.get(round));
   }, [find, matches, counts, files, path, seek, setPath]);
   const openFind = () => {
     // On screen before the next key press, so that nothing you type gets lost.
@@ -310,7 +313,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
 
   const hover = useHover(capabilities.hover && boot.client.state !== 'offline' && !stale, id, revision, path);
   const marks = useMemo((): Marks => {
-    const m: Marks = new Map();
+    const m = new Map<string, Mark[]>();
     const put = (s: Spot, mark: Mark) => { const k = spotKey(s); const l = m.get(k); if (l) l.push(mark); else m.set(k, [mark]); };
     if (show !== 'none') {
       for (const a of detail.annotations) {
@@ -318,14 +321,15 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
         for (let n = a.startLine; n <= a.endLine; n++) put({ side: a.side, line: n }, { start: n === a.startLine ? a.startColumn - 1 : 0, end: n === a.endLine ? a.endColumn - 1 : (textAt(lines, { side: a.side, line: n }) ?? '').length, name: 'note' });
       }
     }
-    if (hover.known.size) {
-      const words = new RegExp(`(?<![\\p{L}\\p{N}_$])(?:${[...hover.known].map((w) => w.replace(/\$/g, '\\$')).join('|')})(?![\\p{L}\\p{N}_$])`, 'gu');
-      for (const l of lines) for (const x of l.text.matchAll(words)) put(l.new === null ? { side: 'old', line: l.old! } : { side: 'new', line: l.new }, { start: x.index, end: x.index + x[0].length, name: 'known' });
-    }
     if (hover.shown) { const w = hover.shown.word; put(w, { start: w.start, end: w.end, name: 'word' }); }
-    matches.forEach((x) => put(x, { start: x.start, end: x.end, name: x === current ? 'current' : 'match' }));
-    return m;
-  }, [detail.annotations, path, lines, show, hiddenSources, hover.known, hover.shown, matches, current]);
+    const words = hover.known.size ? new RegExp(`(?<![\\p{L}\\p{N}_$])(?:${[...hover.known].map((w) => w.replace(/\$/g, '\\$')).join('|')})(?![\\p{L}\\p{N}_$])`, 'gu') : null;
+    if (!m.size && !words && !q) return null;
+    return (spot, text) => [
+      ...(words ? [...text.matchAll(words)].map((x): Mark => ({ start: x.index, end: x.index + x[0].length, name: 'known' })) : []),
+      ...(m.get(spotKey(spot)) ?? []),
+      ...(q ? findInLine(text, q, find!.exact).map(([start, end]): Mark => ({ start, end, name: current && current.side === spot.side && current.line === spot.line && current.start === start ? 'current' : 'match' })) : []),
+    ];
+  }, [detail.annotations, path, lines, show, hiddenSources, hover.known, hover.shown, q, find?.exact, current?.side, current?.line, current?.start]);
 
   // ---- Commands and keys ----
 
@@ -496,16 +500,6 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
       </div>
     </RoomContext.Provider>
   );
-}
-
-const byPatch = new Map<string, WeakRef<Line[]>>();
-/** Parsed lines of every file, kept while memory allows. Find in a huge change asks for thousands. */
-function linesOfAll(patch: string): Line[] {
-  const have = byPatch.get(patch)?.deref();
-  if (have) return have;
-  const made = linesOf(patch);
-  byPatch.set(patch, new WeakRef(made));
-  return made;
 }
 
 function keepVisible(diff: DiffHandle | null, spot: Spot, pane: HTMLElement | null) {

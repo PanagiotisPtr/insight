@@ -53,15 +53,88 @@ export function sameLine(lines: Line[], side: Side, text: string, near: number):
   return best;
 }
 
-/** Every place the text appears, in order. */
-export function findIn(path: string, lines: Line[], query: string, exact: boolean): Match[] {
-  const q = exact ? query : query.toLowerCase();
-  const out: Match[] = [];
-  if (!q) return out;
-  for (const l of lines) {
-    const text = exact ? l.text : l.text.toLowerCase();
-    for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) out.push({ path, ...spotOf(l), start: i, end: i + q.length });
+const lower = (s: string) => {
+  const low = s.toLowerCase();
+  // A few letters get longer in lower case. They stay as they are, so that positions do not move.
+  return low.length === s.length ? low : Array.from(s, (c) => (c.toLowerCase().length === c.length ? c.toLowerCase() : c)).join('');
+};
+type Text = { raw: string; low: string };
+const patchTexts = new Map<string, Text>();
+/** The code in a patch without its signs and headers. Kept for every file, because find asks for all of them on every key press. */
+function patchText(patch: string): Text {
+  let t = patchTexts.get(patch);
+  if (!t) {
+    const raw = patch.replace(/^(?:@@ -.*|\\.*)$/gm, '').replace(/^[ +-]/gm, '');
+    patchTexts.set(patch, t = { raw, low: lower(raw) });
   }
+  return t;
+}
+/** Call when nobody needs the text of these patches any more. */
+export const forgetTexts = () => patchTexts.clear();
+/** Prepares a search through many files, a little at a time. Returns how to stop. */
+export function warmTexts(patches: Iterable<string>) {
+  const list = [...patches];
+  let timer = 0;
+  const some = () => { const end = performance.now() + 5; while (list.length && performance.now() < end) patchText(list.pop()!); if (list.length) timer = window.setTimeout(some, 4); };
+  timer = window.setTimeout(some, 30);
+  return () => clearTimeout(timer);
+}
+export function countIn(patch: string, query: string, exact: boolean) {
+  const t = patchText(patch);
+  const text = exact ? t.raw : t.low;
+  const q = exact ? query : lower(query);
+  let n = 0;
+  if (q) for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) n++;
+  return n;
+}
+
+const lineTexts = new WeakMap<Line[], Text & { starts: Int32Array }>();
+function lineText(lines: Line[]) {
+  let t = lineTexts.get(lines);
+  if (!t) {
+    const starts = new Int32Array(lines.length);
+    let at = 0;
+    lines.forEach((l, i) => { starts[i] = at; at += l.text.length + 1; });
+    const raw = lines.map((l) => l.text).join('\n');
+    lineTexts.set(lines, t = { raw, low: lower(raw), starts });
+  }
+  return t;
+}
+/** Every place some text appears in a file, in order. Only positions are kept, since there can be a hundred thousand. */
+export class Matches {
+  readonly length: number;
+  private at: number[] = [];
+  private lines: Line[];
+  private path: string;
+  private size: number;
+  constructor(path: string, lines: Line[], query: string, exact: boolean) {
+    this.path = path;
+    this.lines = lines;
+    this.size = query.length;
+    if (query) {
+      const t = lineText(lines);
+      const text = exact ? t.raw : t.low;
+      const q = exact ? query : lower(query);
+      for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) this.at.push(i);
+    }
+    this.length = this.at.length;
+  }
+  get(n: number): Match | undefined {
+    const at = this.at[n];
+    if (at === undefined) return undefined;
+    const { starts } = lineText(this.lines);
+    let [lo, hi] = [0, starts.length - 1];
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid]! <= at) lo = mid; else hi = mid - 1; }
+    const start = at - starts[lo]!;
+    return { path: this.path, ...spotOf(this.lines[lo]!), start, end: start + this.size };
+  }
+}
+/** The same search in one line, for drawing. */
+export function findInLine(text: string, query: string, exact: boolean): [number, number][] {
+  const t = exact ? text : lower(text);
+  const q = exact ? query : lower(query);
+  const out: [number, number][] = [];
+  if (q) for (let i = t.indexOf(q); i >= 0; i = t.indexOf(q, i + q.length)) out.push([i, i + q.length]);
   return out;
 }
 

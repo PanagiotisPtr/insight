@@ -103,7 +103,7 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
           {choosing && items.length > 0 && <div className={css.head}>Filter by</div>}
           {values && items.length > 0 && <div className={css.head}>{label}</div>}
           {pulls && items.length > 0 && <div className={css.head} role="status">{many(pulls.total)}{pulls.textUnavailable ? '. Text search is starting, so only titles were searched.' : ''}</div>}
-          <div role="listbox" id="search-list" aria-label="Results">
+          <div role="listbox" id="search-list" aria-label="Results" aria-busy={!fresh}>
             {items.map((it, i) => (
               <div key={it.id} id={`search-${i}`} role="option" aria-selected={i === at} className={it.className} onClick={it.go} onMouseMove={(e) => { if ((e.movementX || e.movementY) && i !== at) setSelected(i); }}>{it.body}</div>
             ))}
