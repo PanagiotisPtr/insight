@@ -11,7 +11,8 @@ export const words = (e: unknown) => (e instanceof Error ? e.message : String(e)
 /** The first problem in a value that does not match the contract, in one line. */
 export const mismatch = (e: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }) => {
   const i = e.issues[0]!;
-  return `${i.path.length ? `"${i.path.join('.')}": ` : ''}${i.message}${e.issues.length > 1 ? ` (and ${e.issues.length - 1} more)` : ''}`;
+  const text = /datetime/i.test(i.message) ? 'This has to be a date with a time and a time zone, such as 2026-03-02T09:30:00Z' : i.message;
+  return `${i.path.length ? `"${i.path.join('.')}": ` : ''}${text}${e.issues.length > 1 ? ` (and ${e.issues.length - 1} more)` : ''}`;
 };
 
 /** Plays Insight for one run of the client, and writes down everything that breaks a rule. */
@@ -32,6 +33,7 @@ export class TestHost {
   private child: ChildProcess;
   private ended: Promise<void>;
   private sentId: string | number = 0;
+  private methods = new Map<string | number, string>();
   private startId: string | number | null = null;
   private storing = false;
   private patience: number;
@@ -50,7 +52,7 @@ export class TestHost {
     const receive = pipe.onMessage;
     pipe.onMessage = (text) => { if (this.inspect(text)) receive(text); };
     const send = pipe.send;
-    pipe.send = (text) => { const m = JSON.parse(text) as Raw; if (m.method && m.id != null) this.sentId = m.id; send(text); };
+    pipe.send = (text) => { const m = JSON.parse(text) as Raw; if (m.method && m.id != null) { this.sentId = m.id; this.methods.set(m.id, m.method); } send(text); };
 
     this.peer.onRequest.set('sync/push', async (raw) => {
       const p = ClientRequests['sync/push'].params.safeParse(raw);
@@ -92,8 +94,8 @@ export class TestHost {
     }
     if (m.method === undefined) {
       if (m.id == null) return true;
-      if (this.answers.has(m.id)) this.wrong.messages.add(`Request ${m.id} was answered twice.`);
-      if (('result' in m) === ('error' in m)) this.wrong.messages.add(`The answer to request ${m.id} needs either "result" or "error".`);
+      if (this.answers.has(m.id)) this.wrong.messages.add(`${this.methods.get(m.id) ?? 'A request'} was answered twice.`);
+      if (('result' in m) === ('error' in m)) this.wrong.messages.add(`The answer to ${this.methods.get(m.id) ?? 'a request that was never sent'} needs either "result" or "error". Write "result": null when there is nothing to say.`);
       this.answers.set(m.id, { at: Date.now(), code: m.error?.code ?? null });
       return true;
     }

@@ -16,7 +16,8 @@ const pull = {
   id: 'r#1', repo: 'r', number: 1, title: 'One', author: me, state: 'open' as const, sourceBranch: 'a', targetBranch: 'main', revision: 'c1', createdAt: now, updatedAt: now,
   additions: 1, deletions: 1, approvals: { given: 0, needed: 1 }, checks: { passed: 0, failed: 0, total: 0 },
 };
-const threads = (): ChangeInput[] => state.bodies.map((body, i) => ({ type: 'thread.set', thread: { id: `t${i}`, pullRequest: pull.id, path: 'a.ts', line: 1, comments: [{ id: `c${i}`, author: me, body, createdAt: now }] } }));
+const reviewed = (): ChangeInput => ({ type: 'pullRequest.set', pullRequest: { ...pull, reviews: state.bodies.length && how !== 'silent' ? [{ person: me, decision: 'comment', revision: 'c1', at: now }] : [] } });
+const threads = (): ChangeInput[] => state.bodies.map((body, i) => ({ type: 'thread.set', thread: { id: `t${i}`, pullRequest: pull.id, path: 'a.ts', line: 1, comments: [{ id: `c${i}`, author: how === 'someone' ? { id: 'bot', name: 'Bot' } : me, body, createdAt: now }] } }));
 const cursor = () => `at ${state.bodies.length}`;
 let session: Session;
 
@@ -36,7 +37,7 @@ run({
       raw({ jsonrpc: '2.0', id: 903, method: 'sync/push', params: { cursor: cursor(), changes: [], snapshotComplete: true } });
       return;
     }
-    await s.push({ cursor: cursor(), changes: [...(how === 'stranger' ? [] : [{ type: 'pullRequest.set' as const, pullRequest: pull }]), ...(how === 'stranger' ? [{ type: 'walkthrough.set' as const, pullRequest: 'r#9', revision: 'c1', markdown: 'x' }, { type: 'pullRequest.set' as const, pullRequest: pull }] : []), ...threads()], snapshotComplete: how !== 'endless' });
+    await s.push({ cursor: cursor(), changes: [...(how === 'stranger' ? [] : [reviewed()]), ...(how === 'stranger' ? [{ type: 'walkthrough.set' as const, pullRequest: 'r#9', revision: 'c1', markdown: 'x' }, { type: 'pullRequest.set' as const, pullRequest: pull }] : []), ...(how === 'amnesia' ? [] : threads())], snapshotComplete: how !== 'endless' });
   },
   'revision/files': ({ revision }) => {
     if (revision !== 'c1') throw new RpcError(ErrorCode.invalidParams, 'No such revision');
@@ -49,7 +50,7 @@ run({
     for (const i of items) if (i.type === 'comment') state.bodies.push(i.body);
     state.posted[submissionId] = { status: 'accepted', decisionPosted: true, failed: [], changes: [] };
     save();
-    void session.push({ cursor: cursor(), changes: threads() });
+    void session.push({ cursor: cursor(), changes: [reviewed(), ...threads()] });
     return state.posted[submissionId];
   },
   'review/status': ({ submissionId }) => {

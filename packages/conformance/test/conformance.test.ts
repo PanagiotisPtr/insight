@@ -18,6 +18,12 @@ describe.concurrent('conformance', () => {
     expect(r.filter((x) => x.status !== 'pass')).toEqual([]);
   });
 
+  test('the Python client passes', async () => {
+    const r = await conformance({ file: 'python3', args: [file('../../../examples/python-client/client.py')] }, { submitTo: 'harbor/ferry#12', env: { CLIENT_STATE: join(await mkdtemp(join(tmpdir(), 'conformance-')), 'state.json') } });
+    expect(failed(r)).toEqual([]);
+    expect(r.filter((x) => x.status === 'skip').map((x) => x.rule)).toEqual(['file-content', 'ai', 'walkthrough', 'hover', 'cancel', 'parallel']);
+  });
+
   test('a small client passes, and hears what was not checked', async () => {
     const r = await broken('');
     expect(failed(r)).toEqual([]);
@@ -38,6 +44,9 @@ describe.concurrent('conformance', () => {
     ['forget', 'status', /has the state "unknown"/],
     ['lost', 'lost-cursor', /has to say "snapshot"/],
     ['endless', 'snapshot', /snapshotComplete/],
+    ['silent', 'submit', /review itself never came back/],
+    ['someone', 'submit', /has the author "bot"/],
+    ['amnesia', 'lost-cursor', /not in the next snapshot/],
     ['stay', 'shutdown', /still running/],
   ] as const) test(`a client that breaks "${how}" fails with a clear reason`, async () => {
     const r = await broken(how);

@@ -149,7 +149,8 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
     need(info.protocolVersion.split('.')[0] === '1', `The client speaks version ${info.protocolVersion} of the contract. This command checks version 1.`);
     say('start', 'pass', `${info.client.name} ${info.client.version}`);
   } catch (e) {
-    say('start', 'fail', `${words(e)}${a.exited || a.lastWords ? ` Its last words were: ${a.lastWords || 'none'}` : ''}`);
+    await sleep(50); // A client that crashed closes its output first.
+    say('start', 'fail', a.exited ? `The client stopped before it answered. The last line on standard error was: ${a.lastWords || '(nothing)'}` : words(e));
     return finish();
   }
   const info = a.info!;
@@ -185,6 +186,8 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
       }
       need(new Set(all.map((f) => f.path)).size === all.length, `revision/files returned a file twice for ${p.id}.`);
       for (const f of all) { const { error } = readPatch(f); need(!error, `${p.id}, ${error}`); }
+      const sum = (k: 'additions' | 'deletions') => all.reduce((n, f) => n + f[k], 0);
+      need(sum('additions') === p.additions && sum('deletions') === p.deletions, `${p.id} says +${p.additions} −${p.deletions}, and its files add up to +${sum('additions')} −${sum('deletions')}.`);
       code.set(p.id, all);
     }
     return `${[...code.values()].flat().length} files in ${open5.length} pull requests`;
@@ -288,9 +291,13 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
       const r = await a.ask('review/submit', review, 30_000);
       settle(r);
       need(r.status === 'accepted', `The review was not accepted. ${r.message ?? r.failed[0]?.reason ?? ''}`);
-      posted = r;
       await back();
       need(mirror.said(text), 'The comment was accepted but never came back, neither in "changes" nor in a sync/push.');
+      posted = r;
+      const author = [...mirror.threads.values()].flatMap((t) => t.comments).find((c) => c.body.includes(text))!.author.id;
+      need(author === info.reviewer.id, `The posted comment has the author "${author}". The reviewer in initialize is "${info.reviewer.id}".`);
+      const now = mirror.pulls.get(goal.id)!;
+      need(now.reviews.some((r) => r.person.id === info.reviewer.id && r.revision === goal.revision), 'The review itself never came back. Send the pull request again with the decision in "reviews".');
     });
     if (posted) {
       await check('submit-once', async () => {
@@ -333,8 +340,12 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
   });
   await b.kill();
   const c = open();
-  await check('lost-cursor', async () => { need(await again(c, 'a-cursor-this-client-never-sent') === 'snapshot', 'The client said "resume" for a cursor it never sent. It has to say "snapshot".'); });
-  if (posted && results.find((r) => r.rule === 'submit-once')?.status === 'pass' && mirror.said(text) !== 1) {
+  await check('lost-cursor', async () => {
+    mirror.threads.clear();
+    need(await again(c, 'a-cursor-this-client-never-sent') === 'snapshot', 'The client said "resume" for a cursor it never sent. It has to say "snapshot".');
+    need(!posted || mirror.said(text), 'The comment that was posted is not in the next snapshot, so Insight would delete it.');
+  });
+  if (posted && results.find((r) => r.rule === 'submit-once')?.status === 'pass' && mirror.said(text) > 1) {
     const r = results.find((r) => r.rule === 'submit-once')!;
     r.status = 'fail';
     r.detail = `After a crash and a restart, the comment exists ${mirror.said(text)} times.`;

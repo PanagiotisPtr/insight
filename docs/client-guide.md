@@ -7,8 +7,8 @@ Insight starts your client on the same Mac and talks to it over standard input a
 What you need:
 
 - This guide.
-- [`protocol.schema.json`](protocol.schema.json), the exact shape of every message as JSON Schema.
-- `pnpm conformance -- <your command>`, which runs your client and tells you which rules it breaks.
+- [`protocol.schema.json`](protocol.schema.json), the exact shape of the `params` and `result` of every message. It is grouped by who sends the message, then by method. Shared shapes, such as a pull request, are under `$defs`. Each one lists what is `required`; everything else may be left out.
+- A copy of the Insight repository, to run `pnpm conformance -- <your command>` in. It runs your client and tells you which rules it breaks.
 
 Writing in TypeScript? `packages/client-sdk` handles the transport, checks every message and gives you types. [`packages/mock-client`](../packages/mock-client/src/main.ts) uses it. For a small client without any library, see [`examples/python-client`](../examples/python-client).
 
@@ -26,11 +26,11 @@ Messages are [JSON-RPC 2.0](https://www.jsonrpc.org/specification), one per line
 - **Write nothing else to standard output.** Logs go to standard error. Insight shows the last line of standard error when your client stops unexpectedly.
 - A message with a `method` and an `id` is a request, and needs exactly one answer with the same `id`. A message with a `method` and no `id` is a notification, and gets no answer.
 - Both sides send requests, and each side chooses its own ids. An answer has no `method`, so you can always tell an answer to you from a request to you, even when the ids are equal.
-- Answers may come in any order. Do not let a slow request, such as an AI answer, block the others.
+- Answers may come in any order. Do not let a slow request, such as an AI answer, block the others. One loop that reads a line and answers it is fine as long as every answer is quick. If you wait for a network, work in threads or tasks, and write one whole line at a time.
 - Ignore fields you do not know. Ignore notifications you do not know. Answer a request you do not know with error `-32601`.
 - Dates are ISO 8601 with a time zone, such as `2026-03-02T09:30:00Z`. Line and column numbers start at 1.
 
-An answer has a `result`:
+An answer has a `result`. It has to be there even when it is `null`, so make sure that your JSON library does not leave it out:
 
 ```json
 { "jsonrpc": "2.0", "id": 7, "result": { "mode": "resume" } }
@@ -45,7 +45,8 @@ Or it has an `error`. Insight shows the message to the reviewer, so write it for
 | Code | Meaning |
 | --- | --- |
 | `-32601` | You do not know this method |
-| `-32602` | Something in the request does not exist, such as an unknown revision |
+| `-32700` | The line was not JSON. There is no id to answer, so use `null` |
+| `-32602` | The parameters are wrong, or name something that does not exist, such as an unknown revision |
 | `-32603` | Anything else went wrong |
 | `-32800` | The request was cancelled |
 
@@ -61,12 +62,12 @@ If your client stops, Insight starts it again, waiting a little longer each time
 
 ### Cursors
 
-A cursor is a string that means "everything up to here has been sent". You choose what is in it. An event number is a good one. Insight stores it together with the changes of the same push and gives it back in `sync/start`. It never looks inside.
+A cursor is a string, not empty, that means "everything up to here has been sent". You choose what is in it. An event number is a good start. Put something in front of it that changes when your own data is lost or rebuilt, such as `k3f9:120`. Otherwise an old `120` looks like one of yours. Insight stores it together with the changes of the same push and gives it back in `sync/start`. It never looks inside.
 
-- **`resume`**: you know this cursor. Send only what happened after it.
+- **`resume`**: you know this cursor. Send only what happened after it. If that is nothing, send nothing.
 - **`snapshot`**: the cursor is `null`, or you do not know it, or it is too old. Send everything that exists now. Set `snapshotComplete` to `true` on the last push. Insight then removes whatever you did not send. Drafts and settings of the reviewer always stay.
 
-A client that keeps no history can always answer `snapshot`. That is allowed.
+A client that keeps no history can always answer `snapshot`. That is allowed. Its cursor can be any text, such as the time.
 
 If your client stops in the middle of a snapshot, the next `sync/start` has the cursor `null`, and you start the snapshot again.
 
@@ -195,21 +196,41 @@ Posts a review. This is the one request that changes something for other people,
 {
   "status": "accepted",
   "changes": [
-    {
-      "type": "thread.set",
-      "thread": {
-        "id": "t_90", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 3,
-        "comments": [{ "id": "c_310", "author": { "id": "sam", "name": "Sam Ortiz" }, "body": "Is a minute enough?", "createdAt": "2026-03-02T09:30:00Z" }]
-      }
-    }
+    { "type": "pullRequest.set", "pullRequest": {
+      "id": "acme/relay#482", "repo": "acme/relay", "number": 482, "title": "Retry webhook deliveries with backoff",
+      "author": { "id": "mina", "name": "Mina Okafor" }, "state": "open", "sourceBranch": "mina/backoff", "targetBranch": "main", "revision": "9f2c1e7",
+      "createdAt": "2026-03-02T07:10:00Z", "updatedAt": "2026-03-02T09:30:00Z", "additions": 2, "deletions": 1,
+      "reviewRequests": [],
+      "reviews": [{ "person": { "id": "sam", "name": "Sam Ortiz" }, "decision": "approve", "revision": "9f2c1e7", "summary": "Nice work.", "at": "2026-03-02T09:30:00Z" }],
+      "approvals": { "given": 1, "needed": 2 }, "checks": { "passed": 41, "failed": 1, "total": 42 }
+    } },
+    { "type": "thread.set", "thread": {
+      "id": "t_90", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 3,
+      "comments": [{ "id": "c_310", "author": { "id": "sam", "name": "Sam Ortiz" }, "body": "Is a minute enough?", "createdAt": "2026-03-02T09:30:00Z" }]
+    } },
+    { "type": "thread.set", "thread": {
+      "id": "t_91", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 2,
+      "comments": [{ "id": "c_311", "author": { "id": "sam", "name": "Sam Ortiz" }, "body": "", "createdAt": "2026-03-02T09:30:00Z", "suggestion": { "startLine": 2, "endLine": 2, "text": "export const ATTEMPTS = 6;" } }]
+    } },
+    { "type": "thread.set", "thread": {
+      "id": "t_71", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 2, "resolved": true,
+      "comments": [
+        { "id": "c_204", "author": { "id": "mina", "name": "Mina Okafor" }, "body": "It covers an hour.", "createdAt": "2026-03-02T09:10:00Z" },
+        { "id": "c_312", "author": { "id": "sam", "name": "Sam Ortiz" }, "body": "Good, that covers it.", "createdAt": "2026-03-02T09:30:00Z", "parentId": "c_204" }
+      ]
+    } }
   ]
 }
 ```
 
 - `decision` is `approve`, `requestChanges` or `comment`. `summary` may be empty. `items` may be empty.
 - A comment with `line: null` is about the whole file. A `suggestion` replaces the lines `startLine` to `endLine` of the new file with `text`. An empty `text` removes them.
-- **Never post the same `submissionId` twice.** When you get one again, return the result you returned before. Store the id before or together with posting, on disk, so that you still know it after a crash. If your code host accepts an idempotency key, send the `submissionId`.
-- What you posted has to come back to Insight. Put the new threads and the changed pull request in `changes`, which Insight applies together with the result, or send them in the next `sync/push`. The drafts disappear when the result arrives, so with `changes` there is no gap. Sending the same thing in both places is fine.
+- `comment`, `reply` and the decisions `approve` and `comment` need no capability, so every client gets them. Insight never sends `requestChanges` or a `resolve` that you did not offer.
+- **What you posted has to come back to Insight**, or it disappears from the screen together with the drafts. Put it in `changes`, which Insight applies in the same moment, or send it in the next `sync/push`. Both is fine. From then on it belongs to your data, so every later snapshot has it too. What has to come back:
+  - The pull request, with the reviewer's decision and summary added to `reviews`, the new `approvals`, and without the review request that this review answered. **A request that stays keeps the pull request in "Needs your review".**
+  - Each new thread, and each thread that got a reply or was resolved. The author is the reviewer, with the `id` from `initialize`.
+- **Never post the same `submissionId` twice.** When you get one again, return the result you returned before, whatever it was. A reviewer who tries again after `rejected` or `partial` gets a new `submissionId`, so an old answer is never in the way.
+- Store the `submissionId` on disk before you post, and the result before you answer. If you start again and find an id without a result, ask your code host whether the review is there, and say `pending` in `review/status` until you know. If your code host accepts an idempotency key, send the `submissionId` as that key, and simply post again.
 
 `status` is one of three:
 
@@ -230,7 +251,7 @@ Posts a review. This is the one request that changes something for other people,
 
 `decisionPosted` says whether the decision and the summary were posted. Without it Insight assumes that they were.
 
-Return `rejected` when the code host refuses, for example because the revision is out of date. Use an `error` only when you are sure that nothing was posted. If you do not know, do not answer at all: stop, and let Insight ask `review/status`. It also asks that when it has waited 30 seconds.
+Return `rejected` when the review cannot be posted, for example because the revision is out of date, the pull request is closed, or the code host refuses. An `error` means the same to the reviewer, so use it for everything unexpected, but only when you are sure that nothing was posted. If you do not know, do not answer at all: stop, and let Insight ask `review/status`. It also asks that when it has waited 30 seconds.
 
 ### review/status
 
@@ -244,7 +265,7 @@ Insight asks this when it never got the answer to a submission, for example beca
 { "state": "finished", "result": { "status": "accepted" } }
 ```
 
-- `finished`: it was handled. `result` is required, and is the same as the answer to `review/submit`.
+- `finished`: it was handled, also when it was rejected. Then `result` has to be there, and is the same as the answer to `review/submit`.
 - `pending`: it is still being posted. Insight asks again.
 - `unknown`: you never posted it. Insight offers to send it again.
 
@@ -383,7 +404,7 @@ null
 
 **Wait for that answer before you send the next push.** That is what makes a slow Insight slow you down instead of filling your memory. If Insight closes the connection first, it does not have the push. The next `sync/start` tells you where to go on.
 
-An error means that the push broke the schema and nothing in it was stored. Sending it again will not help, so log it.
+An error means that the push broke the schema and nothing in it was stored. That is a mistake in your client, and sending the same thing again will not help. Log it, leave out the change that is wrong, and send the rest. The error says which one it was.
 
 | Change | What it does |
 | --- | --- |
@@ -396,6 +417,8 @@ An error means that the push broke the schema and nothing in it was stored. Send
 | `activity.add` | Adds a line to the activity list. An id that is already there is replaced |
 
 - **Order matters.** Send a pull request before anything that belongs to it.
+- If your code host has no CI, send `{ "passed": 0, "failed": 0, "total": 0 }` as `checks`. If it needs no approvals, `needed` is 0. `additions` and `deletions` are the totals of all files.
+- A thread with `path: null` is about the whole pull request, and one with `line: null` about the whole file.
 - `revision` has to change whenever the code changes, and only then. The head commit is a good one. When it changes, also send the threads whose `line` moved. Use `line: null` when the line is gone.
 - Every pull request the reviewer could want to find belongs in the sync, not only those that wait for them. Insight decides which view each one goes in:
   - Needs your review: they, or one of their teams, are in `reviewRequests`, or the code changed since their last review.

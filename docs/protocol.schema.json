@@ -53,9 +53,7 @@
                   "minLength": 1
                 },
                 "avatar": {
-                  "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
                   "type": "string",
-                  "format": "starts_with",
                   "pattern": "^data:image\\/.*"
                 },
                 "teams": {
@@ -73,33 +71,7 @@
             },
             "capabilities": {
               "default": {},
-              "type": "object",
-              "properties": {
-                "ai": {
-                  "default": false,
-                  "type": "boolean"
-                },
-                "walkthroughGenerate": {
-                  "default": false,
-                  "type": "boolean"
-                },
-                "hover": {
-                  "default": false,
-                  "type": "boolean"
-                },
-                "fileContent": {
-                  "default": false,
-                  "type": "boolean"
-                },
-                "requestChanges": {
-                  "default": false,
-                  "type": "boolean"
-                },
-                "resolveThreads": {
-                  "default": false,
-                  "type": "boolean"
-                }
-              }
+              "$ref": "#/$defs/Capabilities"
             },
             "sources": {
               "default": [],
@@ -219,48 +191,7 @@
             "files": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "path": {
-                    "type": "string"
-                  },
-                  "previousPath": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "added",
-                      "modified",
-                      "deleted",
-                      "renamed"
-                    ]
-                  },
-                  "additions": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "deletions": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "patch": {
-                    "description": "Unified diff hunks, starting at the first @@ line. Null for a binary or oversized file.",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "path",
-                  "status",
-                  "additions",
-                  "deletions",
-                  "patch"
-                ]
+                "$ref": "#/$defs/FileChange"
               }
             },
             "nextPage": {
@@ -348,136 +279,7 @@
             "items": {
               "type": "array",
               "items": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "type": {
-                        "type": "string",
-                        "const": "comment"
-                      },
-                      "path": {
-                        "type": "string"
-                      },
-                      "side": {
-                        "type": "string",
-                        "enum": [
-                          "old",
-                          "new"
-                        ]
-                      },
-                      "line": {
-                        "anyOf": [
-                          {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ],
-                        "description": "Null comments on the file."
-                      },
-                      "body": {
-                        "type": "string"
-                      },
-                      "suggestion": {
-                        "type": "object",
-                        "properties": {
-                          "startLine": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "endLine": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "text": {
-                            "type": "string",
-                            "description": "Replaces the lines startLine to endLine of the new file."
-                          }
-                        },
-                        "required": [
-                          "startLine",
-                          "endLine",
-                          "text"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "type",
-                      "path",
-                      "side",
-                      "line",
-                      "body"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "type": {
-                        "type": "string",
-                        "const": "reply"
-                      },
-                      "threadId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "parentId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "body": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "type",
-                      "threadId",
-                      "parentId",
-                      "body"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "type": {
-                        "type": "string",
-                        "const": "resolve"
-                      },
-                      "threadId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "resolved": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "type",
-                      "threadId",
-                      "resolved"
-                    ]
-                  }
-                ]
+                "$ref": "#/$defs/ReviewItem"
               }
             }
           },
@@ -488,801 +290,145 @@
             "decision",
             "summary",
             "items"
-          ]
-        },
-        "result": {
-          "type": "object",
-          "properties": {
-            "status": {
-              "type": "string",
-              "enum": [
-                "accepted",
-                "partial",
-                "rejected"
+          ],
+          "$defs": {
+            "ReviewItem": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "comment"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "old",
+                        "new"
+                      ]
+                    },
+                    "line": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "suggestion": {
+                      "$ref": "#/$defs/Suggestion"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "path",
+                    "side",
+                    "line",
+                    "body"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "reply"
+                    },
+                    "threadId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "parentId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "body": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "threadId",
+                    "parentId",
+                    "body"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "resolve"
+                    },
+                    "threadId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "resolved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "threadId",
+                    "resolved"
+                  ]
+                }
               ]
             },
-            "message": {
-              "description": "Shown to the reviewer when something failed.",
-              "type": "string"
-            },
-            "decisionPosted": {
-              "default": true,
-              "description": "For partial: whether the decision and summary were posted.",
-              "type": "boolean"
-            },
-            "failed": {
-              "default": [],
-              "description": "For partial: items that were not posted.",
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
+            "Suggestion": {
+              "type": "object",
+              "properties": {
+                "startLine": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
                 },
-                "required": [
-                  "id",
-                  "reason"
-                ]
-              }
-            },
-            "changes": {
-              "default": [],
-              "description": "The resulting threads and pull request, applied together with the result.",
-              "type": "array",
-              "items": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "pullRequest.set"
-                      },
-                      "pullRequest": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "repo": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "number": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "url": {
-                            "type": "string"
-                          },
-                          "description": {
-                            "default": "",
-                            "description": "Markdown.",
-                            "type": "string"
-                          },
-                          "summary": {
-                            "default": "",
-                            "description": "One to three plain sentences for the inbox preview.",
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "avatar": {
-                                "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                "type": "string",
-                                "format": "starts_with",
-                                "pattern": "^data:image\\/.*"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name"
-                            ]
-                          },
-                          "state": {
-                            "type": "string",
-                            "enum": [
-                              "open",
-                              "merged",
-                              "closed"
-                            ]
-                          },
-                          "closedBy": {
-                            "description": "Who merged or closed it.",
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "avatar": {
-                                "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                "type": "string",
-                                "format": "starts_with",
-                                "pattern": "^data:image\\/.*"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name"
-                            ]
-                          },
-                          "sourceBranch": {
-                            "type": "string"
-                          },
-                          "targetBranch": {
-                            "type": "string"
-                          },
-                          "revision": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Changes whenever the code changes, such as the head commit id."
-                          },
-                          "createdAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                          },
-                          "updatedAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                          },
-                          "additions": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "deletions": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "reviewRequests": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "person": {
-                                  "description": "Person id, when one person was asked.",
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "team": {
-                                  "description": "Team name, when a team was asked.",
-                                  "type": "string"
-                                },
-                                "label": {
-                                  "description": "Short reason shown in the inbox, such as \"Security owner\".",
-                                  "type": "string"
-                                },
-                                "reason": {
-                                  "description": "One sentence that explains why.",
-                                  "type": "string"
-                                }
-                              }
-                            }
-                          },
-                          "reviews": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "person": {
-                                  "type": "object",
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "name": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "avatar": {
-                                      "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                      "type": "string",
-                                      "format": "starts_with",
-                                      "pattern": "^data:image\\/.*"
-                                    }
-                                  },
-                                  "required": [
-                                    "id",
-                                    "name"
-                                  ]
-                                },
-                                "decision": {
-                                  "type": "string",
-                                  "enum": [
-                                    "approve",
-                                    "requestChanges",
-                                    "comment"
-                                  ]
-                                },
-                                "revision": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "summary": {
-                                  "default": "",
-                                  "type": "string"
-                                },
-                                "at": {
-                                  "type": "string",
-                                  "format": "date-time",
-                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                                }
-                              },
-                              "required": [
-                                "person",
-                                "decision",
-                                "revision",
-                                "at"
-                              ]
-                            }
-                          },
-                          "approvals": {
-                            "type": "object",
-                            "properties": {
-                              "given": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "needed": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "given",
-                              "needed"
-                            ]
-                          },
-                          "checks": {
-                            "type": "object",
-                            "properties": {
-                              "passed": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "failed": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "total": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "passed",
-                              "failed",
-                              "total"
-                            ]
-                          },
-                          "packages": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "fields": {
-                            "default": {},
-                            "description": "Values for the filter fields declared in initialize.",
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          "details": {
-                            "default": [],
-                            "description": "Rows shown in the inbox preview.",
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "label": {
-                                  "type": "string"
-                                },
-                                "value": {
-                                  "type": "string"
-                                },
-                                "tone": {
-                                  "default": "neutral",
-                                  "type": "string",
-                                  "enum": [
-                                    "good",
-                                    "bad",
-                                    "warn",
-                                    "info",
-                                    "neutral"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "label",
-                                "value"
-                              ]
-                            }
-                          },
-                          "walkthroughs": {
-                            "default": true,
-                            "description": "False when a walkthrough cannot be generated for this pull request.",
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "repo",
-                          "number",
-                          "title",
-                          "author",
-                          "state",
-                          "sourceBranch",
-                          "targetBranch",
-                          "revision",
-                          "createdAt",
-                          "updatedAt",
-                          "additions",
-                          "deletions",
-                          "approvals",
-                          "checks"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "pullRequest"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "pullRequest.remove"
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "thread.set"
-                      },
-                      "thread": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "pullRequest": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "path": {
-                            "description": "Null for a comment on the whole pull request.",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "side": {
-                            "default": "new",
-                            "type": "string",
-                            "enum": [
-                              "old",
-                              "new"
-                            ]
-                          },
-                          "line": {
-                            "anyOf": [
-                              {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Line in the current revision. Null for a comment on the file, or when the line is gone."
-                          },
-                          "resolved": {
-                            "default": false,
-                            "type": "boolean"
-                          },
-                          "comments": {
-                            "minItems": 1,
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "author": {
-                                  "type": "object",
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "name": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "avatar": {
-                                      "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                      "type": "string",
-                                      "format": "starts_with",
-                                      "pattern": "^data:image\\/.*"
-                                    }
-                                  },
-                                  "required": [
-                                    "id",
-                                    "name"
-                                  ]
-                                },
-                                "body": {
-                                  "type": "string"
-                                },
-                                "createdAt": {
-                                  "type": "string",
-                                  "format": "date-time",
-                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                                },
-                                "parentId": {
-                                  "description": "The comment this one replies to.",
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "suggestion": {
-                                  "type": "object",
-                                  "properties": {
-                                    "startLine": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "endLine": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "text": {
-                                      "type": "string",
-                                      "description": "Replaces the lines startLine to endLine of the new file."
-                                    }
-                                  },
-                                  "required": [
-                                    "startLine",
-                                    "endLine",
-                                    "text"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "author",
-                                "body",
-                                "createdAt"
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "pullRequest",
-                          "path",
-                          "line",
-                          "comments"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "thread"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "thread.remove"
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "annotations.set"
-                      },
-                      "pullRequest": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "revision": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "source": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "Id of a source declared in initialize."
-                      },
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "path": {
-                              "type": "string"
-                            },
-                            "side": {
-                              "default": "new",
-                              "type": "string",
-                              "enum": [
-                                "old",
-                                "new"
-                              ]
-                            },
-                            "startLine": {
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "endLine": {
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "startColumn": {
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "endColumn": {
-                              "description": "Exclusive.",
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "tone": {
-                              "default": "neutral",
-                              "type": "string",
-                              "enum": [
-                                "good",
-                                "bad",
-                                "warn",
-                                "info",
-                                "neutral"
-                              ]
-                            },
-                            "title": {
-                              "type": "string"
-                            },
-                            "body": {
-                              "type": "string",
-                              "description": "Markdown."
-                            },
-                            "suggestion": {
-                              "type": "object",
-                              "properties": {
-                                "startLine": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "endLine": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "text": {
-                                  "type": "string",
-                                  "description": "Replaces the lines startLine to endLine of the new file."
-                                }
-                              },
-                              "required": [
-                                "startLine",
-                                "endLine",
-                                "text"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "path",
-                            "startLine",
-                            "endLine",
-                            "title",
-                            "body"
-                          ]
-                        }
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "pullRequest",
-                      "revision",
-                      "source",
-                      "items"
-                    ],
-                    "description": "Replaces every annotation from this source on this pull request."
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "walkthrough.set"
-                      },
-                      "pullRequest": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "revision": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "markdown": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "pullRequest",
-                      "revision",
-                      "markdown"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "activity.add"
-                      },
-                      "activity": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "pullRequest": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "actor": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "avatar": {
-                                "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                "type": "string",
-                                "format": "starts_with",
-                                "pattern": "^data:image\\/.*"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name"
-                            ]
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "text": {
-                            "default": "",
-                            "type": "string"
-                          },
-                          "at": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                          },
-                          "path": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "pullRequest",
-                          "title",
-                          "at"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "activity"
-                    ]
-                  }
-                ]
-              }
+                "endLine": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "startLine",
+                "endLine",
+                "text"
+              ]
             }
-          },
-          "required": [
-            "status"
-          ]
+          }
+        },
+        "result": {
+          "$ref": "#/$defs/SubmitResult"
         }
       },
       "review/status": {
@@ -1310,799 +456,7 @@
               ]
             },
             "result": {
-              "description": "Required when finished.",
-              "type": "object",
-              "properties": {
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "accepted",
-                    "partial",
-                    "rejected"
-                  ]
-                },
-                "message": {
-                  "description": "Shown to the reviewer when something failed.",
-                  "type": "string"
-                },
-                "decisionPosted": {
-                  "default": true,
-                  "description": "For partial: whether the decision and summary were posted.",
-                  "type": "boolean"
-                },
-                "failed": {
-                  "default": [],
-                  "description": "For partial: items that were not posted.",
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "reason": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "reason"
-                    ]
-                  }
-                },
-                "changes": {
-                  "default": [],
-                  "description": "The resulting threads and pull request, applied together with the result.",
-                  "type": "array",
-                  "items": {
-                    "oneOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "pullRequest.set"
-                          },
-                          "pullRequest": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "repo": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "number": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "title": {
-                                "type": "string"
-                              },
-                              "url": {
-                                "type": "string"
-                              },
-                              "description": {
-                                "default": "",
-                                "description": "Markdown.",
-                                "type": "string"
-                              },
-                              "summary": {
-                                "default": "",
-                                "description": "One to three plain sentences for the inbox preview.",
-                                "type": "string"
-                              },
-                              "author": {
-                                "type": "object",
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "avatar": {
-                                    "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                    "type": "string",
-                                    "format": "starts_with",
-                                    "pattern": "^data:image\\/.*"
-                                  }
-                                },
-                                "required": [
-                                  "id",
-                                  "name"
-                                ]
-                              },
-                              "state": {
-                                "type": "string",
-                                "enum": [
-                                  "open",
-                                  "merged",
-                                  "closed"
-                                ]
-                              },
-                              "closedBy": {
-                                "description": "Who merged or closed it.",
-                                "type": "object",
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "avatar": {
-                                    "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                    "type": "string",
-                                    "format": "starts_with",
-                                    "pattern": "^data:image\\/.*"
-                                  }
-                                },
-                                "required": [
-                                  "id",
-                                  "name"
-                                ]
-                              },
-                              "sourceBranch": {
-                                "type": "string"
-                              },
-                              "targetBranch": {
-                                "type": "string"
-                              },
-                              "revision": {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "Changes whenever the code changes, such as the head commit id."
-                              },
-                              "createdAt": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                              },
-                              "updatedAt": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                              },
-                              "additions": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              "deletions": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              "reviewRequests": {
-                                "default": [],
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "person": {
-                                      "description": "Person id, when one person was asked.",
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "team": {
-                                      "description": "Team name, when a team was asked.",
-                                      "type": "string"
-                                    },
-                                    "label": {
-                                      "description": "Short reason shown in the inbox, such as \"Security owner\".",
-                                      "type": "string"
-                                    },
-                                    "reason": {
-                                      "description": "One sentence that explains why.",
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              },
-                              "reviews": {
-                                "default": [],
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "person": {
-                                      "type": "object",
-                                      "properties": {
-                                        "id": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        },
-                                        "name": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        },
-                                        "avatar": {
-                                          "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                          "type": "string",
-                                          "format": "starts_with",
-                                          "pattern": "^data:image\\/.*"
-                                        }
-                                      },
-                                      "required": [
-                                        "id",
-                                        "name"
-                                      ]
-                                    },
-                                    "decision": {
-                                      "type": "string",
-                                      "enum": [
-                                        "approve",
-                                        "requestChanges",
-                                        "comment"
-                                      ]
-                                    },
-                                    "revision": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "summary": {
-                                      "default": "",
-                                      "type": "string"
-                                    },
-                                    "at": {
-                                      "type": "string",
-                                      "format": "date-time",
-                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                                    }
-                                  },
-                                  "required": [
-                                    "person",
-                                    "decision",
-                                    "revision",
-                                    "at"
-                                  ]
-                                }
-                              },
-                              "approvals": {
-                                "type": "object",
-                                "properties": {
-                                  "given": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "needed": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  }
-                                },
-                                "required": [
-                                  "given",
-                                  "needed"
-                                ]
-                              },
-                              "checks": {
-                                "type": "object",
-                                "properties": {
-                                  "passed": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "failed": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "total": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  }
-                                },
-                                "required": [
-                                  "passed",
-                                  "failed",
-                                  "total"
-                                ]
-                              },
-                              "packages": {
-                                "default": [],
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "fields": {
-                                "default": {},
-                                "description": "Values for the filter fields declared in initialize.",
-                                "type": "object",
-                                "propertyNames": {
-                                  "type": "string"
-                                },
-                                "additionalProperties": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                }
-                              },
-                              "details": {
-                                "default": [],
-                                "description": "Rows shown in the inbox preview.",
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "label": {
-                                      "type": "string"
-                                    },
-                                    "value": {
-                                      "type": "string"
-                                    },
-                                    "tone": {
-                                      "default": "neutral",
-                                      "type": "string",
-                                      "enum": [
-                                        "good",
-                                        "bad",
-                                        "warn",
-                                        "info",
-                                        "neutral"
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "label",
-                                    "value"
-                                  ]
-                                }
-                              },
-                              "walkthroughs": {
-                                "default": true,
-                                "description": "False when a walkthrough cannot be generated for this pull request.",
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "repo",
-                              "number",
-                              "title",
-                              "author",
-                              "state",
-                              "sourceBranch",
-                              "targetBranch",
-                              "revision",
-                              "createdAt",
-                              "updatedAt",
-                              "additions",
-                              "deletions",
-                              "approvals",
-                              "checks"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "pullRequest"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "pullRequest.remove"
-                          },
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "id"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "thread.set"
-                          },
-                          "thread": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "pullRequest": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "path": {
-                                "description": "Null for a comment on the whole pull request.",
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
-                              },
-                              "side": {
-                                "default": "new",
-                                "type": "string",
-                                "enum": [
-                                  "old",
-                                  "new"
-                                ]
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "type": "integer",
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ],
-                                "description": "Line in the current revision. Null for a comment on the file, or when the line is gone."
-                              },
-                              "resolved": {
-                                "default": false,
-                                "type": "boolean"
-                              },
-                              "comments": {
-                                "minItems": 1,
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "author": {
-                                      "type": "object",
-                                      "properties": {
-                                        "id": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        },
-                                        "name": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        },
-                                        "avatar": {
-                                          "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                          "type": "string",
-                                          "format": "starts_with",
-                                          "pattern": "^data:image\\/.*"
-                                        }
-                                      },
-                                      "required": [
-                                        "id",
-                                        "name"
-                                      ]
-                                    },
-                                    "body": {
-                                      "type": "string"
-                                    },
-                                    "createdAt": {
-                                      "type": "string",
-                                      "format": "date-time",
-                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                                    },
-                                    "parentId": {
-                                      "description": "The comment this one replies to.",
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "suggestion": {
-                                      "type": "object",
-                                      "properties": {
-                                        "startLine": {
-                                          "type": "integer",
-                                          "exclusiveMinimum": 0,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "endLine": {
-                                          "type": "integer",
-                                          "exclusiveMinimum": 0,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "text": {
-                                          "type": "string",
-                                          "description": "Replaces the lines startLine to endLine of the new file."
-                                        }
-                                      },
-                                      "required": [
-                                        "startLine",
-                                        "endLine",
-                                        "text"
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "id",
-                                    "author",
-                                    "body",
-                                    "createdAt"
-                                  ]
-                                }
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "pullRequest",
-                              "path",
-                              "line",
-                              "comments"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "thread"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "thread.remove"
-                          },
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "id"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "annotations.set"
-                          },
-                          "pullRequest": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "revision": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "source": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Id of a source declared in initialize."
-                          },
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "path": {
-                                  "type": "string"
-                                },
-                                "side": {
-                                  "default": "new",
-                                  "type": "string",
-                                  "enum": [
-                                    "old",
-                                    "new"
-                                  ]
-                                },
-                                "startLine": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "endLine": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "startColumn": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "endColumn": {
-                                  "description": "Exclusive.",
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "tone": {
-                                  "default": "neutral",
-                                  "type": "string",
-                                  "enum": [
-                                    "good",
-                                    "bad",
-                                    "warn",
-                                    "info",
-                                    "neutral"
-                                  ]
-                                },
-                                "title": {
-                                  "type": "string"
-                                },
-                                "body": {
-                                  "type": "string",
-                                  "description": "Markdown."
-                                },
-                                "suggestion": {
-                                  "type": "object",
-                                  "properties": {
-                                    "startLine": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "endLine": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "text": {
-                                      "type": "string",
-                                      "description": "Replaces the lines startLine to endLine of the new file."
-                                    }
-                                  },
-                                  "required": [
-                                    "startLine",
-                                    "endLine",
-                                    "text"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "path",
-                                "startLine",
-                                "endLine",
-                                "title",
-                                "body"
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "pullRequest",
-                          "revision",
-                          "source",
-                          "items"
-                        ],
-                        "description": "Replaces every annotation from this source on this pull request."
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "walkthrough.set"
-                          },
-                          "pullRequest": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "revision": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "markdown": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "pullRequest",
-                          "revision",
-                          "markdown"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "activity.add"
-                          },
-                          "activity": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "pullRequest": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "actor": {
-                                "type": "object",
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "avatar": {
-                                    "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                    "type": "string",
-                                    "format": "starts_with",
-                                    "pattern": "^data:image\\/.*"
-                                  }
-                                },
-                                "required": [
-                                  "id",
-                                  "name"
-                                ]
-                              },
-                              "title": {
-                                "type": "string"
-                              },
-                              "text": {
-                                "default": "",
-                                "type": "string"
-                              },
-                              "at": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                              },
-                              "path": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "pullRequest",
-                              "title",
-                              "at"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "activity"
-                        ]
-                      }
-                    ]
-                  }
-                }
-              },
-              "required": [
-                "status"
-              ]
+              "$ref": "#/$defs/SubmitResult"
             }
           },
           "required": [
@@ -2168,7 +522,6 @@
                   "maximum": 9007199254740991
                 },
                 "quote": {
-                  "description": "The comment or annotation the question is about.",
                   "type": "string"
                 }
               },
@@ -2199,26 +552,7 @@
               "default": [],
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "path": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "endLine": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  }
-                },
-                "required": [
-                  "path",
-                  "line"
-                ]
+                "$ref": "#/$defs/Reference"
               }
             }
           },
@@ -2295,8 +629,7 @@
               "maximum": 9007199254740991
             },
             "text": {
-              "type": "string",
-              "description": "The word under the pointer."
+              "type": "string"
             }
           },
           "required": [
@@ -2312,65 +645,7 @@
         "result": {
           "anyOf": [
             {
-              "type": "object",
-              "properties": {
-                "title": {
-                  "description": "Shown as code.",
-                  "type": "string"
-                },
-                "body": {
-                  "default": "",
-                  "description": "Markdown.",
-                  "type": "string"
-                },
-                "rows": {
-                  "default": [],
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "label": {
-                        "type": "string"
-                      },
-                      "value": {
-                        "default": "",
-                        "type": "string"
-                      },
-                      "source": {
-                        "description": "Source id, so the reviewer can switch it off.",
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "target": {
-                        "description": "Makes the label a link to this code.",
-                        "type": "object",
-                        "properties": {
-                          "path": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "endLine": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          }
-                        },
-                        "required": [
-                          "path",
-                          "line"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "label"
-                    ]
-                  }
-                }
-              }
+              "$ref": "#/$defs/HoverCard"
             },
             {
               "type": "null"
@@ -2418,752 +693,11 @@
             "changes": {
               "type": "array",
               "items": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "pullRequest.set"
-                      },
-                      "pullRequest": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "repo": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "number": {
-                            "type": "integer",
-                            "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "url": {
-                            "type": "string"
-                          },
-                          "description": {
-                            "default": "",
-                            "description": "Markdown.",
-                            "type": "string"
-                          },
-                          "summary": {
-                            "default": "",
-                            "description": "One to three plain sentences for the inbox preview.",
-                            "type": "string"
-                          },
-                          "author": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "avatar": {
-                                "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                "type": "string",
-                                "format": "starts_with",
-                                "pattern": "^data:image\\/.*"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name"
-                            ]
-                          },
-                          "state": {
-                            "type": "string",
-                            "enum": [
-                              "open",
-                              "merged",
-                              "closed"
-                            ]
-                          },
-                          "closedBy": {
-                            "description": "Who merged or closed it.",
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "avatar": {
-                                "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                "type": "string",
-                                "format": "starts_with",
-                                "pattern": "^data:image\\/.*"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name"
-                            ]
-                          },
-                          "sourceBranch": {
-                            "type": "string"
-                          },
-                          "targetBranch": {
-                            "type": "string"
-                          },
-                          "revision": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Changes whenever the code changes, such as the head commit id."
-                          },
-                          "createdAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                          },
-                          "updatedAt": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                          },
-                          "additions": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "deletions": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "reviewRequests": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "person": {
-                                  "description": "Person id, when one person was asked.",
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "team": {
-                                  "description": "Team name, when a team was asked.",
-                                  "type": "string"
-                                },
-                                "label": {
-                                  "description": "Short reason shown in the inbox, such as \"Security owner\".",
-                                  "type": "string"
-                                },
-                                "reason": {
-                                  "description": "One sentence that explains why.",
-                                  "type": "string"
-                                }
-                              }
-                            }
-                          },
-                          "reviews": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "person": {
-                                  "type": "object",
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "name": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "avatar": {
-                                      "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                      "type": "string",
-                                      "format": "starts_with",
-                                      "pattern": "^data:image\\/.*"
-                                    }
-                                  },
-                                  "required": [
-                                    "id",
-                                    "name"
-                                  ]
-                                },
-                                "decision": {
-                                  "type": "string",
-                                  "enum": [
-                                    "approve",
-                                    "requestChanges",
-                                    "comment"
-                                  ]
-                                },
-                                "revision": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "summary": {
-                                  "default": "",
-                                  "type": "string"
-                                },
-                                "at": {
-                                  "type": "string",
-                                  "format": "date-time",
-                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                                }
-                              },
-                              "required": [
-                                "person",
-                                "decision",
-                                "revision",
-                                "at"
-                              ]
-                            }
-                          },
-                          "approvals": {
-                            "type": "object",
-                            "properties": {
-                              "given": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "needed": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "given",
-                              "needed"
-                            ]
-                          },
-                          "checks": {
-                            "type": "object",
-                            "properties": {
-                              "passed": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "failed": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "total": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "passed",
-                              "failed",
-                              "total"
-                            ]
-                          },
-                          "packages": {
-                            "default": [],
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "fields": {
-                            "default": {},
-                            "description": "Values for the filter fields declared in initialize.",
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string"
-                            },
-                            "additionalProperties": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          "details": {
-                            "default": [],
-                            "description": "Rows shown in the inbox preview.",
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "label": {
-                                  "type": "string"
-                                },
-                                "value": {
-                                  "type": "string"
-                                },
-                                "tone": {
-                                  "default": "neutral",
-                                  "type": "string",
-                                  "enum": [
-                                    "good",
-                                    "bad",
-                                    "warn",
-                                    "info",
-                                    "neutral"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "label",
-                                "value"
-                              ]
-                            }
-                          },
-                          "walkthroughs": {
-                            "default": true,
-                            "description": "False when a walkthrough cannot be generated for this pull request.",
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "repo",
-                          "number",
-                          "title",
-                          "author",
-                          "state",
-                          "sourceBranch",
-                          "targetBranch",
-                          "revision",
-                          "createdAt",
-                          "updatedAt",
-                          "additions",
-                          "deletions",
-                          "approvals",
-                          "checks"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "pullRequest"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "pullRequest.remove"
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "thread.set"
-                      },
-                      "thread": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "pullRequest": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "path": {
-                            "description": "Null for a comment on the whole pull request.",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "side": {
-                            "default": "new",
-                            "type": "string",
-                            "enum": [
-                              "old",
-                              "new"
-                            ]
-                          },
-                          "line": {
-                            "anyOf": [
-                              {
-                                "type": "integer",
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Line in the current revision. Null for a comment on the file, or when the line is gone."
-                          },
-                          "resolved": {
-                            "default": false,
-                            "type": "boolean"
-                          },
-                          "comments": {
-                            "minItems": 1,
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "author": {
-                                  "type": "object",
-                                  "properties": {
-                                    "id": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "name": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "avatar": {
-                                      "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                      "type": "string",
-                                      "format": "starts_with",
-                                      "pattern": "^data:image\\/.*"
-                                    }
-                                  },
-                                  "required": [
-                                    "id",
-                                    "name"
-                                  ]
-                                },
-                                "body": {
-                                  "type": "string"
-                                },
-                                "createdAt": {
-                                  "type": "string",
-                                  "format": "date-time",
-                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                                },
-                                "parentId": {
-                                  "description": "The comment this one replies to.",
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "suggestion": {
-                                  "type": "object",
-                                  "properties": {
-                                    "startLine": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "endLine": {
-                                      "type": "integer",
-                                      "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "text": {
-                                      "type": "string",
-                                      "description": "Replaces the lines startLine to endLine of the new file."
-                                    }
-                                  },
-                                  "required": [
-                                    "startLine",
-                                    "endLine",
-                                    "text"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "author",
-                                "body",
-                                "createdAt"
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "pullRequest",
-                          "path",
-                          "line",
-                          "comments"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "thread"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "thread.remove"
-                      },
-                      "id": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "annotations.set"
-                      },
-                      "pullRequest": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "revision": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "source": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "Id of a source declared in initialize."
-                      },
-                      "items": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "path": {
-                              "type": "string"
-                            },
-                            "side": {
-                              "default": "new",
-                              "type": "string",
-                              "enum": [
-                                "old",
-                                "new"
-                              ]
-                            },
-                            "startLine": {
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "endLine": {
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "startColumn": {
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "endColumn": {
-                              "description": "Exclusive.",
-                              "type": "integer",
-                              "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
-                            },
-                            "tone": {
-                              "default": "neutral",
-                              "type": "string",
-                              "enum": [
-                                "good",
-                                "bad",
-                                "warn",
-                                "info",
-                                "neutral"
-                              ]
-                            },
-                            "title": {
-                              "type": "string"
-                            },
-                            "body": {
-                              "type": "string",
-                              "description": "Markdown."
-                            },
-                            "suggestion": {
-                              "type": "object",
-                              "properties": {
-                                "startLine": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "endLine": {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                "text": {
-                                  "type": "string",
-                                  "description": "Replaces the lines startLine to endLine of the new file."
-                                }
-                              },
-                              "required": [
-                                "startLine",
-                                "endLine",
-                                "text"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "path",
-                            "startLine",
-                            "endLine",
-                            "title",
-                            "body"
-                          ]
-                        }
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "pullRequest",
-                      "revision",
-                      "source",
-                      "items"
-                    ],
-                    "description": "Replaces every annotation from this source on this pull request."
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "walkthrough.set"
-                      },
-                      "pullRequest": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "revision": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "markdown": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "pullRequest",
-                      "revision",
-                      "markdown"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "activity.add"
-                      },
-                      "activity": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "pullRequest": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "actor": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "avatar": {
-                                "description": "A small image as a data: URL. Insight works offline, so it never loads one from the network.",
-                                "type": "string",
-                                "format": "starts_with",
-                                "pattern": "^data:image\\/.*"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name"
-                            ]
-                          },
-                          "title": {
-                            "type": "string"
-                          },
-                          "text": {
-                            "default": "",
-                            "type": "string"
-                          },
-                          "at": {
-                            "type": "string",
-                            "format": "date-time",
-                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                          },
-                          "path": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "type": "integer",
-                            "exclusiveMinimum": 0,
-                            "maximum": 9007199254740991
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "pullRequest",
-                          "title",
-                          "at"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "activity"
-                    ]
-                  }
-                ]
+                "$ref": "#/$defs/Change"
               }
             },
             "snapshotComplete": {
               "default": false,
-              "description": "Set on the last push of a snapshot. Insight then drops what the snapshot did not contain.",
               "type": "boolean"
             }
           },
@@ -3208,14 +742,836 @@
             "minLength": 1
           },
           "text": {
-            "type": "string",
-            "description": "For ai/send, the next piece of the answer. Otherwise a short status."
+            "type": "string"
           }
         },
         "required": [
           "token",
           "text"
         ]
+      }
+    }
+  },
+  "$defs": {
+    "Capabilities": {
+      "type": "object",
+      "properties": {
+        "ai": {
+          "default": false,
+          "type": "boolean"
+        },
+        "walkthroughGenerate": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hover": {
+          "default": false,
+          "type": "boolean"
+        },
+        "fileContent": {
+          "default": false,
+          "type": "boolean"
+        },
+        "requestChanges": {
+          "default": false,
+          "type": "boolean"
+        },
+        "resolveThreads": {
+          "default": false,
+          "type": "boolean"
+        }
+      }
+    },
+    "FileChange": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "previousPath": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "added",
+            "modified",
+            "deleted",
+            "renamed"
+          ]
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "patch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "status",
+        "additions",
+        "deletions",
+        "patch"
+      ]
+    },
+    "SubmitResult": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "accepted",
+            "partial",
+            "rejected"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "decisionPosted": {
+          "default": true,
+          "type": "boolean"
+        },
+        "failed": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "reason"
+            ]
+          }
+        },
+        "changes": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "Change": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pullRequest.set"
+            },
+            "pullRequest": {
+              "$ref": "#/$defs/PullRequest"
+            }
+          },
+          "required": [
+            "type",
+            "pullRequest"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pullRequest.remove"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "thread.set"
+            },
+            "thread": {
+              "$ref": "#/$defs/Thread"
+            }
+          },
+          "required": [
+            "type",
+            "thread"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "thread.remove"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "annotations.set"
+            },
+            "pullRequest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Annotation"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "pullRequest",
+            "revision",
+            "source",
+            "items"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "walkthrough.set"
+            },
+            "pullRequest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1
+            },
+            "markdown": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "pullRequest",
+            "revision",
+            "markdown"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "activity.add"
+            },
+            "activity": {
+              "$ref": "#/$defs/Activity"
+            }
+          },
+          "required": [
+            "type",
+            "activity"
+          ]
+        }
+      ]
+    },
+    "PullRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "type": "string"
+        },
+        "summary": {
+          "default": "",
+          "type": "string"
+        },
+        "author": {
+          "$ref": "#/$defs/Person"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "merged",
+            "closed"
+          ]
+        },
+        "closedBy": {
+          "$ref": "#/$defs/Person"
+        },
+        "sourceBranch": {
+          "type": "string"
+        },
+        "targetBranch": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reviewRequests": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "person": {
+                "type": "string",
+                "minLength": 1
+              },
+              "team": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "reviews": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "person": {
+                "$ref": "#/$defs/Person"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "approve",
+                  "requestChanges",
+                  "comment"
+                ]
+              },
+              "revision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "summary": {
+                "default": "",
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              }
+            },
+            "required": [
+              "person",
+              "decision",
+              "revision",
+              "at"
+            ]
+          }
+        },
+        "approvals": {
+          "type": "object",
+          "properties": {
+            "given": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "needed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "given",
+            "needed"
+          ]
+        },
+        "checks": {
+          "type": "object",
+          "properties": {
+            "passed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "total": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "passed",
+            "failed",
+            "total"
+          ]
+        },
+        "packages": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fields": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "details": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "tone": {
+                "default": "neutral",
+                "type": "string",
+                "enum": [
+                  "good",
+                  "bad",
+                  "warn",
+                  "info",
+                  "neutral"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ]
+          }
+        },
+        "walkthroughs": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "repo",
+        "number",
+        "title",
+        "author",
+        "state",
+        "sourceBranch",
+        "targetBranch",
+        "revision",
+        "createdAt",
+        "updatedAt",
+        "additions",
+        "deletions",
+        "approvals",
+        "checks"
+      ]
+    },
+    "Person": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "avatar": {
+          "type": "string",
+          "pattern": "^data:image\\/.*"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "Thread": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pullRequest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "side": {
+          "default": "new",
+          "type": "string",
+          "enum": [
+            "old",
+            "new"
+          ]
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolved": {
+          "default": false,
+          "type": "boolean"
+        },
+        "comments": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "author": {
+                "$ref": "#/$defs/Person"
+              },
+              "body": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "parentId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "suggestion": {
+                "$ref": "#/$defs/Suggestion"
+              }
+            },
+            "required": [
+              "id",
+              "author",
+              "body",
+              "createdAt"
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "pullRequest",
+        "path",
+        "line",
+        "comments"
+      ]
+    },
+    "Suggestion": {
+      "type": "object",
+      "properties": {
+        "startLine": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "endLine": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "startLine",
+        "endLine",
+        "text"
+      ]
+    },
+    "Annotation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string"
+        },
+        "side": {
+          "default": "new",
+          "type": "string",
+          "enum": [
+            "old",
+            "new"
+          ]
+        },
+        "startLine": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "endLine": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "startColumn": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "endColumn": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "tone": {
+          "default": "neutral",
+          "type": "string",
+          "enum": [
+            "good",
+            "bad",
+            "warn",
+            "info",
+            "neutral"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "suggestion": {
+          "$ref": "#/$defs/Suggestion"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "startLine",
+        "endLine",
+        "title",
+        "body"
+      ]
+    },
+    "Activity": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pullRequest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "$ref": "#/$defs/Person"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "pullRequest",
+        "title",
+        "at"
+      ]
+    },
+    "Reference": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "endLine": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "path",
+        "line"
+      ]
+    },
+    "HoverCard": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "default": "",
+          "type": "string"
+        },
+        "rows": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "default": "",
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target": {
+                "$ref": "#/$defs/Reference"
+              }
+            },
+            "required": [
+              "label"
+            ]
+          }
+        }
       }
     }
   }
