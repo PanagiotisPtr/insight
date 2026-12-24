@@ -67,7 +67,7 @@ export function createEngine(options: EngineOptions) {
   const id = z.string().min(1);
   const refresh = () => bus.emit({ type: 'boot' });
   // Counts of views that include text depend on the index.
-  search.onChange = () => { if (store.savedViews().some((v) => v.filter.text)) { refresh(); bus.emit({ type: 'inbox' }); } };
+  search.onChange = () => { bus.emit({ type: 'search' }); if (store.savedViews().some((v) => v.filter.text)) { refresh(); bus.emit({ type: 'inbox' }); } };
   /** Checks the input, then runs. This list is everything the window can ask for. */
   const action = <I extends z.ZodType, O>(input: I, run: (input: z.output<I>, signal: AbortSignal) => O | Promise<O>) => ({ input, run });
   const none = z.undefined();

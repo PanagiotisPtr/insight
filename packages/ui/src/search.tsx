@@ -21,8 +21,8 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  /** Enter came before the results it was meant for. */
-  const waiting = useRef<'pick' | 'apply' | null>(null);
+  /** Enter, or Enter and then Command Enter, came before the results it was meant for. */
+  const waiting = useRef<('pick' | 'apply')[]>([]);
   useDialog(box, onClose);
 
   const keys = boot.filters;
@@ -42,11 +42,11 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
   /** What is on screen belongs to what was typed. */
   const fresh = choosing || (!answer.isPlaceholderData && !answer.isPending && (key ? values !== null : pulls !== null));
 
-  const update = (c: Chip[], text: string) => { setChips(c); setQ(text); setSelected(0); waiting.current = null; input.current?.focus(); };
+  const update = (c: Chip[], text: string) => { setChips(c); setQ(text); setSelected(0); waiting.current = []; input.current?.focus(); };
   const drop = (c: Chip) => chips.filter((x) => x !== c);
   const items: Item[] = choosing
     ? keys.filter((k) => k.key.startsWith((part?.[2] ?? '').toLowerCase())).map((k) => ({
-      id: k.key, go: () => update(chips, `${before}@${k.key}`), className: css.opt, body: <><span className={css.key}>@{k.key}</span><span className={`${css.dim} cut`}>{k.description || k.label}</span></>,
+      id: k.key, go: () => update(chips, `${before}@${k.key} `), className: css.opt, body: <><span className={css.key}>@{k.key}</span><span className={`${css.dim} cut`}>{k.description || k.label}</span></>,
     }))
     : values?.map((v) => ({
       id: v.value, go: () => update([...chips, { key: key!, value: v.value }], before), className: `${css.opt} ${css.val}`,
@@ -58,10 +58,10 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
   const apply = () => { onClose(); onApply({ chips, text }); };
 
   useEffect(() => {
-    if (!fresh || !waiting.current) return;
-    const what = waiting.current;
-    waiting.current = null;
-    if (what === 'pick') items[at]?.go(); else if (canApply) apply();
+    if (!fresh || !waiting.current.length) return;
+    const [what, ...rest] = waiting.current;
+    waiting.current = [];
+    if (what === 'apply') { if (canApply) apply(); } else if (items[at]) { items[at].go(); waiting.current = rest; }
   });
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [at, data]);
   // Leave the typed text alone, and put the cursor after it.
@@ -74,11 +74,13 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
       setSelected((at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
     } else if (e.key === 'Enter' && e.metaKey) {
       e.preventDefault();
-      if (key || choosing) return;
-      if (fresh) { if (canApply) apply(); } else waiting.current = 'apply';
+      if (waiting.current.length) waiting.current.push('apply');
+      else if (key || choosing) return;
+      else if (!fresh) waiting.current = ['apply'];
+      else if (canApply) apply();
     } else if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey && (key || choosing) && items.length)) {
       e.preventDefault();
-      if (fresh) items[at]?.go(); else waiting.current = 'pick';
+      if (fresh) items[at]?.go(); else waiting.current = ['pick'];
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (key || part) update(chips, before); else onClose();
@@ -91,10 +93,10 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
       <div className={css.box} role="dialog" aria-modal="true" aria-label="Search pull requests" ref={box}>
         <div className={css.top}>
           <Icon name="search" size={16} width={1.6} />
-          {chips.map((c) => <ChipTag key={`${c.key} ${c.value}`} name={`@${c.key}`} value={c.value} onEdit={() => update(drop(c), `${before}@${c.key}`)} onDrop={() => update(drop(c), q)} />)}
+          {chips.map((c) => <ChipTag key={`${c.key} ${c.value}`} name={`@${c.key}`} value={c.value} onEdit={() => update(drop(c), `${before}@${c.key} `)} onDrop={() => update(drop(c), q)} />)}
           <input ref={input} id="search" role="combobox" aria-expanded="true" aria-controls="search-list" aria-activedescendant={items[at] ? `search-${at}` : undefined} aria-label="Search pull requests" autoComplete="off" spellCheck={false}
             placeholder={chips.length ? 'Add another @filter, or search text' : 'Search pull requests, or type @ to filter'} value={q} data-tag={!!(key || part)} maxLength={400}
-            onChange={(e) => { setQ(e.target.value); setSelected(0); waiting.current = null; }} onKeyDown={onKey} />
+            onChange={(e) => { setQ(e.target.value); setSelected(0); waiting.current = []; }} onKeyDown={onKey} />
           <Close label="Close search" onClick={onClose} />
         </div>
         <div className={css.list} ref={list}>
@@ -106,7 +108,7 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
               <div key={it.id} id={`search-${i}`} role="option" aria-selected={i === at} className={it.className} onClick={it.go} onMouseMove={(e) => { if ((e.movementX || e.movementY) && i !== at) setSelected(i); }}>{it.body}</div>
             ))}
           </div>
-          {fresh && !items.length && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
+          {fresh && !items.length && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : pulls?.textUnavailable ? 'Text search is starting. No title matches so far.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
           {answer.error && !choosing && <p className={css.none} role="alert">{answer.error.message}</p>}
         </div>
         <div className={css.foot}>

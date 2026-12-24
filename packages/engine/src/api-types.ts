@@ -90,6 +90,8 @@ export type Notice = { id: string; tone: 'info' | 'good' | 'warn' | 'bad'; title
 /** Pushed to the window as things happen. */
 export type LiveEvent =
   | { type: 'inbox' }
+  /** The search index changed, so the same search may find something else. */
+  | { type: 'search' }
   | { type: 'pull'; id: string; what: 'data' | 'files' }
   | { type: 'boot' }
   | { type: 'notice'; notice: Notice }

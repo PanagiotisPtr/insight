@@ -23,7 +23,10 @@ export function useHeld(detail: PullDetail | undefined, patches: Patches | undef
 
   const show = () => { if (ready) setBase(take()); };
   if (detail.pull.revision !== now.detail.pull.revision) {
-    const { files, threads, annotations } = now.detail;
+    const { threads, annotations } = now.detail;
+    // Files whose code is the same keep the mark you give them now.
+    const viewed = new Map(detail.files?.map((f) => [f.path, f.viewed]));
+    const files = now.detail.files?.map((f) => ({ ...f, viewed: viewed.get(f.path) ?? f.viewed })) ?? null;
     const view: View = { detail: { ...detail, files, threads, annotations, pull: { ...detail.pull, revision: now.detail.pull.revision } }, patches: now.patches, patchOf: now.patchOf };
     const news: News | null = ready ? { who: detail.pull.author.name, what: 'pushed new changes', action: 'Show them', push: true, first: null } : null;
     return { view, news, show };

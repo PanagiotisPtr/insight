@@ -86,7 +86,7 @@ export function Inbox({ boot, setup, place, setPlace, nav, busy }: { boot: Boot 
     return () => window.removeEventListener('keydown', keys);
   });
 
-  const starting = !data || (rows.length === 0 && boot?.client.syncing && boot.client.state !== 'offline');
+  const starting = !data || (rows.length === 0 && boot && (!boot.reviewer || (boot.client.syncing && boot.client.state !== 'offline')));
   const party = data && !rows.length && !starting && !place.filter && place.view === 'review' && boot?.reviewer;
   const setFilter = (f: Filter) => setPlace({ ...place, filter: f.chips.length || f.text ? f : null, selected: null });
   return (
@@ -120,7 +120,7 @@ export function Inbox({ boot, setup, place, setPlace, nav, busy }: { boot: Boot 
             )}
             {starting && <Starting boot={boot} error={error} nav={nav} />}
             {party && <Party />}
-            {data && !rows.length && !starting && !party && <Empty>{place.filter ? 'No pull requests match. Remove a filter or pick another view.' : boot && !boot.reviewer ? 'Insight has not reached its client yet.' : 'Nothing here right now.'}</Empty>}
+            {data && !rows.length && !starting && !party && <Empty>{place.filter ? 'No pull requests match. Remove a filter or pick another view.' : 'Nothing here right now.'}</Empty>}
           </div>
         </main>
         {current && <Peek row={current} nav={nav} finish={finish} />}
@@ -169,8 +169,8 @@ function Side({ boot, place, setPlace, nav }: { boot: Boot | undefined; place: P
     <nav className={css.side} aria-label="Views" ref={box}>
       <div className={css.views}>
         {(Object.keys(VIEWS) as ViewId[]).map((id) => (
-          <button key={id} type="button" className={css.vw} aria-pressed={!place.filter && place.view === id} title={VIEWS[id].label} aria-label={`${VIEWS[id].label}, ${count(id)?.count ?? 0}`} onClick={() => { setMore(false); setPlace({ view: id, filter: null, selected: null }); }}>
-            <Icon name={id} size={15} /><span className={css.lbl}>{VIEWS[id].label}</span><span className={css.cnt}>{count(id)?.count ?? ''}</span><span className={css.short}>{VIEWS[id].short}</span>
+          <button key={id} type="button" className={css.vw} aria-pressed={!place.filter && place.view === id} title={VIEWS[id].label} onClick={() => { setMore(false); setPlace({ view: id, filter: null, selected: null }); }}>
+            <Icon name={id} size={15} /><span className={css.lbl}>{VIEWS[id].label}</span><span className={css.cnt}>{count(id)?.count ?? ''}</span><span className={css.short} aria-hidden="true">{VIEWS[id].short}</span>
             {(count(id)?.unread ?? 0) > 0 && id !== 'done' && <span className={css.dot} />}
           </button>
         ))}
@@ -184,7 +184,7 @@ function Side({ boot, place, setPlace, nav }: { boot: Boot | undefined; place: P
               ? <Rename key={v.id} view={v} onDone={() => setRenaming(null)} />
               : (
                 <div key={v.id} className={css.savedRow}>
-                  <button type="button" className={css.vw} aria-pressed={same(v.filter, place.filter)} title={v.name} aria-label={`${v.name}, ${v.count}`} onClick={() => { setMore(false); setPlace({ ...place, filter: v.filter, selected: null }); }}>
+                  <button type="button" className={css.vw} aria-pressed={same(v.filter, place.filter)} title={v.name} onClick={() => { setMore(false); setPlace({ ...place, filter: v.filter, selected: null }); }}>
                     <Icon name={ICONS[v.icon] ?? 'filter'} size={15} /><span className={css.lbl}>{v.name}</span><span className={css.cnt}>{v.count}</span>{v.unread > 0 && <span className={css.dot} />}
                   </button>
                   <ActionMenu label={`Change ${v.name}`} className={css.dots} trigger={<Icon name="dots" fill />} items={[{ label: 'Rename', onPick: () => setTimeout(() => setRenaming(v.id)) }, { label: 'Remove', onPick: () => void act('removeView', { id: v.id }) }]} />

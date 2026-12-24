@@ -43,17 +43,19 @@ Panagiotis wants exceptional speed, flawless UX, and a finished app to test at t
 
 - `packages/protocol`, `packages/client-sdk`: the contract, JSON-RPC and stdio transport.
 - `packages/engine`: storage, sync, inbox rules, files, chat, submitting with lost-answer recovery, notifications, search, and the list of actions (`engine.ts`).
-- `packages/mock-client`: written, type checks, never run against the engine yet.
+- `packages/mock-client`: the demo client and its Demo Controls, covered by the engine and end-to-end tests.
+- `packages/mac`, `packages/ui`: the app and every screen.
+- `e2e`: tests that drive the real app (`pnpm build && pnpm e2e`).
 - `spikes`: measurements behind the diff and search choices.
 
 ## Left
 
 1. (Done: `npx vitest run`, 54 tests, including 100 kills of the client and 100 of Insight.) Tests for the engine with the mock client: kill the client 100 times during a sync and lose nothing, resume and snapshot, every inbox rule, each submission outcome (accepted, partial, rejected, lost, crash and restart), search, migrations, and that Meilisearch stops when Insight is killed (`meili.ts` uses a small shell wrapper for this).
 2. (Done.) Counts of saved views that include free text are 0 in `store.savedViews`. Ask `search` for them.
-3. `packages/mac` (main, preload, engine process, menus, Dock, notifications, Demo Controls) and `scripts/dev.ts`, `build.ts`, `package.ts`.
-4. `packages/ui`: all screens, plus loading, empty, error and offline states.
+3. (Done.) `packages/mac` (main, preload, engine process, menus, Dock, notifications, Demo Controls) and `scripts/dev.ts`, `build.ts`, `package.ts`.
+4. (Done.) `packages/ui`: all screens, plus loading, empty, error and offline states.
 5. `packages/conformance`, `docs/client-guide.md` and a minimal client in Python that passes conformance.
-6. End-to-end tests through the real app, screenshots compared with `design/screens`, axe, speed budgets, a long run, and a check that Insight makes no outgoing connections.
+6. (Done: end-to-end tests, screenshots compared, axe, no outgoing connections.) Left: speed budgets and the long run.
 7. README and the packaged app.
 
 ## When it is finished

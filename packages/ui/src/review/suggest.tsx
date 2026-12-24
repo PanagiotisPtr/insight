@@ -31,7 +31,6 @@ export function Suggest({ path, storageKey, original, saved, onSave }: { path: s
   const [text, setText] = useText(storageKey, start);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
-  const same = text === start;
   const save = async () => {
     setBusy(true);
     if (await onSave(suggestionsFrom(original, text))) setText('');
@@ -39,6 +38,7 @@ export function Suggest({ path, storageKey, original, saved, onSave }: { path: s
   };
   // An emptied store falls back to the saved suggestions.
   const shown = text === '' && start !== '' ? start : text;
+  const same = shown === start;
   return (
     <div className={css.suggest}>
       <div className={css.editor}>
@@ -46,7 +46,7 @@ export function Suggest({ path, storageKey, original, saved, onSave }: { path: s
         <textarea ref={area} aria-label={`Edit ${path}`} spellCheck={false} wrap="off" value={shown} rows={split(shown).length + 1} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Tab' && !e.shiftKey && !e.altKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); } if (e.key === 'Escape') { e.preventDefault(); area.current?.blur(); } }} />
       </div>
-      <div className={css.editFoot}><span>{saved.length && same ? 'Saved as a draft. It posts when you submit your review.' : 'Your edit is a suggestion. The author decides whether to apply it.'}</span><Button kind="main" disabled={busy || same || shown === start} onClick={() => void save()}>Add as draft suggestion</Button></div>
+      <div className={css.editFoot}><span>{saved.length && same ? 'Saved as a draft. It posts when you submit your review.' : 'Your edit is a suggestion. The author decides whether to apply it.'}</span><Button kind="main" disabled={busy || same} onClick={() => void save()}>Add as draft suggestion</Button></div>
     </div>
   );
 }

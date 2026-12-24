@@ -45,7 +45,7 @@ export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenF
   const viewed = files.reduce((n, f) => n + (f.viewed ? 1 : 0), 0);
   return (
     <nav className={css.tree} aria-label="Changed files">
-      <div className={css.treeTop}><span>{viewed.toLocaleString('en')} of {files.length.toLocaleString('en')} viewed</span><button type="button" onClick={onOpenFile} aria-label="Open a file by name" title="Open a file by name"><Icon name="search" size={13} width={1.6} /><kbd>⌘P</kbd></button></div>
+      <div className={css.treeTop}><span>{viewed.toLocaleString('en')} of {files.length.toLocaleString('en')} viewed</span><button type="button" onClick={onOpenFile} aria-label="Open a file by name ⌘P" title="Open a file by name"><Icon name="search" size={13} width={1.6} /><kbd>⌘P</kbd></button></div>
       <div className={css.treeList} ref={scroll}>
         <div style={{ height: list.getTotalSize(), position: 'relative' }}>
           {list.getVirtualItems().map((v) => {

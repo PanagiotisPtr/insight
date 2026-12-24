@@ -1,0 +1,186 @@
+import { execFileSync } from 'node:child_process';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Insight } from './app.ts';
+
+const RETRY = 'Retry webhook deliveries';
+
+/** Every process that belongs to this copy of the app. */
+function family(i: Insight) {
+  const all = execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/));
+  const ids = [String(i.app.process().pid)];
+  for (let n = 0; n < ids.length; n++) for (const [pid, parent] of all) if (parent === ids[n]) ids.push(pid!);
+  return ids;
+}
+
+test('settings apply at once and survive a restart', async ({ insight: i }) => {
+  await i.ready();
+  await i.menu('Settings…');
+  const root = { get page() { return i.page.locator('html'); } };
+  await i.page.getByRole('button', { name: 'Large', exact: true }).click();
+  await expect(root.page).toHaveAttribute('data-code', 'large');
+  await i.page.getByRole('button', { name: 'Relaxed', exact: true }).click();
+  await i.page.getByRole('button', { name: 'Blue and orange' }).click();
+  await i.page.getByRole('button', { name: 'Mint' }).click();
+  await i.page.getByLabel('Ask AI', { exact: true }).selectOption('bottom');
+  await i.page.getByLabel('Activity', { exact: true }).selectOption('hidden');
+  await i.page.getByRole('switch', { name: /AI review/ }).click();
+  await i.restart();
+  await i.ready();
+  await expect(root.page).toHaveAttribute('data-code', 'large');
+  await expect(root.page).toHaveAttribute('data-density', 'relaxed');
+  await expect(root.page).toHaveAttribute('data-diff', 'blue-orange');
+  await i.openPull(RETRY, 'retry.ts');
+  await expect(i.page.getByRole('complementary', { name: 'Bottom panel' }).getByRole('textbox', { name: 'Ask about this pull request' })).toBeVisible();
+  await expect(i.button('Activity')).toHaveCount(0);
+  await expect(i.page.getByRole('article', { name: 'ai annotation' })).toHaveCount(0);
+  await i.menu('Settings…');
+  await i.button('Reset to defaults').click();
+  await expect(root.page).toHaveAttribute('data-code', 'medium');
+});
+
+for (const w of [1440, 720, 400]) test(`no serious accessibility problem on any screen, ${w} wide`, async ({ insight: i }) => {
+  const check = async (what: string) => {
+  await i.page.waitForTimeout(350);
+    const { violations } = await new AxeBuilder({ page: i.page }).setLegacyMode(true).analyze();
+    const bad = violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.any[0]?.message ?? ''}`).join(' | ')}`);
+    expect.soft(bad, what).toEqual([]);
+  };
+  await i.ready();
+  await i.size(w, 900);
+  await check(`inbox ${w}`);
+  await i.search();
+  await check(`search ${w}`);
+  await i.page.keyboard.type('retry');
+  await check(`results ${w}`);
+  await i.page.keyboard.press('Escape');
+  await i.openPull(RETRY);
+  await i.menu('Open File…');
+  await expect(i.page.getByRole('combobox')).toBeFocused();
+  await i.page.keyboard.type('retry.ts');
+  await check(`open file ${w}`);
+  await i.page.keyboard.press('Enter');
+  await expect(i.page.getByRole('article').first()).toBeVisible();
+  await check(`review ${w}`);
+  await i.menu('Split');
+  await i.find('delivery');
+  await check(`split and find ${w}`);
+  await i.page.keyboard.press('Escape');
+  await i.menu('Unified');
+  await i.button(/^Submit review/).click();
+  await check(`submit ${w}`);
+  await i.page.keyboard.press('Escape');
+  if (w < 1100) await i.button('Ask AI, threads and activity').click();
+  await i.button(/^Threads/).click();
+  await check(`threads ${w}`);
+  if (w < 1100) await i.page.keyboard.press('Escape');
+  await i.button(/^Walkthrough/).click();
+  await expect(i.page.getByRole('link', { name: 'retry.ts:21-24' })).toBeVisible();
+  await check(`walkthrough ${w}`);
+  await i.menu('Settings…');
+  await check(`settings ${w}`);
+});
+
+test('reduced motion is respected', async ({ insight: i }) => {
+  await i.ready();
+  await i.page.emulateMedia({ reducedMotion: 'reduce' });
+  for (let n = 5; n > 0; n--) { await expect(i.page.getByRole('listitem')).toHaveCount(n); await i.page.keyboard.press('e'); }
+  await expect(i.page.getByText('You’re all caught up')).toBeVisible();
+  const moving = await i.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number(a.effect?.getComputedTiming().duration) > 20).length);
+  expect(moving).toBe(0);
+});
+
+test('Dock badge and notifications outside the window', async ({ insight: i }) => {
+  await i.ready();
+  await expect.poll(async () => (await i.shown()).badge).toBe(5);
+  await i.page.keyboard.press('e');
+  await expect.poll(async () => (await i.shown()).badge).toBe(4);
+  await i.do('mention');
+  await expect.poll(async () => (await i.shown()).notifications.length).toBe(1);
+  expect((await i.shown()).notifications[0]!.body).toContain('@sam is ten minutes');
+});
+
+test('the window returns where it was, and stays usable after closing', async ({ insight: i }) => {
+  await i.ready();
+  const bounds = () => i.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getNormalBounds());
+  await i.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setBounds({ x: 120, y: 90, width: 900, height: 700 }));
+  await i.page.waitForTimeout(600);
+  const before = await bounds();
+  const size = i.size;
+  i.size = async () => {};
+  await i.restart();
+  i.size = size;
+  expect(await bounds()).toEqual(before);
+});
+
+test('links open in the browser, and the window itself goes nowhere', async ({ insight: i }) => {
+  await i.ready();
+  const r = await i.page.evaluate(async () => {
+    const outside = await fetch('https://example.com').then(() => 'reached', () => 'blocked');
+    const code = await import('data:text/javascript,export default 1' as string).then(() => 'ran', () => 'blocked');
+    return { outside, code, node: typeof (globalThis as { require?: unknown }).require, opened: window.open('https://example.com') };
+  });
+  expect(r).toEqual({ outside: 'blocked', code: 'blocked', node: 'undefined', opened: null });
+  i.complaints = i.complaints.filter((c) => !/example\.com|data:text/.test(c));
+});
+
+test('no process of the app talks to anything but this Mac', async ({ insight: i }) => {
+  await i.ready();
+  await i.openPull(RETRY, 'retry.ts');
+  await i.search('retry');
+  const outside = new Set<string>();
+  for (let n = 0; n < 12; n++) {
+    let out = '';
+    try { out = execFileSync('lsof', ['-nP', '-a', '-i', '-p', family(i).join(',')], { encoding: 'utf8' }); } catch (e) { out = (e as { stdout?: string }).stdout ?? ''; }
+    for (const l of out.split('\n').slice(1).filter(Boolean)) {
+      const name = l.split(/\s+/).slice(8).join(' ');
+      if (!name.split('->').every((x) => /^(127\.0\.0\.1|\[::1\]):/.test(x))) outside.add(l);
+    }
+    await i.page.waitForTimeout(250);
+  }
+  expect([...outside]).toEqual([]);
+});
+
+test('closing the app leaves no process behind', async ({ insight: i }) => {
+  await i.ready();
+  const ids = family(i);
+  expect(ids.length).toBeGreaterThan(4);
+  await i.stop();
+  const left = () => ids.filter((p) => { try { process.kill(Number(p), 0); return true; } catch { return false; } });
+  await expect.poll(left).toEqual([]);
+  await i.start();
+});
+
+test('Demo Controls shows what the client received', async ({ insight: i }) => {
+  await i.ready();
+  const [w] = await Promise.all([i.app.waitForEvent('window'), i.menu('Demo Controls')]);
+  await expect(w.getByText('Submit a review, and it shows up here')).toBeVisible();
+  await i.openPull(RETRY, 'retry.ts');
+  await i.comment(17, 'Seen by the client');
+  await i.submit({ approve: true });
+  await expect(w.getByText('Seen by the client').first()).toBeVisible();
+  await w.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(i.page.getByRole('textbox', { name: 'Ask about this pull request' })).toBeDisabled();
+});
+
+test('starting the demo again brings everything back', async ({ insight: i }) => {
+  await i.ready();
+  await i.page.keyboard.press('e');
+  await expect(i.page.getByRole('listitem')).toHaveCount(4);
+  await i.menu('Start the Demo Again');
+  await expect(i.page.getByRole('listitem')).toHaveCount(5, { timeout: 15_000 });
+});
+
+test.describe('the first start', () => {
+  test.use({ args: [] });
+  test('offers the demo or a client, and explains a client that does not work', async ({ insight: i }) => {
+    await expect(i.page.getByRole('heading', { name: 'Welcome to Insight' })).toBeVisible();
+    await i.button('Choose a client').click();
+    await i.page.getByRole('textbox').fill('/nowhere/client --flag');
+    await i.page.keyboard.press('Enter');
+    await expect(i.button('Client offline')).toBeVisible({ timeout: 15_000 });
+    await expect(i.page.getByText('The client is not running')).toBeVisible();
+    await i.button('Client settings').click();
+    await i.page.getByRole('button', { name: 'Use the demo' }).click();
+    await i.ready();
+  });
+});

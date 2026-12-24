@@ -18,6 +18,14 @@ export type DiffHandle = {
   scroller(): HTMLElement | null;
 };
 type Meta = Spot;
+/** The library draws these as plain boxes, so they get a name and work by keyboard here. */
+export function nameExpanders(box: HTMLElement) {
+  for (const root of shadows(box)) for (const b of root.querySelectorAll<HTMLElement>('[data-expand-button]:not([aria-label])')) {
+    b.setAttribute('aria-label', b.hasAttribute('data-expand-up') ? 'Show lines above' : b.hasAttribute('data-expand-down') ? 'Show lines below' : 'Show more lines');
+    b.tabIndex = 0;
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); b.click(); } });
+  }
+}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const scrolls = new Map<string, number>();
 
@@ -51,7 +59,7 @@ export function Diff({ pull, revision, file, patch, whole, settings, split, wrap
   const draw = useRef(0);
   const repaint = useCallback(() => {
     cancelAnimationFrame(draw.current);
-    if (box.current) paint(box.current, latest.current);
+    if (box.current) { nameExpanders(box.current); paint(box.current, latest.current); }
   }, []);
   useLayoutEffect(repaint, [marks, repaint]);
   useEffect(() => () => { cancelAnimationFrame(draw.current); unpaint(); }, []);
@@ -113,7 +121,12 @@ export function Diff({ pull, revision, file, patch, whole, settings, split, wrap
     return () => el.removeEventListener('pointermove', onMove);
   }, [onMove]);
   // Every file opens where you left it.
-  useLayoutEffect(() => { const el = box.current; if (el) el.scrollTop = scrolls.get(id) ?? 0; }, [id]);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el) el.scrollTop = scrolls.get(id) ?? 0;
+    // A scroll that is still moving belongs to the file it was started in.
+    return () => { if (el) view.current?.scrollTo({ type: 'position', position: el.scrollTop, behavior: 'instant' }); };
+  }, [id]);
 
   if (!fileDiff) return <p className={css.plain}>This change cannot be shown.</p>;
   return (

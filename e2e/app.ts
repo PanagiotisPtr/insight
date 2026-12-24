@@ -1,0 +1,141 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron, expect, test as base, type ElectronApplication, type Locator, type Page } from '@playwright/test';
+import { Control } from '../packages/mock-client/src/control.ts';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const require = createRequire(import.meta.url);
+type Shown = { badge: number; notifications: { title: string; body: string }[]; links: string[] };
+
+/** One running copy of Insight, and the things a person would do with it. */
+export class Insight {
+  app!: ElectronApplication;
+  page!: Page;
+  control!: Control;
+  /** Everything the window complained about. A test fails when this is not empty. */
+  complaints: string[] = [];
+  readonly data: string;
+  private env: Record<string, string>;
+  private args: string[];
+  constructor(data: string, env: Record<string, string>, args: string[]) { this.data = data; this.env = env; this.args = args; }
+
+  async start() {
+    const packed = process.env.INSIGHT_APP;
+    this.app = await _electron.launch({
+      executablePath: packed ? join(packed, 'Contents/MacOS/Insight') : require('electron') as unknown as string,
+      args: [...(packed ? [] : [join(root, 'dist/app')]), ...this.args],
+      env: { ...process.env as Record<string, string>, INSIGHT_DATA: this.data, INSIGHT_TEST: '1', MOCK_SPEED: '0.15', ...this.env },
+    });
+    this.page = await this.app.firstWindow();
+    this.page.setDefaultTimeout(5000);
+    this.page.on('pageerror', (e) => this.complaints.push(e.stack ?? e.message));
+    this.page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') this.complaints.push(m.text()); });
+    // The real pointer of this Mac may rest on the window.
+    await this.app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) w.setIgnoreMouseEvents(true); });
+    await this.size(1440, 900);
+    this.control = new Control(join(tmpdir(), `insight-${createHash('sha1').update(this.data).digest('hex').slice(0, 12)}.sock`));
+  }
+  async stop() { this.control.close(); await this.app.close(); }
+  async restart() { await this.stop(); await this.start(); }
+
+  size(w: number, h: number) {
+    return this.app.evaluate(({ BrowserWindow }, [w, h]) => { BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!); }, [w, h]);
+  }
+  /** Presses a button in Demo Controls. */
+  async do(action: string, value?: string) {
+    await expect.poll(() => this.control.connected, { timeout: 10_000 }).toBe(true);
+    return this.control.do(action, value);
+  }
+  /** Picks a menu item, as its shortcut would. */
+  menu(label: string) {
+    return this.app.evaluate(({ Menu }, label) => {
+      for (const top of Menu.getApplicationMenu()!.items) for (const i of top.submenu?.items ?? []) if (i.label === label) return void i.click();
+      throw new Error(`No menu item ${label}`);
+    }, label);
+  }
+  shown(): Promise<Shown> { return this.app.evaluate(() => (globalThis as unknown as { shown: Shown }).shown); }
+
+  button(name: string | RegExp, o: { exact?: boolean } = {}) { return this.page.getByRole('button', { name, ...o }); }
+  row(title: string | RegExp) { return this.page.getByRole('listitem').filter({ hasText: title }); }
+  selected() { return this.page.locator('[data-row][data-on="true"] a'); }
+  async ready() {
+    await expect(this.button('Live updates on')).toBeVisible({ timeout: 15_000 });
+    await expect(this.row('Retry webhook deliveries')).toBeVisible();
+  }
+  /** Cmd J, and then typing. */
+  async search(text = '') {
+    await this.menu('Search…');
+    await expect(this.page.getByRole('combobox')).toBeFocused();
+    if (text) await this.page.keyboard.type(text);
+  }
+  async find(text: string) {
+    await this.menu('Find in the Diff…');
+    await expect(this.page.getByRole('textbox', { name: 'Find' })).toBeFocused();
+    await this.page.keyboard.type(text);
+  }
+  async openPull(title: string, file?: string) {
+    await this.row(title).getByRole('link').click();
+    if (file) await this.openFile(file);
+  }
+  async openFile(name: string) {
+    await this.button(name, { exact: true }).click();
+    await expect(this.button(name, { exact: true })).toHaveAttribute('aria-current', 'true');
+    await expect(this.page.locator('diffs-container')).toBeVisible();
+  }
+  /** One line of code. */
+  line(n: number, side: 'new' | 'old' = 'new'): Locator {
+    return this.page.locator(side === 'new' ? `[data-line="${n}"]:not([data-line-type="change-deletion"])` : `[data-line="${n}"][data-line-type="change-deletion"]`).first();
+  }
+  number(n: number): Locator { return this.page.locator(`[data-column-number="${n}"]:not([data-line-type="change-deletion"])`).first(); }
+  async comment(n: number, text: string) {
+    await this.number(n).click();
+    await this.page.getByLabel('Comment on this line').and(this.page.locator('textarea')).fill(text);
+    await this.page.keyboard.press('Meta+Enter');
+    await expect(this.page.getByRole('article', { name: 'Your draft' }).filter({ hasText: text })).toBeVisible();
+  }
+  /** Where a word is on screen. */
+  async word(n: number, word: string) {
+    return this.line(n).evaluate((el, word) => {
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+        const i = t.data.indexOf(word);
+        if (i < 0) continue;
+        const r = document.createRange();
+        r.setStart(t, i); r.setEnd(t, i + word.length);
+        const b = r.getBoundingClientRect();
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+      }
+      throw new Error(`No ${word} on that line`);
+    }, word);
+  }
+  async view(name: 'Unified' | 'Split' | 'Suggest edit') { await this.button(/^View: /).click(); await this.page.getByRole('menuitemradio', { name }).click(); }
+  async comments(name: 'All comments' | 'Unresolved' | 'No comments') { await this.button(/^Comments: /).click(); await this.page.getByRole('menuitemradio', { name }).click(); }
+  async submit(o: { approve?: boolean; summary?: string } = {}) {
+    if (o.approve) await this.button('Approve', { exact: true }).click();
+    await this.button(/^Submit review/).click();
+    const panel = this.page.getByRole('dialog', { name: 'Submit review' });
+    if (o.summary) await panel.getByLabel('Review summary').fill(o.summary);
+    await panel.getByRole('button', { name: /^Submit/ }).click();
+    return panel;
+  }
+}
+
+export const test = base.extend<{ env: Record<string, string>; args: string[]; insight: Insight }>({
+  env: [{}, { option: true }],
+  args: [['--demo'], { option: true }],
+  insight: async ({ env, args }, use, info) => {
+    const data = await realpath(await mkdtemp(join(tmpdir(), 'insight-e2e-')));
+    const insight = new Insight(data, env, args);
+    await insight.start();
+    await use(insight);
+    if (info.status !== info.expectedStatus) await insight.page.screenshot({ path: info.outputPath('failed.png'), scale: 'css' }).catch(() => {});
+    await insight.stop();
+    await rm(data, { recursive: true, force: true });
+    expect(insight.complaints, 'Errors in the window').toEqual([]);
+  },
+});
+export { expect };

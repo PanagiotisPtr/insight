@@ -1,7 +1,10 @@
-import { keepPreviousData, QueryClient, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, notifyManager, QueryClient, useQuery } from '@tanstack/react-query';
 import type { ActionInput, ActionName, ActionResult, Filter, PullDetail, ViewId } from '@insight/engine';
 import { call, onEvents, onFresh } from './engine.ts';
 import { notify } from './toasts.tsx';
+
+// Shows changes before the next frame is drawn, so that a click never flickers back.
+notifyManager.setScheduler(queueMicrotask);
 
 /** Data is always right until an event says that it changed. */
 export const cache = new QueryClient({
@@ -31,7 +34,10 @@ onEvents((events) => {
   for (const e of events) {
     if (e.type === 'boot') once('boot');
     else if (e.type === 'inbox') { once('inbox'); once('boot'); once('search'); }
-    else if (e.type === 'pull') {
+    else if (e.type === 'search') {
+      once('search');
+      void cache.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'inbox' && !!(q.queryKey[1] as { filter?: Filter }).filter?.text });
+    } else if (e.type === 'pull') {
       once('pull', e.id);
       once('preview', e.id);
       if (e.what === 'files') once('patches', e.id);

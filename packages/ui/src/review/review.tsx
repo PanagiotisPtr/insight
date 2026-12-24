@@ -161,12 +161,23 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
 
   // ---- Updates that wait ----
 
-  const anchor = useRef<{ side: Spot['side']; line: number; text: string; offset: number } | null>(null);
+  const anchor = useRef<{ side: Spot['side']; line: number; text: string; y: number } | null>(null);
+  // The bar takes its room from the code that has scrolled past, so the lines on screen stay where they are.
+  const bar = useRef<HTMLButtonElement>(null);
+  const told = news !== null && !edit;
+  useLayoutEffect(() => {
+    const code = diff.current?.scroller();
+    const h = bar.current?.offsetHeight;
+    if (!code || !h) return;
+    code.scrollTop += h;
+    return () => { code.scrollTop -= h; };
+  }, [told, path]);
   const reveal = () => {
     if (news?.push) {
       const top = diff.current?.top();
       const text = top ? textAt(lines, top) : undefined;
-      if (top && text !== undefined) anchor.current = { ...top, text };
+      const from = diff.current?.scroller()?.getBoundingClientRect().top;
+      if (top && from !== undefined && text !== undefined) anchor.current = { side: top.side, line: top.line, y: from + top.offset, text };
     }
     if (show === 'none' && !news?.push) setShow('unresolved');
     const first = news?.first;
@@ -183,7 +194,10 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     anchor.current = null;
     if (!a) return;
     const line = sameLine(lines, a.side, a.text, a.line);
-    const back = () => { if (line !== null) diff.current?.restore({ side: a.side, line, offset: a.offset }); };
+    const back = () => {
+      const from = diff.current?.scroller()?.getBoundingClientRect().top;
+      if (line !== null && from !== undefined) diff.current?.restore({ side: a.side, line, offset: a.y - from });
+    };
     back();
     requestAnimationFrame(back);
   }, [revision]);
@@ -207,8 +221,8 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
     for (const d of detail.drafts) {
       if (d.type !== 'comment' || d.path !== path) continue;
       // Drafts already moved to their place in the new version, but the old one is still on screen.
-      const line = stale && d.line && d.lineText !== undefined ? sameLine(lines, d.side, d.lineText, d.line) ?? d.line : d.line;
-      put({ side: d.side, line: d.outdated ? 0 : line ?? 0 }, (p) => p.drafts.push(d));
+      const held = stale && d.line && d.lineText !== undefined ? sameLine(lines, d.side, d.lineText, d.line) : null;
+      put({ side: d.side, line: held ?? (d.outdated ? 0 : d.line ?? 0) }, (p) => p.drafts.push(d));
     }
     for (const [key, e] of [...at]) if (!inDiff.has(key)) { at.delete(key); outside.push(e); }
     return { at, outside: outside.sort((a, b) => a.spot.line - b.spot.line) };
@@ -325,7 +339,10 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   };
   useEffect(() => () => { run.current = null; }, [run]);
   const pickFile = useCallback((p: string) => { setDrawer(null); setPath(p); setEdit(false); }, [setPath]);
-  const setViewed = useCallback((p: string, viewed: boolean) => void actNow(id, (d) => ({ ...d, files: d.files && d.files.map((f) => (f.path === p ? { ...f, viewed } : f)) }), 'setViewed', { id, path: p, viewed }), [id]);
+  const setViewed = useCallback((p: string, viewed: boolean) => {
+    if (viewed && stale && freshPatches?.files.find((f) => f.path === p)?.patch !== patchOf.get(p)) return notify({ tone: 'warn', title: 'That file just changed', text: 'Show the new changes before you mark it as viewed.' });
+    void actNow(id, (d) => ({ ...d, files: d.files && d.files.map((f) => (f.path === p ? { ...f, viewed } : f)) }), 'setViewed', { id, path: p, viewed });
+  }, [id, stale, freshPatches, patchOf]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || dialogOpen() || e.defaultPrevented) return;
@@ -433,7 +450,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
               {inPlace('left').length > 0 && <button type="button" className={`${css.tgl} ${css.forLeft}`} aria-label={label(inPlace('left')[0]!)} onClick={() => setDrawer('left')}><Icon name="folder" width={1.2} /><span className={css.lbl}>{label(inPlace('left')[0]!)}</span></button>}
               <span className={`${css.path} cut`} title={file?.previousPath ? `Was ${file.previousPath}` : path ?? ''}>{path}</span>
               {file && <div className={css.barEnd}><span className={css.size}><b>+{file.additions}</b> <i>−{file.deletions}</i></span>
-                <button type="button" className={css.mini} aria-label="Find in the diff" title="Find in the diff" onClick={openFind}><Icon name="search" size={13} width={1.6} /><kbd>⌘F</kbd></button>
+                <button type="button" className={css.mini} aria-label="Find in the diff ⌘F" title="Find in the diff" onClick={openFind}><Icon name="search" size={13} width={1.6} /><kbd>⌘F</kbd></button>
                 {inPlace('right').length > 0 && <button type="button" className={`${css.tgl} ${css.forRight}`} aria-label="Ask AI, threads and activity" onClick={() => setDrawer('right')}><Icon name="spark" width={1.3} /><span className={css.lbl}>{label(inPlace('right')[0]!)}</span></button>}</div>}
             </div>
             {find && !edit && (
@@ -448,7 +465,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
                 <button type="button" className={css.doneBtn} onClick={closeFind}>Done</button>
               </div>
             )}
-            {news && !edit && <button type="button" className={css.news} onClick={reveal}><span role="status">{news.who && <b>{news.who}</b>} {news.what}</span><span>{news.action}</span></button>}
+            {news && !edit && <button type="button" className={css.news} ref={bar} onClick={reveal}><span role="status">{news.who && <b>{news.who}</b>} {news.what}</span><span>{news.action}</span></button>}
             {!file || !path ? <Empty>This pull request changes no files.</Empty>
               : edit ? (contents?.after != null
                 ? <Suggest key={wholeKey} path={path} storageKey={`edit ${id} ${wholeKey}`} original={contents.after} saved={saved.map((d) => d.suggestion)} onSave={async (list) => {
@@ -458,7 +475,7 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
                 }} />
                 : wholeError ? <Empty title="The file could not be loaded"><span>{wholeError}</span><Button onClick={() => setEdit(false)}>Back to the diff</Button></Empty> : <Wait>Getting the file</Wait>)
                 : (
-                  <div className={css.pane} ref={pane} tabIndex={0} role="region" aria-label={`Changes in ${path}. Use the arrow keys to move through the lines, and C to comment.`} onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
+                  <div className={css.pane} data-told={told} ref={pane} tabIndex={0} role="region" aria-label={`Changes in ${path}. Use the arrow keys to move through the lines, and C to comment.`} onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
                     {placed.outside.length > 0 && (
                       <div className={css.outside}>
                         {placed.outside.map((e) => <NotesAt key={spotKey(e.spot)} at={e.at} spot={e.spot} composing={false} where={e.spot.line ? <>On line {e.spot.line}, outside this change. {capabilities.fileContent && patch !== null && <button type="button" onClick={() => showLine(e.spot.line)}>Show the line</button>}</> : 'On this file'} />)}
