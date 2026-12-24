@@ -6,7 +6,7 @@ Where the build stands, what is decided, and what is left. Delete this file when
 
 A complete, fully offline Mac app for code review, laid out like an email inbox. Insight owns the screens, search, data, done marks, saved views, drafts, AI conversations and notifications. A separate **client** program, written by other people, does only outside work: fetching pull requests, sending live updates, AI answers and posting reviews. The client also runs on the Mac. Insight starts it as a child process and talks JSON-RPC over stdin and stdout, like an editor and a language server. We ship a mock client for the demo.
 
-The approved plan, with exit criteria and speed budgets: https://claude.ai/artifact/UmhJ6yYfWbQyaiawGBnbzF
+The approved plan, with exit criteria and speed budgets: [plan.md](plan.md)
 
 Panagiotis wants exceptional speed, flawless UX, and a finished app to test at the end. Work until it is done.
 
@@ -55,6 +55,16 @@ Panagiotis wants exceptional speed, flawless UX, and a finished app to test at t
 5. `packages/conformance`, `docs/client-guide.md` and a minimal client in Python that passes conformance.
 6. End-to-end tests through the real app, screenshots compared with `design/screens`, axe, speed budgets, a long run, and a check that Insight makes no outgoing connections.
 7. README and the packaged app.
+
+## When it is finished
+
+Panagiotis asked for the entire plan, and wants to hear back once everything works and has been verified and tested by hand. So the build is finished when every exit criterion, every budget and all ten demo steps in `plan.md` have passed, with proof.
+
+- Keep `docs/acceptance.md`: one line per criterion, budget and demo step, with pass or fail, how it was checked and on which commit. A criterion that was not checked, or was checked in another way than the plan says, is written down as that. Never tick one from reading the code.
+- Do the ten demo steps yourself in the packaged `.app`, by mouse and by keyboard, at full, half and narrow width. Look at the screenshots. Fix what you find, then go through all ten again on the final build.
+- Test offline by blocking the app's network access, not by turning off Wi-Fi on the Mac. The build session needs the connection.
+- The plan's large pull request has 3,000 files and 100,000 changed lines. `huge()` in the mock client makes 50 files, so change it.
+- The 8-hour run really takes 8 hours. Start it on a build that has passed everything else, and run it again if a later fix touches sync, live updates or the window.
 
 ## Rules
 
