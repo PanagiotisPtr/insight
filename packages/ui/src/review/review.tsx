@@ -11,7 +11,7 @@ import { notify } from '../toasts.tsx';
 import { Diff, step, type DiffHandle } from './diff.tsx';
 import { useHeld } from './hold.ts';
 import { HoverPop, useHover, wordsOf } from './hover.tsx';
-import { countIn, findInLine, forgetTexts, linesOf, Matches, sameLine, spotKey, textAt, warmTexts, wholeLines, type Line, type Match, type Spot } from './lines.ts';
+import { countIn, findInLine, forgetTexts, hasSpot, linesOf, Matches, sameLine, spotKey, textAt, warmTexts, wholeLines, type Line, type Match, type Spot } from './lines.ts';
 import type { Mark, Marks } from './marks.ts';
 import { dropDraft, isResolved, newDraft, NotesAt, RoomContext, type CommentDraft, type Placed, type Room } from './notes.tsx';
 import { OpenFile } from './openfile.tsx';
@@ -103,12 +103,6 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   const contents = path ? whole.get(wholeKey) ?? null : null;
   const full = opened.has(wholeKey) ? contents : null;
   const lines = useMemo(() => (patch === null ? NO_LINES : full?.after ? wholeLines(patch, full.after) : linesOf(patch)), [patch, full]);
-  const inDiff = useMemo(() => {
-    const s = new Set<string>();
-    for (const l of lines) { if (l.old !== null) s.add(`old:${l.old}`); if (l.new !== null) s.add(`new:${l.new}`); }
-    return s;
-  }, [lines]);
-
   /** Gets the whole file, for lines the change does not include. */
   const load = useCallback(async (p: string): Promise<Whole> => {
     const f = files.find((x) => x.path === p);
@@ -139,18 +133,18 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
   const goRef = useCallback((r: FileRef) => goTo(r.path, r.from ? { side: 'new', line: r.from } : null, r.to), [goTo]);
   useEffect(() => {
     if (!goal || goal.path !== path || !file) return;
-    if (!inDiff.has(spotKey(goal.spot)) && !full && capabilities.fileContent && patch !== null) {
+    if (!hasSpot(lines, goal.spot) && !full && capabilities.fileContent && patch !== null) {
       const { n } = goal;
       expand(goal.path).catch((e) => { setGoal((g) => (g?.n === n ? null : g)); notify({ tone: 'bad', title: 'That line could not be shown', text: errorText(e) }); });
       return;
     }
-    if (inDiff.has(spotKey(goal.spot))) {
+    if (hasSpot(lines, goal.spot)) {
       const { spot, to, soft } = goal;
       requestAnimationFrame(() => requestAnimationFrame(() => diff.current?.reveal(spot, soft ? 'smooth' : 'instant')));
       setGlow({ from: spot, to });
     }
     setGoal(null);
-  }, [goal, path, file, inDiff, full, patch, capabilities.fileContent, expand]);
+  }, [goal, path, file, lines, full, patch, capabilities.fileContent, expand]);
   useEffect(() => {
     if (!glow || glow.stay) return;
     const t = setTimeout(() => setGlow(null), 1800);
@@ -227,9 +221,9 @@ function Open({ id, target, visit, boot, nav, run, view, news, showNews, files, 
       const held = stale && d.line && d.lineText !== undefined ? sameLine(lines, d.side, d.lineText, d.line) : null;
       put({ side: d.side, line: held ?? (d.outdated ? 0 : d.line ?? 0) }, (p) => p.drafts.push(d));
     }
-    for (const [key, e] of [...at]) if (!inDiff.has(key)) { at.delete(key); outside.push(e); }
+    for (const [key, e] of [...at]) if (!hasSpot(lines, e.spot)) { at.delete(key); outside.push(e); }
     return { at, outside: outside.sort((a, b) => a.spot.line - b.spot.line) };
-  }, [detail, path, show, hiddenSources, inDiff, lines, stale, unfolded]);
+  }, [detail, path, show, hiddenSources, lines, stale, unfolded]);
   const composing = compose && compose.path === path ? compose : null;
   const spots = useMemo(() => {
     const all = new Map([...placed.at].map(([k, e]) => [k, e.spot]));

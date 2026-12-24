@@ -43,6 +43,20 @@ export const spotOf = (l: Line): Spot => (l.new === null ? { side: 'old', line: 
 export const spotKey = (s: Spot) => `${s.side}:${s.line}`;
 export const textAt = (lines: Line[], s: Spot) => lines.find((l) => (s.side === 'old' ? l.old : l.new) === s.line)?.text;
 
+const present = new WeakMap<Line[], { old: Uint8Array; new: Uint8Array }>();
+/** Whether a line is among these. Made for asking often, also about very long files. */
+export function hasSpot(lines: Line[], s: Spot) {
+  let have = present.get(lines);
+  if (!have) {
+    let top = 0;
+    for (const l of lines) top = Math.max(top, l.old ?? 0, l.new ?? 0);
+    have = { old: new Uint8Array(top + 1), new: new Uint8Array(top + 1) };
+    for (const l of lines) { if (l.old !== null) have.old[l.old] = 1; if (l.new !== null) have.new[l.new] = 1; }
+    present.set(lines, have);
+  }
+  return have[s.side][s.line] === 1;
+}
+
 /** Finds the line nearest to `near` with the same text. */
 export function sameLine(lines: Line[], side: Side, text: string, near: number): number | null {
   let best: number | null = null;
