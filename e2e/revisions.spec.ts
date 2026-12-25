@@ -24,6 +24,8 @@ test('any two revisions, with tree, find, open by name, split and the way back',
   await expect(files(i).getByRole('checkbox')).toHaveCount(2);
   await expect(p.locator('diffs-container')).toBeVisible();
   await i.view('Split');
+  await expect(i.button('View: Split')).toBeVisible();
+  await expect(p.locator('[data-deletions]').first()).toBeAttached();
   await shot(i, 'split');
   await i.view('Unified');
 

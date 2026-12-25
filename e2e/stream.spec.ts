@@ -120,7 +120,11 @@ test.describe('a long answer', () => {
       };
       look();
     });
-    const end = () => at.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+    // As painted: a new observer hears of the size after Insight's own, right before the frame is drawn.
+    const end = () => at.evaluate((el) => new Promise<number>((done) => {
+      const o = new ResizeObserver(() => { o.disconnect(); done(el.scrollHeight - el.scrollTop - el.clientHeight); });
+      o.observe(el);
+    }));
     const height = () => at.evaluate((el) => el.scrollHeight);
     const grows = async () => { const was = await height(); await expect.poll(height, { timeout: 8000 }).toBeGreaterThan(was + 100); };
     await grows();
@@ -150,6 +154,22 @@ test.describe('a long answer', () => {
     expect(await at.evaluate((el) => el.scrollTop)).toBe(top);
     // Back at the bottom it follows again.
     await at.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await grows();
+    expect(await end()).toBeLessThan(30);
+    // Also when words arrive right after the reader got there, before the window hears of the scrolling.
+    await p.mouse.wheel(0, -300);
+    await expect.poll(end).toBeGreaterThan(200);
+    const late = await at.evaluate((el) => new Promise<number>((done) => {
+      // This listener is asked before Insight's own, so the new words are there when Insight hears of the scrolling.
+      document.addEventListener('scroll', () => {
+        const more = document.createElement('div');
+        more.style.height = '150px';
+        el.querySelector('[data-growing]')!.append(more);
+        done(el.scrollHeight - el.scrollTop - el.clientHeight);
+      }, { capture: true, once: true });
+      el.scrollTop = el.scrollHeight;
+    }));
+    expect(late).toBeGreaterThan(100);
     await grows();
     expect(await end()).toBeLessThan(30);
 

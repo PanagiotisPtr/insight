@@ -80,9 +80,10 @@ export function useFollow(box: RefObject<HTMLElement | null>, on = true) {
     const el = box.current;
     if (!el || !on) return;
     const near = () => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-    let stuck = near(), last = el.scrollTop;
-    const pin = () => { if (stuck) { el.scrollTop = el.scrollHeight; last = el.scrollTop; } };
-    const scrolled = () => { if (near()) stuck = true; else if (el.scrollTop < last - 1) stuck = false; last = el.scrollTop; };
+    // The bottom as it was on screen. Words can arrive between scrolling to it and hearing of that.
+    let stuck = near(), last = el.scrollTop, end = el.scrollHeight - el.clientHeight;
+    const pin = () => { if (stuck) { el.scrollTop = el.scrollHeight; last = el.scrollTop; } end = el.scrollHeight - el.clientHeight; };
+    const scrolled = () => { if (near() || el.scrollTop > end - 24) stuck = true; else if (el.scrollTop < last - 1) stuck = false; last = el.scrollTop; };
     const sizes = new ResizeObserver(pin);
     const watch = () => { sizes.disconnect(); sizes.observe(el); for (const c of el.children) sizes.observe(c); };
     const children = new MutationObserver(watch);
