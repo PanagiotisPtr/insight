@@ -84,8 +84,8 @@ The capabilities are `ai`, `walkthrough.generate`, `hover`, `fileContent`, `revi
 | `file/content` | Insight to client | Full file text, for expanding unchanged lines and suggesting edits |
 | `review/submit` | Insight to client | The whole review: decision, summary, comments, replies, suggestions and resolved threads |
 | `review/status` | Insight to client | What happened to a submission whose answer was lost |
-| `ai/send` | Insight to client | A conversation plus its context. Text streams back through `$/progress` |
-| `walkthrough/generate` | Insight to client | Returns markdown, with progress |
+| `ai/send` | Insight to client | A conversation plus its context. The client streams its status and the text of the answer back through `$/progress` |
+| `walkthrough/generate` | Insight to client | Returns markdown, streamed in the same way |
 | `hover/get` | Insight to client | A card for a position in a file, or nothing |
 | `pullRequest/refresh` | Insight to client | Asks for the newest state of one pull request, because the reviewer just opened it. The client answers with whatever it has, and Insight keeps its stored value for anything left out |
 | `revisions/summarize` | Insight to client | An AI summary of what changed between two revisions, streamed |
@@ -157,6 +157,12 @@ The [approved mockups](https://claude.ai/artifact/VEBp4mvXwVvx7uKoWbvFL2) define
 - Drafts survive a reload, a crash and a new push. If their line is gone, they stay visible and are marked outdated.
 - A live update never moves the code you are reading. A bar says what arrived, and you choose when to show it.
 - A file marked viewed becomes unviewed only if its own patch changes.
+
+### AI answers
+
+- Chat answers, walkthroughs and revision summaries appear word by word, as the client sends them.
+- From the moment you ask until the first words arrive, Insight shows that it is waiting or that the AI is thinking. The client can say what it is doing, such as “Reading retry.ts”. The sign comes back when an answer pauses halfway, and shows the time after a long silence.
+- You can stop an answer at any point and keep what has arrived. An answer continues while you look at another file or pull request.
 
 ### Revisions and approvals
 
@@ -254,7 +260,7 @@ Build throwaway versions of the diff view, search and client connection, and mea
 - [ ] A two-hour run with constant live updates (shortened from 8 hours on December 25) shows no errors and no steady memory growth.
 - [ ] No known bug remains that loses data, blocks a journey or is visible in the demo.
 
-### 10. Revisions, refresh and loading states
+### 10. Revisions, refresh, loading states and AI streaming
 
 Added on December 25 at Panagiotis's request.
 
@@ -265,6 +271,8 @@ Added on December 25 at Panagiotis's request.
 - [ ] A new revision turns every approval back to pending, in the inbox, the open review, search and saved views, also when it arrives while the review is open, while Insight is closed or while an approval is being submitted.
 - [ ] Opening a pull request refreshes it. With a slow, failing or offline client, the stored version stays readable and Insight says how old it is. An answer with only some of the fields changes only those.
 - [ ] Every screen has a skeleton that matches its final layout, and nothing jumps when the data arrives. Demo Controls can slow the client down, so these states can be seen.
+- [ ] Chat answers, “Ask about this”, walkthroughs and revision summaries stream from the client. Half-finished Markdown never flickers, and the view follows the text only while you are at the bottom.
+- [ ] Waiting, thinking, writing, paused, stopped and failed each look different, in the chat, below a comment, in a walkthrough and in a summary. Demo Controls can make the AI think for longer, pause halfway and fail halfway.
 - [ ] Tests, conformance rules, the client guide, the Python client and the speed budgets cover all of the above.
 
 ## Final acceptance
@@ -283,6 +291,7 @@ These are targets to be measured, not results. The test data is 5,000 pull reque
 | Change received from the client to visible | 250 ms |
 | Open the app | 1.5 seconds to a usable inbox |
 | Open a comparison between two revisions already loaded | 150 ms to readable code |
+| Piece of an AI answer received from the client to visible | 100 ms |
 
 ### The demo you will test
 

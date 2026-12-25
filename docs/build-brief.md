@@ -72,7 +72,7 @@ Panagiotis asked for the entire plan, and wants to hear back once everything wor
 - Commit and push to `main` often. No pull requests unless Panagiotis asks.
 - Keep Panagiotis's name, email and project out of anything sent to outside services.
 
-## Milestone 10: revisions, refresh and loading states
+## Milestone 10: revisions, refresh, loading states and AI streaming
 
 Panagiotis's words, December 25: "PRs can have revisions and we need to also diff between revisions. We also need to be able to generate AI summaries of what changed between revisions. Also everything is instant now, I don't know if you have skeleton loading states but if not you should add those. Also when a PR is opened it should refresh. If a PR was approved but then a new revision was added then it should go back to pending. All of this should work well."
 
@@ -95,5 +95,15 @@ The rules and exit criteria are in `plan.md`. This is the suggested design. Chan
 **Window.** A revision menu beside the View menu, in the same style: All changes, Since your last review, and a choice of any two. The header says what is being compared, and one click leads back to all changes. The summary sits above the code in a comparison, with Generate, Stop and Try again. The inbox reason says "Changed since you approved", and the preview and review show whose approval is out of date. After a push, the live update bar offers "Show what changed".
 
 **Skeletons.** Inbox rows, counts, preview, file tree, code, comments panel, AI, walkthrough, search and settings that wait for the client. Same sizes as the real content, a quiet shimmer, none with reduced motion, shown only after 100 ms and then for long enough not to flicker. Screen readers hear "Loading" once. Demo Controls gets a "Slow client" switch.
+
+**AI streaming.** Panagiotis's words, December 25: "For AI responses I want proper streaming for the answers from the client and some indication when it's thinking / we're waiting." Chat already appends pieces and shows "Thinking" until the first one. What is missing:
+
+- `$/progress` says what it carries: `kind: "status"` with a short text that replaces the previous status, such as "Reading retry.ts", or `kind: "text"` with the next piece of the answer. An empty status text means just "Thinking". The same rules hold for `ai/send`, `walkthrough/generate` and `revisions/summarize`, so a walkthrough streams its text as well. The result still holds the whole text and replaces the pieces.
+- States to show: waiting (asked, nothing heard from the client yet), thinking (the client sent a status), writing, paused (nothing new for about a second in the middle of an answer), stopped and failed. After about ten seconds of silence, add the elapsed time. Stop works in all of them and keeps the text that arrived. A stopped or failed answer offers Try again.
+- No request that streams may fail on a fixed total time. Only silence counts, status messages count as a sign of life, and the client guide says how often to send one.
+- Send pieces to the window at most once per frame, and only what is new. A long answer must not get slower as it grows, so parse and draw only the last block again. Unfinished Markdown (an open code fence, half a link, half a table) must not flicker or show its raw characters.
+- The view follows the text only while the reader is at the bottom. Text selection survives while words arrive. The answer goes on when the panel, the review or the window is closed, and is there on return. When the client or the engine dies halfway, the text stays, marked as failed.
+- Screen readers hear that an answer started and that it is finished, not every word. Reduced motion gets a still sign.
+- The mock client streams in pieces of uneven size with a visible thinking phase and statuses. Demo Controls gets "Think longer", "Pause halfway" and "Fail halfway".
 
 **Watch out for:** drafts and threads on lines that exist in only one of the two revisions, a revision that arrives while a comparison or summary is open, files renamed between revisions, very large comparisons, force pushes that remove a revision, and a pull request with a single revision, where the menu has nothing to compare.
