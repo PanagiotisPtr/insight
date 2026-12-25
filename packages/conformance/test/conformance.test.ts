@@ -9,7 +9,7 @@ const file = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const failed = (r: Result[]) => r.filter((x) => x.status === 'fail').map((x) => x.rule);
 const broken = async (how: string) => conformance(
   { file: process.execPath, args: [file('./broken.ts')] },
-  { submitTo: 'r#1', patience: 2500, env: { BREAK: how, STORE: join(await mkdtemp(join(tmpdir(), 'conformance-')), 'state.json') } },
+  { submitTo: 'r#1', patience: 2500, silence: 1500, env: { BREAK: how, STORE: join(await mkdtemp(join(tmpdir(), 'conformance-')), 'state.json') } },
 );
 
 describe.concurrent('conformance', () => {
@@ -47,6 +47,10 @@ describe.concurrent('conformance', () => {
     ['erase', 'references', /"r#8", which was not sent/],
     ['older', 'refresh', /older than what the client sent/],
     ['token', 'ai', /token "mine"/],
+    ['kindless', 'schema', /progress: .*kind/],
+    ['leak', 'ai', /do not add up to the answer.*character 1/],
+    ['again', 'ai', /only the new words/],
+    ['quiet', 'ai', /said nothing for 2 seconds/],
     ['forget', 'status', /has the state "unknown"/],
     ['lost', 'lost-cursor', /has to say "snapshot"/],
     ['endless', 'snapshot', /snapshotComplete/],

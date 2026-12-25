@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Boot, ChatMessage, Draft, DraftData, Person, PullDetail, Side, SourceAnnotation, Suggestion, Thread } from '@insight/engine';
 import { ago, AiMark, Avatar, Button, Icon } from '../bits.tsx';
+import { AiText, useFollow } from '../ai.tsx';
 import { act, actNow } from '../data.ts';
 import { Md, type FileRef } from '../md.tsx';
-import { ProseBones } from '../skeleton.tsx';
 import { dedent, type Spot } from './lines.ts';
 import css from './notes.module.css';
 import { useText } from './text.ts';
@@ -230,11 +230,10 @@ function NoteChat({ chat, quote, at, onUse }: { chat: string; quote: string; at:
   const card = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const size = messages.length;
-  const words = messages.at(-1)?.text.length ?? 0;
   useEffect(() => { input.current?.focus({ preventScroll: true }); }, []);
   // The newest words stay in view, and so does the whole card when it grows.
-  useLayoutEffect(() => { const l = list.current; if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 160) l.scrollTop = l.scrollHeight; }, [words]);
   useLayoutEffect(() => { const l = list.current; if (l) l.scrollTop = l.scrollHeight; requestAnimationFrame(() => card.current?.scrollIntoView({ block: 'nearest' })); }, [size, tall]);
+  useFollow(list, size > 0);
   const context = { path: at.path, side: at.side, ...(at.line ? { line: at.line } : {}), quote };
   const blocked = cannotAsk(room.boot);
   const busy = messages.at(-1)?.state === 'streaming';
@@ -270,16 +269,10 @@ export function SendButton({ message, disabled, onSend, size = 28 }: { message: 
   return <button type="button" className={css.send} style={style} aria-label="Send" title="Send" disabled={disabled} onClick={onSend}><Icon name="send" size={size / 2} width={2} /></button>;
 }
 
-/** One message, with what went wrong if it did. */
+/** One message. */
 export function Answer({ m, context }: { m: ChatMessage; context: { path?: string; side?: Side; line?: number; quote?: string } }) {
   const room = useRoom();
-  return (
-    <div>
-      {m.text ? <Md text={m.text} onRef={room.go} /> : m.state === 'streaming' ? <><ProseBones on n={2} /><span className="sr" role="status">Thinking</span></> : null}
-      {(m.state === 'failed' || m.state === 'stopped') && (
-        <div className={css.dim} role="status" style={{ marginTop: m.text ? 6 : 0 }}>{m.state === 'failed' ? 'The answer did not arrive.' : 'Stopped.'} <button type="button" className={css.stopBtn} disabled={cannotAsk(room.boot) !== null} onClick={() => void act('askAgain', { id: room.id, messageId: m.id, context })}>Try again</button></div>
-      )}
-    </div>
-  );
+  if (m.role === 'user') return <Md text={m.text} onRef={room.go} />;
+  return <AiText what="answer" state={m.state} text={m.text} live={m.live} onRef={room.go} blocked={cannotAsk(room.boot) !== null} onRetry={() => void act('askAgain', { id: room.id, messageId: m.id, context })} />;
 }
 export { css as notes };

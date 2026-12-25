@@ -1,6 +1,7 @@
 import { keepPreviousData, notifyManager, QueryClient, useQuery } from '@tanstack/react-query';
-import type { ActionInput, ActionName, ActionResult, Comparison, Filter, PullDetail, ViewId } from '@insight/engine';
+import type { ActionInput, ActionName, ActionResult, Comparison, Filter, PullDetail, Summary, ViewId } from '@insight/engine';
 import { call, onEvents, onFresh } from './engine.ts';
+import { add, seed } from './live.ts';
 import { notify } from './toasts.tsx';
 
 // Shows changes before the next frame is drawn, so that a click never flickers back.
@@ -19,14 +20,15 @@ export const useInbox = (where: Where, limit: number) => useQuery({
   placeholderData: (old, q) => (q && JSON.stringify(q.queryKey[1]) === JSON.stringify(where) ? keepPreviousData(old) : undefined),
 });
 export const usePreview = (id: string | undefined) => useQuery({ queryKey: ['preview', id], queryFn: () => call('preview', { id: id! }), enabled: id !== undefined });
-const pullQuery = (id: string) => ({ queryKey: ['pull', id], queryFn: () => call('pull', { id }) });
+const pullQuery = (id: string) => ({ queryKey: ['pull', id], queryFn: () => call('pull', { id }).then((d) => { for (const m of d.messages) seed(m.id, m.text, m.live); seed(`walkthrough ${id}`, d.attempt?.markdown ?? '', d.attempt?.live); return d; }) });
 const patchQuery = (id: string) => ({ queryKey: ['patches', id], queryFn: () => call('patches', { id }), gcTime: 60_000, structuralSharing: false as const });
 export const usePull = (id: string) => useQuery(pullQuery(id));
 export const usePatches = (id: string) => useQuery(patchQuery(id));
+const seedSummary = (id: string, base: string, revision: string, s: Summary | null) => seed(`summary ${id} ${base} ${revision}`, s?.markdown ?? '', s?.live);
 /** Two revisions of one pull request. */
 export type Pair = { base: string; revision: string };
 export const useComparison = (id: string, pair: Pair | null) => useQuery({
-  queryKey: ['comparison', id, pair?.base, pair?.revision], queryFn: () => call('comparison', { id, ...pair! }), enabled: pair !== null, gcTime: 60_000, structuralSharing: false as const, retry: false,
+  queryKey: ['comparison', id, pair?.base, pair?.revision], queryFn: () => call('comparison', { id, ...pair! }).then((c) => { seedSummary(id, c.base, c.revision, c.summary); return c; }), enabled: pair !== null, gcTime: 60_000, structuralSharing: false as const, retry: false,
 });
 export type Patches = ActionResult<'patches'>;
 /** Has a pull request ready before it is opened. */
@@ -49,8 +51,13 @@ onEvents((events) => {
     } else if (e.type === 'notice') {
       // The open submit panel says it already, right above the button to try again.
       if (!(e.notice.submission && document.querySelector(`[data-submit="${CSS.escape(e.notice.pullId ?? '')}"]`))) notify(e.notice);
-    } else if (e.type === 'summary') cache.setQueryData<Comparison>(['comparison', e.pullId, e.base, e.revision], (c) => c && ({ ...c, summary: e.summary }));
-    else cache.setQueryData<PullDetail>(['pull', e.pullId], (d) => d && ({ ...d, messages: d.messages.map((m) => (m.id === e.messageId ? { ...m, text: e.text } : m)) }));
+    } else if (e.type === 'summary') {
+      seedSummary(e.pullId, e.base, e.revision, e.summary);
+      cache.setQueryData<Comparison>(['comparison', e.pullId, e.base, e.revision], (c) => c && ({ ...c, summary: e.summary }));
+    } else if (!add(e)) {
+      // Some words are missing. A read that is under way already brings them.
+      void cache.invalidateQueries({ queryKey: [e.live.key.startsWith('summary ') ? 'comparison' : 'pull', e.pullId] }, { cancelRefetch: false });
+    }
   }
 });
 onFresh(() => refresh());

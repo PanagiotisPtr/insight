@@ -10,6 +10,8 @@ export type Options = {
   env?: Record<string, string>;
   /** How long to wait for an answer, in ms. */
   patience?: number;
+  /** How long a client may say nothing while it writes an answer, in ms. */
+  silence?: number;
   onResult?: (r: Result) => void;
 };
 
@@ -26,7 +28,7 @@ export const RULES = {
   'compare': 'revision/files compares two revisions',
   'file-content': 'file/content matches the patches',
   'ai': 'ai/send answers, and streams with the token it was given',
-  'walkthrough': 'walkthrough/generate returns markdown',
+  'walkthrough': 'walkthrough/generate returns markdown, and streams with the token it was given',
   'summary': 'revisions/summarize returns markdown, and streams with the token it was given',
   'refresh': 'pullRequest/refresh answers with what the client knows now',
   'hover': 'hover/get returns a card or null',
@@ -120,7 +122,7 @@ class Mirror {
 }
 
 /** Runs a client and checks every rule of the contract. */
-export async function conformance(command: Command, { submitTo, env = {}, patience = 15_000, onResult = () => {} }: Options = {}): Promise<Result[]> {
+export async function conformance(command: Command, { submitTo, env = {}, patience = 15_000, silence = 60_000, onResult = () => {} }: Options = {}): Promise<Result[]> {
   const results: Result[] = [];
   const say = (rule: Rule, status: Result['status'], detail = '') => {
     if (results.some((r) => r.rule === rule)) return;
@@ -269,22 +271,23 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
   const point: HostParams<'hover/get'> | null = file ? { ...at, path: file.path, side: 'new', line, column: 1, text: /[\w$]+/.exec(readPatch(file).new.get(line)!)?.[0] ?? 'x' } : null;
   const slow = Math.max(patience, 60_000);
   if (can.ai) await check('ai', async () => {
-    const r = await a.ask('ai/send', chat('chat-1'), slow);
+    const r = await a.stream('ai/send', chat('chat-1'), 'chat-1', silence);
     need(r.text.trim(), 'The answer is empty.');
     const paths = new Set((code.get(pull.id) ?? []).map((f) => f.path));
     const odd = can.fileContent ? undefined : r.references.find((x) => !paths.has(x.path));
     need(!odd, `The answer refers to ${odd?.path}, which is not part of the pull request.`);
-    return a.progress.get('chat-1')!.length ? 'Streams' : 'Does not stream. The answer appears all at once.';
+    return a.streamed('chat-1', r.text);
   }); else say('ai', 'skip', 'Not offered: capabilities.ai is false.');
   if (can.walkthroughGenerate) await check('walkthrough', async () => {
-    const r = await a.ask('walkthrough/generate', { ...at, progressToken: a.token('walk-1') }, slow);
+    const r = await a.stream('walkthrough/generate', { ...at, progressToken: a.token('walk-1') }, 'walk-1', silence);
     need(r.markdown.trim(), 'The walkthrough is empty.');
+    return a.streamed('walk-1', r.markdown);
   }); else say('walkthrough', 'skip', 'Not offered: capabilities.walkthroughGenerate is false.');
   const between = (token: string): HostParams<'revisions/summarize'> => ({ pullRequest: two!.id, from: two!.revisions.at(-2)!.id, to: two!.revision, progressToken: a.token(token) });
   if (can.revisionSummary && two) await check('summary', async () => {
-    const r = await a.ask('revisions/summarize', between('sum-1'), slow);
+    const r = await a.stream('revisions/summarize', between('sum-1'), 'sum-1', silence);
     need(r.markdown.trim(), 'The summary is empty.');
-    return a.progress.get('sum-1')!.length ? 'Streams' : 'Does not stream. The summary appears all at once.';
+    return a.streamed('sum-1', r.markdown);
   }); else say('summary', 'skip', can.revisionSummary ? 'No open pull request has more than one revision.' : 'Not offered: capabilities.revisionSummary is false.');
   if (can.refresh) await check('refresh', async () => {
     const before = mirror.pulls.get(pull.id)!;

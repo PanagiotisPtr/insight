@@ -299,8 +299,11 @@ export const payloads: FileText[] = [
 ];
 
 /** The first revision: the same check under another file name, and without counting while reading. */
-export const payloadsFirst: FileText[] = payloads.map((f) => (f.path === 'src/intake/limit.ts' ? { ...f, path: 'src/intake/size.ts' } : f.path === 'src/intake/handler.ts'
-  ? { ...f, new: f.new!.replace('import { checkSize, readLimited } from \'./limit.ts\'', 'import { checkSize } from \'./size.ts\'').replace('await readLimited(request)', 'await request.bytes()') } : { ...f, new: f.new!.replace('intake/limit.ts', 'intake/size.ts') }));
+export const payloadsFirst: FileText[] = payloads.map((f) => ({
+  ...f, path: f.path.replace('intake/limit.ts', 'intake/size.ts'),
+  new: f.new!.replace('./limit.ts', './size.ts').replace('intake/limit.ts', 'intake/size.ts')
+    .replace('// The header can be missing or wrong, so we count while we read too.\n', '').replace(/ {4}(total \+=|if \(total).*\n/g, '').replace('  let total = 0;\n', ''),
+}));
 
 export const session: FileText[] = [
   {

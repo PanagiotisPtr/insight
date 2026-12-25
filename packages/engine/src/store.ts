@@ -61,8 +61,8 @@ export class Store {
     if (client) this.me = client.reviewer;
     // A crash leaves these behind. Nothing is running any more, so say what we know.
     db.run(`UPDATE submissions SET state = 'unknown' WHERE state = 'sending'`);
-    db.run(`UPDATE messages SET state = 'stopped' WHERE state = 'streaming'`);
-    db.run(`UPDATE summaries SET state = 'stopped' WHERE state = 'streaming'`);
+    // Nobody stopped these. Insight ended while they were being written.
+    for (const table of ['messages', 'summaries', 'attempts']) db.run(`UPDATE ${table} SET state = 'failed' WHERE state = 'streaming'`);
     // An older Insight sorted these.
     if (this.me && db.meta('sort_again')) db.transaction(() => { this.placeAll(); db.setMeta('sort_again', null); });
   }
@@ -226,6 +226,16 @@ export class Store {
     this.db.run(`INSERT INTO walkthroughs VALUES (?, ?, ?, ?)
       ON CONFLICT (pull_id) DO UPDATE SET revision = excluded.revision, epoch = excluded.epoch, markdown = excluded.markdown`,
       id, revision, this.epoch(), markdown);
+    this.setAttempt(id, null);
+  }
+
+  attempt(id: string): Summary | null {
+    return this.db.get<Summary>('SELECT state, markdown FROM attempts WHERE pull_id = ?', id) ?? null;
+  }
+
+  setAttempt(id: string, a: Summary | null) {
+    if (a) this.db.run('INSERT OR REPLACE INTO attempts SELECT id, ?, ? FROM pulls WHERE id = ?', a.state, a.markdown, id);
+    else this.db.run('DELETE FROM attempts WHERE pull_id = ?', id);
   }
 
   // ---- Files ----
@@ -481,6 +491,7 @@ export class Store {
     return {
       pull, row, files,
       walkthrough: walk ? { markdown: walk.markdown, stale: walk.revision !== pull.revision } : null,
+      attempt: this.attempt(id),
       threads: this.threads(id),
       annotations: this.annotations(id, pull.revision),
       activity: this.db.all<{ data: string }>('SELECT data FROM activity WHERE pull_id = ? ORDER BY at DESC LIMIT 200', id).map((r) => JSON.parse(r.data) as Activity),

@@ -113,9 +113,17 @@ def refresh(params):
     return {"changes": [{"type": "pullRequest.update", "pullRequest": fresh}]}
 
 
-def summarize(params):  # a real client would ask an AI service, and send pieces with $/progress
+def summarize(params):  # a real client would ask an AI service here
+    progress(params, "status", "Comparing the revisions")  # say something every few seconds until the first words
     files = revision_files({"pullRequest": params["pullRequest"], "base": params["from"], "revision": params["to"]})["files"]
-    return {"markdown": "\n".join(f"- [{f['path']}]({f['path']}) has {f['additions']} new lines." for f in files)}
+    words = [f"- [{f['path']}]({f['path']}) has {f['additions']} new lines.\n" for f in files]
+    for piece in words:
+        progress(params, "text", piece)  # only what is new, never the words before it again
+    return {"markdown": "".join(words)}  # the whole text once more
+
+
+def progress(params, kind, text):
+    write({"method": "$/progress", "params": {"token": params["progressToken"], "kind": kind, "text": text}})
 
 
 def review_submit(params):

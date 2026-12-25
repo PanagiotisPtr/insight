@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Boot, Person, PullDetail, Thread } from '@insight/engine';
 import { ago, Avatar, Empty, Icon } from '../bits.tsx';
+import { useFollow } from '../ai.tsx';
 import { act } from '../data.ts';
 import type { FileRef } from '../md.tsx';
 import { Answer, cannotAsk, isResolved, SendButton, type CommentDraft } from './notes.tsx';
@@ -13,9 +14,8 @@ export function AskPanel({ id, detail, boot, path, go }: { id: string; detail: P
   const messages = detail.messages.filter((m) => m.conversation === 'main');
   const [text, setText] = useText(`ask ${id} main`);
   const list = useRef<HTMLDivElement>(null);
-  const words = messages.at(-1)?.text.length ?? 0;
   useLayoutEffect(() => { const l = list.current; if (l) l.scrollTop = l.scrollHeight; }, [messages.length]);
-  useLayoutEffect(() => { const l = list.current; if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 160) l.scrollTop = l.scrollHeight; }, [words]);
+  useFollow(list);
   const blocked = cannotAsk(boot);
   const context = path ? { path } : {};
   const send = () => { if (text.trim() && !blocked && messages.at(-1)?.state !== 'streaming') { void act('ask', { id, conversation: 'main', text: text.trim(), context }); setText(''); } };

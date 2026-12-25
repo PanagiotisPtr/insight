@@ -16,7 +16,7 @@ async function start(k: Kit, changes: ChangeInput[], handlers: Parameters<typeof
   const c = fakeClient(k, handlers);
   const s = await c.ready;
   await s.push({ cursor: 'a', snapshotComplete: true, changes });
-  return { ...c, push: (...changes: ChangeInput[]) => s.push({ cursor: randomUUID(), changes }), progress: s.progress };
+  return { ...c, push: (...changes: ChangeInput[]) => s.push({ cursor: randomUUID(), changes }), write: s.write };
 }
 async function demo() {
   const k = kit();
@@ -284,7 +284,7 @@ test('a summary streams, stops, starts again and survives a restart', async () =
   expect(await now()).toBeNull();
   await k.call('summarize', q);
   await until('the question', () => token);
-  c.progress(token, 'All '); c.progress(token, 'of');
+  c.write(token, 'All '); c.write(token, 'of');
   await until('words', async () => (await now())!.markdown === 'All of');
   await k.call('stopSummary', q);
   await until('the stop', async () => (await now())!.state === 'stopped');

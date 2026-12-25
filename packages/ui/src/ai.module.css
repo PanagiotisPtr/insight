@@ -1,0 +1,13 @@
+/* As high as one line of text, also when it says nothing. */
+.sign { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--mid); font-size: 13px; line-height: 1.45; } .sign > :first-child { flex: none; width: 14px; } .sign span { min-width: 0; overflow-wrap: anywhere; }
+.sign time { flex: none; font-variant-numeric: tabular-nums; } .sign time::before { content: '·'; margin-right: 8px; }
+.ring { height: 14px; border: 1.5px dashed var(--mid); border-radius: 50%; animation: turn 6s linear infinite; }
+.spark { color: var(--accent); animation: breathe 1.6s ease-in-out infinite; }
+.shine { background: linear-gradient(90deg, var(--mid) 35%, var(--ink) 50%, var(--mid) 65%) 100% 0 / 300% 100%; background-clip: text; color: transparent; animation: shine 2.2s linear infinite; }
+.dots { display: flex; gap: 3px; } .dots b { width: 3px; height: 3px; border-radius: 50%; background: var(--amber); animation: breathe 1.2s ease-in-out infinite; } .dots b:nth-child(2) { animation-delay: .15s; } .dots b:nth-child(3) { animation-delay: .3s; }
+.end { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 28px; margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--mid); } .end > svg { flex: none; } .end[data-tone='bad'] > svg, .end[data-tone='bad'] > span { color: var(--delink); }
+.end button { height: 24px; color: var(--accent); font-weight: 500; } .end button:hover:not(:disabled) { text-decoration: underline; } .end button:disabled { color: var(--mid); }
+@keyframes turn { to { transform: rotate(360deg); } } @keyframes breathe { 50% { opacity: .35; } } @keyframes shine { to { background-position: 0 0; } }
+/* A mark after the last word while words are coming. */
+:global([data-growing]) > :is(p, h1, h2, h3, h4):last-child::after, :global([data-growing]) > :is(ul, ol):last-child > li:last-child::after { content: ''; display: inline-block; width: 7px; height: 1em; margin-left: 3px; border-radius: 1px; background: var(--accent); vertical-align: -.15em; }
+@media (prefers-reduced-motion: reduce) { .ring, .spark, .shine, .dots b { animation: none; } .shine { background: none; color: var(--mid); } }

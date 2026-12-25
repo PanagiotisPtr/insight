@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Boot, Comparison, PullDetail } from '@insight/engine';
 import { ago, Button, ChoiceMenu, Icon, type Choice } from '../bits.tsx';
+import { AiText, useFollow } from '../ai.tsx';
 import { act, type Pair } from '../data.ts';
-import { Md, type FileRef } from '../md.tsx';
-import { ProseBones } from '../skeleton.tsx';
+import type { FileRef } from '../md.tsx';
 import css from './review.module.css';
 
 type What = 'all' | 'mine' | 'two';
@@ -33,11 +33,13 @@ export function RevisionMenu({ detail: d, me, pair, onPick, className, labelClas
 /** Says what is compared, and holds the summary of it. */
 export function CompareBar({ detail: d, boot, pair, data, onPick, onRef }: { detail: PullDetail; boot: Boot; pair: Pair; data: Comparison | undefined; onPick(p: Pair | null): void; onRef(r: FileRef): void }) {
   const [hidden, setHidden] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const list = d.pull.revisions;
   const at = (id: string) => list.findIndex((r) => r.id === id);
   const choice = (r: (typeof list)[number]): Choice<string> => ({ value: r.id, label: `${r.number}${r.title ? `. ${r.title}` : ''}`, tip: [r.author?.name, ago(r.createdAt, true), ...(r.id === d.pull.revision ? ['newest'] : [])].filter(Boolean).join(', ') });
   const text = (id: string) => `Revision ${numberOf(d, id)}`;
   const s = data?.summary ?? null;
+  useFollow(box, s?.state === 'streaming' && !hidden);
   const input = { id: d.pull.id, ...pair };
   const online = boot.client.state === 'ok' || boot.client.state === 'degraded';
   const canAsk = boot.capabilities.revisionSummary;
@@ -60,9 +62,8 @@ export function CompareBar({ detail: d, boot, pair, data, onPick, onRef }: { det
       </div>
       {pair.revision !== d.pull.revision && <div className={css.older}><span>This ends at an older revision, so you cannot comment here.</span><button type="button" onClick={() => onPick({ ...pair, revision: d.pull.revision })}>Compare up to the newest</button></div>}
       {s && !hidden && (
-        <div className={css.summary} role="region" aria-label="Summary" aria-busy={s.state === 'streaming'} tabIndex={0}>
-          {s.markdown ? <Md text={s.markdown} onRef={onRef} /> : s.state === 'streaming' ? <ProseBones on n={3} /> : null}
-          {(s.state === 'failed' || s.state === 'stopped') && <div className={css.failed} role="status">{s.state === 'failed' ? 'The summary did not arrive.' : 'Stopped.'} <button type="button" disabled={!online} onClick={ask}>Try again</button></div>}
+        <div className={css.summary} ref={box} role="region" aria-label="Summary" tabIndex={0}>
+          <AiText what="summary" state={s.state} text={s.markdown} live={s.live} onRef={onRef} blocked={!online} onRetry={ask} />
           {s.state === 'done' && <div className={css.failed}><button type="button" disabled={!online} title={askTitle} onClick={ask}>Write it again</button></div>}
         </div>
       )}

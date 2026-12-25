@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import Markdown from 'react-markdown';
-import gfm from 'remark-gfm';
 import { CodeView, type CodeViewHandle, type CodeViewReactOptions } from '@pierre/diffs/react';
 import type { Boot } from '@insight/engine';
 import type { Nav } from './app.tsx';
-import { Back, bits, Button, Empty, Spinner } from './bits.tsx';
-import { usePatches, usePull } from './data.ts';
-import { call, mac } from './engine.ts';
+import { AiText, useFollow } from './ai.tsx';
+import { Back, bits, Button, Empty } from './bits.tsx';
+import { act, usePatches, usePull } from './data.ts';
+import { call } from './engine.ts';
 import { generate } from './inbox.tsx';
-import { fileRef } from './md.tsx';
+import { useAnswer } from './live.ts';
+import { fileRef, Links } from './md.tsx';
 import { codeStyles, diffOf } from './review/code.tsx';
 import { linesOf } from './review/lines.ts';
 import { shadows } from './review/marks.ts';
@@ -36,8 +36,16 @@ export function refsIn(markdown: string): Ref[] {
 export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Nav }) {
   const detail = usePull(id).data;
   const patches = usePatches(id).data;
-  const text = detail?.walkthrough?.markdown;
-  const refs = useMemo(() => (text ? refsIn(text) : []), [text]);
+  const finished = detail?.walkthrough ?? null, attempt = detail?.attempt ?? null;
+  const writing = attempt?.state === 'streaming';
+  // One that brought no words has nothing to show over the finished one.
+  const trying = attempt && (writing || attempt.markdown || !finished) ? attempt : null;
+  const shown = trying?.markdown ?? finished?.markdown ?? '';
+  // Only a new link redraws the code, and not every word.
+  const linked = useAnswer(writing ? attempt.live?.key : undefined, (now) => refsIn(now?.text ?? shown).map((r) => r.href).join('\n'));
+  const refs = useMemo(() => refsIn(linked.split('\n').map((href) => `[](${href})`).join(' ')), [linked]);
+  const doc = useRef<HTMLElement>(null);
+  useFollow(doc, writing);
   const [picked, setPicked] = useState(0);
   const paths = useMemo(() => [...new Set(refs.map((r) => r.path))], [refs]);
   const revision = detail?.pull.revision ?? '';
@@ -45,7 +53,8 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
     queries: paths.map((path) => ({ queryKey: ['content', id, revision, path], enabled: !!revision && boot.capabilities.fileContent, retry: false, gcTime: 300_000, queryFn: () => call('content', { id, path, side: 'new' as const }).then((r) => r.content) })),
   });
   const settled = files.every((f) => !f.isPending || f.fetchStatus === 'idle');
-  const code = useWait(!settled);
+  // Code that is there stays while more of it comes.
+  const code = useWait((!settled && !files.some((f) => f.data !== undefined)) || (writing && !refs.length));
   const stamp = files.map((f) => f.dataUpdatedAt + f.errorUpdatedAt).join(' ');
 
   const { items, added, missing } = useMemo(() => {
@@ -110,35 +119,39 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
   }, [settled, items, refs, scroll, code]);
   const pick = (i: number) => { setPicked(i); requestAnimationFrame(() => scroll(refs[i], true)); };
 
-  const state = detail?.row.walkthrough;
+  const online = boot.client.state === 'ok' || boot.client.state === 'degraded';
   const wait = useWait(!detail);
+  const links = useMemo(() => ({
+    draw(href: string, children: ReactNode) {
+      const i = refs.findIndex((r) => r.href === href);
+      const r = refs[i];
+      if (!r) return undefined;
+      const where = r.to === 0 ? r.path : `${r.path}, ${r.from === r.to ? `line ${r.from}` : `lines ${r.from} to ${r.to}`}`;
+      return <a href={href} className={css.ref} aria-current={i === picked} title={missing.has(r.path) && settled ? `${where} (not available)` : where} onClick={(e) => { e.preventDefault(); pick(i); }}>{children}</a>;
+    },
+  }), [refs, picked, missing, settled]);
   return (
     <div className={css.app}>
       <header className={bits.head}>
         <Back label="Back" onClick={nav.back} />
         <div className={`${css.name} ${bits.grab}`}><h1>Walkthrough</h1><div className="cut">{detail ? `${detail.pull.repo} #${detail.pull.number} by ${detail.pull.author.name}` : ''}</div></div>
+        {writing && <Button onClick={() => void act('stopWalkthrough', { id })}>Stop</Button>}
       </header>
-      {!detail || wait !== 'ready' ? <div className={css.cols} aria-busy="true"><div className={css.doc}><h1><ProseBones on={wait === 'shape'} n={1} /></h1>{[3, 4, 2, 4].map((n, i) => <div key={i} style={{ marginBottom: 32 }}><ProseBones on={wait === 'shape'} n={n} /></div>)}</div><div className={css.code}><CodeBones on={wait === 'shape'} /></div></div> : !text ? (
-        <Empty title={state === 'busy' ? 'Writing a walkthrough' : 'No walkthrough yet'}>
-          {state === 'busy' ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Spinner />It appears here when it is ready.</span> : <Button onClick={() => generate(id)}>Generate walkthrough</Button>}
-        </Empty>
+      {!detail || wait !== 'ready' ? <div className={css.cols} aria-busy="true"><div className={css.doc}><h1><ProseBones on={wait === 'shape'} n={1} /></h1>{[3, 4, 2, 4].map((n, i) => <div key={i} style={{ marginBottom: 32 }}><ProseBones on={wait === 'shape'} n={n} /></div>)}</div><div className={css.code}><CodeBones on={wait === 'shape'} /></div></div> : !trying && !finished ? (
+        <Empty title="No walkthrough yet"><Button onClick={() => generate(id)}>Generate walkthrough</Button></Empty>
       ) : (
         <div className={css.cols}>
-          <main className={css.doc} tabIndex={0} aria-label="Walkthrough">
-            {detail.walkthrough!.stale && <div className={css.old}><span>The code changed after this was written.</span><Button disabled={state === 'busy'} onClick={() => generate(id)}>{state === 'busy' ? 'Generating' : 'Write it again'}</Button></div>}
-            <Markdown remarkPlugins={[gfm]} components={{
-              a({ href, children }) {
-                const i = refs.findIndex((r) => r.href === href);
-                const r = refs[i];
-                if (!r) return <a href={href} title={href} onClick={(e) => { e.preventDefault(); if (href && /^(https?|mailto):/i.test(href)) void mac.openLink(href); }}>{children}</a>;
-                const where = r.to === 0 ? r.path : `${r.path}, ${r.from === r.to ? `line ${r.from}` : `lines ${r.from} to ${r.to}`}`;
-                return <a href={href} className={css.ref} aria-current={i === picked} title={missing.has(r.path) && settled ? `${where} (not available)` : where} onClick={(e) => { e.preventDefault(); pick(i); }}>{children}</a>;
-              },
-              img: ({ alt }) => <span>{alt}</span>,
-            }}>{text}</Markdown>
+          <main className={css.doc} tabIndex={0} aria-label="Walkthrough" ref={doc}>
+            {!trying && attempt && <div className={css.old}><span>{attempt.state === 'stopped' ? 'You stopped the new one.' : 'The new one did not arrive.'}</span><Button disabled={!online} onClick={() => generate(id)}>Try again</Button></div>}
+            {!attempt && finished?.stale && <div className={css.old}><span>The code changed after this was written.</span><Button onClick={() => generate(id)}>Write it again</Button></div>}
+            <Links value={links}>
+              <AiText what="walkthrough" className="" state={trying?.state ?? 'done'} text={shown} live={trying?.live} blocked={!online} onRetry={() => generate(id)}>
+                {finished && <button type="button" onClick={() => void act('dropAttempt', { id })}>Show the one from before</button>}
+              </AiText>
+            </Links>
           </main>
           {code !== 'ready' ? <div className={css.code}><CodeBones on={code === 'shape'} /></div>
-            : !items.length ? <div className={css.code}><Empty>{paths.length ? 'The code is not available right now.' : 'This walkthrough does not link to any code.'}</Empty></div>
+            : !items.length ? <div className={css.code}><Empty>{paths.length ? 'The code is not available right now.' : trying ? 'It ended before it came to any code.' : 'This walkthrough does not link to any code.'}</Empty></div>
               : <CodeView<undefined, undefined> ref={view} containerRef={box} className={css.code!} items={items} options={options}
                 renderCustomHeader={(item) => <div className={css.file} data-path={item.id}><span className="cut">{item.id}</span>{detail.files?.some((f) => f.path === item.id) && <button type="button" onClick={() => nav.open(id, { path: item.id, ...(now?.path === item.id && now.to ? { line: now.from } : {}) })}>Open in review</button>}</div>} />}
         </div>

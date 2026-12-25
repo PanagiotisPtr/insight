@@ -511,7 +511,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
           <Age fresh={fresh.fresh} offline={boot.client.state === 'offline' || boot.client.state === 'signedOut'} again={() => void act('refresh', { id, again: true })} />
           <SearchButton className={css.srch} onClick={() => nav.openSearch()} />
           <div className={css.brk} />
-          {walk === 'busy' ? <Button className={`${css.wk} ${css.tight}`} disabled><Spinner /><span className={css.lbl}>Generating</span></Button>
+          {walk === 'busy' ? <Button className={`${css.wk} ${css.tight}`} aria-label="Generating, watch it being written" title="Watch it being written" onClick={() => nav.go({ at: 'walkthrough', id })}><Spinner /><span className={css.lbl}>Generating</span></Button>
             : <Button className={`${css.wk} ${css.tight}`} aria-label={walk === 'ready' ? 'Walkthrough' : 'Generate walkthrough'} title={walk === 'ready' ? 'Walkthrough' : 'Generate a walkthrough'} onClick={() => (walk === 'ready' ? nav.go({ at: 'walkthrough', id }) : generate(id))}><Icon name="walk" size={13} width={1.5} /><span className={css.lbl}>Walkthrough</span></Button>}
           <ChoiceMenu label="View" choices={modes} value={mode} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(m) => { if (m === 'edit') { setFind(null); setCompose(null); setEdit(true); } else setStyle(m); }} />
           {(capabilities.compareRevisions || pair) && <RevisionMenu detail={fresh} me={boot.reviewer?.id} pair={pair} className={css.dd} labelClass={css.lbl} onPick={compare} />}

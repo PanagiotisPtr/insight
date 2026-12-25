@@ -338,7 +338,7 @@ Needs the capability `ai`. One question in a conversation, with everything said 
 ```
 
 - The last message is the question. `context` says what it is about. `path`, `side` and `line` are there when the reviewer asked about a line. `quote` is there when they asked about a comment or an annotation.
-- To stream, send the answer piece by piece with [`$/progress`](#progress) and the `progressToken`. The `text` in the result is the whole answer, and replaces the pieces.
+- Send the answer piece by piece with [`$/progress`](#progress) and the `progressToken`, and say what you are doing until the first words are there. The `text` in the result is the whole answer once more.
 - `references` become links to the code. Only refer to files in the pull request, or to others when you support `fileContent`.
 
 ### walkthrough/generate
@@ -353,7 +353,7 @@ Needs the capability `walkthroughGenerate`. Writes a guided tour of a change, in
 { "markdown": "## Limits\n\nA delivery now gets five attempts.\n\n[limits.ts:2](src/limits.ts#L2)" }
 ```
 
-While you work, `$/progress` can carry a short status, such as "Reading the change".
+Stream it with [`$/progress`](#progress), like an answer to `ai/send`. A walkthrough that was stopped or did not finish never replaces a finished one.
 
 ### revisions/summarize
 
@@ -367,7 +367,7 @@ Needs the capability `revisionSummary`. Says what changed from one revision to a
 { "markdown": "A delivery now gets five attempts instead of three, in [limits.ts:2](src/limits.ts#L2)." }
 ```
 
-Stream it piece by piece with [`$/progress`](#progress), like an answer to `ai/send`. The `markdown` in the result replaces the pieces. Insight keeps it, so it asks again only when the reviewer does.
+Stream it with [`$/progress`](#progress), like an answer to `ai/send`. Insight keeps it, so it asks again only when the reviewer does.
 
 ### hover/get
 
@@ -512,13 +512,29 @@ Keep running while you are signed out. Do not exit.
 
 ### $/progress
 
-A notification, for `ai/send`, `revisions/summarize` and `walkthrough/generate` only. `token` is the `progressToken` of that request.
+How an answer streams. A notification, for `ai/send`, `walkthrough/generate` and `revisions/summarize` only, and the same for all three. `token` is the `progressToken` of that request. Every try has a new one.
 
 ```json notification
-{ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "p-17", "text": "No. `DELAY` " } }
+{ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "p-17", "kind": "status", "text": "Reading limits.ts" } }
 ```
 
-For `ai/send` and `revisions/summarize`, `text` is the next piece of the answer, with its spaces. For a walkthrough it is a short status.
+```json notification
+{ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "p-17", "kind": "text", "text": "No. `DELAY` " } }
+```
+
+- `status` says what you are doing now, in a few words. It replaces the status before it. Leave `text` empty when you have nothing more to say than "Thinking". You may send one between two pieces too, for example while the AI looks something up.
+- `text` is the next piece of the answer, with its spaces and line breaks. Send only what is new, not the words before it again. Pieces may be of any size and may end in the middle of a word or of Markdown. Insight draws them at most about 40 times a second, so there is no need to collect them.
+- All pieces together are the text of the result.
+
+| The reviewer sees | When |
+| --- | --- |
+| Waiting | They asked, and nothing has come from you yet |
+| Thinking, or your status | You sent a `status` |
+| The words | You sent `text` |
+| Waiting for more | Nothing new came for a second, in the middle of the answer |
+| How long it has been quiet | Nothing at all came for ten seconds |
+
+**Send a status at once, and then something at least every ten seconds.** An answer may take as long as it needs, but after two minutes without any message Insight cancels the request and calls the answer failed. What arrived stays, and the reviewer can try again. The same goes when you answer with an error or stop halfway.
 
 ## Check your client
 

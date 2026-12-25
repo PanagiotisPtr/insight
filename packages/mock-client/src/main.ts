@@ -2,7 +2,7 @@ import { existsSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { ErrorCode, RpcError, run, type ChangeInput, type Session } from '@insight/client-sdk';
-import { answer, hover, summarize, walkthrough } from './ai.ts';
+import { answer, hover, inPieces, summarize, walkthrough } from './ai.ts';
 import { Director, Lost, type FailMode } from './director.ts';
 import { sam } from './people.ts';
 import { World } from './world.ts';
@@ -35,6 +35,31 @@ const lag = (signal?: AbortSignal) => slow ? new Promise<void>((resolve, reject)
 let session: Session | null = null;
 let signedOut = false;
 let failRefresh = false;
+/** Demo Controls can make every answer think for longer, pause halfway or fail halfway. */
+const ai = { think: false, pause: false, fail: false };
+/** Says nothing until the switch goes off again, or for 15 seconds. */
+async function hold(which: 'think' | 'pause', signal: AbortSignal) {
+  for (const end = Date.now() + 15_000; ai[which] && Date.now() < end;) {
+    if (signal.aborted) throw new RpcError(ErrorCode.cancelled, 'Cancelled');
+    await new Promise((r) => setTimeout(r, 40));
+  }
+}
+/** Answers the way an AI service does: nothing at first, then thinking, then words at an uneven pace. */
+async function speak(token: string, text: string, doing: string[], signal: AbortSignal) {
+  await wait(200, signal);
+  session!.think(token);
+  await wait(350, signal);
+  for (const status of doing) { session!.think(token, status); await wait(600, signal); }
+  await hold('think', signal);
+  const pieces = inPieces(text), half = Math.floor(pieces.length / 2);
+  for (const [i, piece] of pieces.entries()) {
+    if (i === half) await hold('pause', signal);
+    if (i === half && ai.fail) throw new RpcError(ErrorCode.internal, 'The AI service stopped answering.');
+    session!.write(token, piece);
+    await wait(15 + ((i * 5) % 7) * 9, signal);
+  }
+}
+const names = (paths: string[]) => [...new Set(paths.map((p) => p.split('/').pop()!))].slice(0, 2).map((n) => `Reading ${n}`);
 /** The last cursor Insight has stored. Everything after it still has to be sent. */
 let sent: string | null = null;
 let sending = false;
@@ -125,11 +150,7 @@ run({
     const change = world.compare(pullRequest, from, to);
     if (!change) throw new RpcError(ErrorCode.invalidParams, 'That revision does not exist.');
     const markdown = summarize(change);
-    await wait(500, signal);
-    for (const word of markdown.match(/\S+\s*/g) ?? []) {
-      session!.progress(progressToken, word);
-      await wait(28, signal);
-    }
+    await speak(progressToken, markdown, change === 'huge' ? ['Comparing'] : names(change.map((f) => f.path)), signal);
     return { markdown };
   },
   async 'review/submit'(r) {
@@ -154,19 +175,15 @@ run({
     await lag(signal);
     needOnline();
     const a = answer(world, p);
-    await wait(350, signal);
-    for (const word of a.text.match(/\S+\s*/g) ?? []) {
-      session!.progress(p.progressToken, word);
-      await wait(28, signal);
-    }
+    await speak(p.progressToken, a.text, names([...(p.context.path ? [p.context.path] : []), ...a.references.map((r) => r.path)]), signal);
     return a;
   },
   async 'walkthrough/generate'({ pullRequest, revision, progressToken }, signal) {
     await lag(signal);
     needOnline();
-    session!.progress(progressToken, 'Reading the change');
-    await wait(2200, signal);
-    return { markdown: walkthrough(world, pullRequest, revision) };
+    const markdown = walkthrough(world, pullRequest, revision);
+    await speak(progressToken, markdown, ['Reading the change', 'Finding the best order'], signal);
+    return { markdown };
   },
   'hover/get': (p) => hover(world, p),
 });
@@ -175,7 +192,7 @@ run({
 
 let busy: ReturnType<typeof setInterval> | null = null;
 const viewers = new Set<Socket>();
-const state = () => ({ slow, failRefresh, signedOut, busy: busy !== null, failNext: director.failNext, received: director.received });
+const state = () => ({ slow, failRefresh, ...ai, signedOut, busy: busy !== null, failNext: director.failNext, received: director.received });
 function tell() { for (const v of viewers) v.write(JSON.stringify({ state: state() }) + '\n'); }
 
 const actions: Record<string, (value?: string) => void> = {
@@ -187,6 +204,9 @@ const actions: Record<string, (value?: string) => void> = {
   signIn: () => { signedOut = false; session?.status({ state: 'ok' }); if (sent !== null) void drain(); },
   slow: (v) => { slow = v ? v === 'on' : !slow; if (slowFile) { if (slow) writeFileSync(slowFile, ''); else rmSync(slowFile, { force: true }); } },
   failRefresh: () => { failRefresh = !failRefresh; },
+  think: () => { ai.think = !ai.think; },
+  pause: () => { ai.pause = !ai.pause; },
+  fail: () => { ai.fail = !ai.fail; },
   crash: () => { setTimeout(() => process.exit(1), 20); },
   reset: () => { if (MOCK_DATA) rmSync(join(MOCK_DATA, 'world.ndjson'), { force: true }); setTimeout(() => process.exit(0), 20); },
 };

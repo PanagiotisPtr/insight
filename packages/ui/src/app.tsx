@@ -8,6 +8,7 @@ import { Inbox, type Place } from './inbox.tsx';
 import { Review } from './review/review.tsx';
 import { Search } from './search.tsx';
 import { Loading } from './skeleton.tsx';
+import { Said } from './ai.tsx';
 import { SettingsScreen } from './settings.tsx';
 import { seen, Toasts } from './toasts.tsx';
 import { Walkthrough } from './walkthrough.tsx';
@@ -87,6 +88,7 @@ function Main({ setup }: { setup: Setup }) {
       {screen.at === 'settings' && boot && <SettingsScreen boot={boot} setup={setup} nav={nav} section={screen.section} />}
       {search && boot && <Search boot={boot} start={search.filter} onClose={() => setSearch(null)} onApply={apply} onOpen={open} />}
       <Loading />
+      <Said />
       <Toasts onOpen={open} />
     </>
   );

@@ -24,7 +24,7 @@ export class Host {
   connection: ConnectionState = { state: 'connecting', syncing: false };
   onReady: () => void = () => {};
   onChange: (ids: Iterable<string>) => void = () => {};
-  readonly progress = new Map<string, (text: string) => void>();
+  readonly progress = new Map<string, (p: { kind: 'status' | 'text'; text: string }) => void>();
   private store: Store;
   private bus: Bus;
   private peer: Peer | null = null;
@@ -134,7 +134,8 @@ export class Host {
     });
     peer.onNotification.set('$/progress', (raw) => {
       const p = ClientNotifications['$/progress'].safeParse(raw);
-      if (p.success) this.progress.get(p.data.token)?.(p.data.text);
+      if (p.success) this.progress.get(p.data.token)?.(p.data);
+      else this.log(`$/progress was ignored: ${p.error.message}`);
     });
 
     try {

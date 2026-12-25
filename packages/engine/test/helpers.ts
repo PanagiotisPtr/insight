@@ -34,10 +34,10 @@ export function tempDir() {
 
 export type Kit = ReturnType<typeof kit>;
 /** An engine with typed calls and a record of what it announced. */
-export function kit(options: { dir?: string; search?: { binary: string; dir: string } } = {}) {
+export function kit(options: { dir?: string; silence?: number; search?: { binary: string; dir: string } } = {}) {
   const dir = options.dir ?? tempDir();
   const logs: string[] = [];
-  const engine: Engine = createEngine({ dbFile: join(dir, 'insight.db'), search: options.search, log: (l) => logs.push(l) });
+  const engine: Engine = createEngine({ dbFile: join(dir, 'insight.db'), search: options.search, ...(options.silence ? { silence: options.silence } : {}), log: (l) => logs.push(l) });
   const events: LiveEvent[] = [];
   const notices: Notice[] = [];
   engine.bus.listen((es) => { for (const e of es) { events.push(e); if (e.type === 'notice') notices.push(e.notice); } });

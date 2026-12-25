@@ -63,8 +63,13 @@ run({
     return result ? { state: 'finished', result } : { state: 'unknown' };
   },
   'ai/send': ({ progressToken }, signal) => new Promise((resolve, reject) => {
-    session.progress(how === 'token' ? 'mine' : progressToken, 'It ');
-    const t = setTimeout(() => resolve({ text: 'It changes b.' }), 600);
+    const token = how === 'token' ? 'mine' : progressToken;
+    if (how === 'kindless') raw({ jsonrpc: '2.0', method: '$/progress', params: { token, text: 'It ' } });
+    else if (how !== 'quiet') session.think(token, 'Reading a.ts');
+    if (how === 'leak') session.write(token, 'Reading a.ts');
+    if (how === 'again') for (const text of ['It ', 'It changes ', 'It changes b.']) session.write(token, text);
+    else if (how !== 'quiet') for (const text of ['It ', 'changes ', 'b.']) session.write(token, text);
+    const t = setTimeout(() => resolve({ text: 'It changes b.' }), how === 'quiet' ? 5000 : 600);
     if (how !== 'cancel') signal.addEventListener('abort', () => { clearTimeout(t); reject(new RpcError(ErrorCode.cancelled, 'Cancelled')); });
   }),
   ...(how === 'stay' ? { shutdown: () => { process.stdin.removeAllListeners(); setInterval(() => {}, 1000); } } : {}),

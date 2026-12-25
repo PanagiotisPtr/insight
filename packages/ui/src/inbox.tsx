@@ -267,7 +267,7 @@ function Row({ row: r, on, top, index, measure, select, finish, nav }: { row: In
         <span className={`${css.c2} ${failed ? css.bad : passed === total ? css.good : ''}`} title={`${passed} of ${total} checks passed`}>{total > 0 && <><Icon name={failed ? 'fail' : passed === total ? 'pass' : 'run'} size={13} width={1.5} />{passed}/{total}</>}</span>
         <span className={css.c3}>
           {r.walkthrough === 'ready' && <button type="button" className={`${css.wt} ${css.ready}`} title="Walkthrough ready" onClick={() => nav.go({ at: 'walkthrough', id: r.id })}><Icon name="walk" size={13} width={1.5} />Ready</button>}
-          {r.walkthrough === 'busy' && <span title="Generating a walkthrough"><Spinner /></span>}
+          {r.walkthrough === 'busy' && <button type="button" className={css.wt} title="Watch it being written" aria-label="Generating, watch it being written" onClick={() => nav.go({ at: 'walkthrough', id: r.id })}><Spinner />Writing</button>}
           {(r.walkthrough === 'none' || r.walkthrough === 'unsupported') && <button type="button" className={css.wt} title="No walkthrough yet" aria-label="Generate walkthrough" onClick={() => generate(r.id)}>Generate</button>}
         </span>
         <span className={css.c4}>
@@ -292,7 +292,7 @@ function Peek({ row, me, nav, finish }: { row: InboxRow; me: string | undefined;
       <div className={css.go}>
         <Button kind="main" onClick={() => nav.open(row.id)}>Open review</Button>
         {row.walkthrough === 'ready' ? <Button onClick={() => nav.go({ at: 'walkthrough', id: row.id })}>Start walkthrough</Button>
-          : row.walkthrough === 'busy' ? <Button disabled><Spinner />Generating</Button>
+          : row.walkthrough === 'busy' ? <Button title="Watch it being written" onClick={() => nav.go({ at: 'walkthrough', id: row.id })}><Spinner />Generating</Button>
             : <Button onClick={() => generate(row.id)}>Generate walkthrough</Button>}
       </div>
       {wait !== 'ready' && <PeekBones on={wait === 'shape'} />}

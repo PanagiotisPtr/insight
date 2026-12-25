@@ -68,6 +68,8 @@ export const MIGRATIONS = [
     pull_id TEXT NOT NULL REFERENCES pulls ON DELETE CASCADE, base TEXT NOT NULL, revision TEXT NOT NULL,
     state TEXT NOT NULL, markdown TEXT NOT NULL, PRIMARY KEY (pull_id, base, revision)
   );
+  -- A walkthrough that is being written, or that did not finish.
+  CREATE TABLE attempts (pull_id TEXT PRIMARY KEY REFERENCES pulls ON DELETE CASCADE, state TEXT NOT NULL, markdown TEXT NOT NULL);
   -- The revision of the reviewer's own last review, while it can still be compared with.
   ALTER TABLE inbox ADD COLUMN reviewed TEXT;
   -- When the client last said that this is how the pull request looks.

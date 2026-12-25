@@ -19,7 +19,7 @@ export const mismatch = (e: { issues: readonly { path: readonly PropertyKey[]; m
 export class TestHost {
   readonly wrong = { messages: new Set<string>(), schema: new Set<string>(), order: new Set<string>(), progress: new Set<string>() };
   readonly pushes: PushParams[] = [];
-  readonly progress = new Map<string, { text: string; at: number }[]>();
+  readonly progress = new Map<string, { kind: 'status' | 'text'; text: string; at: number }[]>();
   /** When the answer to each request arrived. */
   readonly answers = new Map<string | number, { at: number; code: number | null }>();
   info: ClientInfo | null = null;
@@ -78,7 +78,7 @@ export class TestHost {
       const p = ClientNotifications['$/progress'].safeParse(raw);
       if (!p.success) return void this.wrong.schema.add(`$/progress: ${mismatch(p.error)}`);
       const list = this.progress.get(p.data.token);
-      if (list) list.push({ text: p.data.text, at: Date.now() }); else this.wrong.progress.add(`$/progress used the token "${p.data.token}", which Insight never gave out.`);
+      if (list) list.push({ kind: p.data.kind, text: p.data.text, at: Date.now() }); else this.wrong.progress.add(`$/progress used the token "${p.data.token}", which Insight never gave out.`);
     });
   }
 
@@ -159,6 +159,32 @@ export class TestHost {
     await sleep(300);
     if (token && this.progress.get(token)!.some((p) => p.at > answer.at + 20)) return { late: false, problem: `${method} was cancelled and answered, but $/progress kept coming.` };
     return { late: answer.code === null, problem: null };
+  }
+
+  /** Asks for an answer that may stream. It may take any time, as long as the client says something now and then. */
+  async stream<M extends HostMethod>(method: M, params: HostParams<M>, token: string, silence: number): Promise<HostResult<M>> {
+    const from = Date.now();
+    let timer: ReturnType<typeof setInterval>;
+    const quiet = new Promise<never>((_, no) => {
+      timer = setInterval(() => {
+        if (Date.now() - (this.progress.get(token)!.at(-1)?.at ?? from) > silence) no(new Error(`${method} said nothing for ${Math.round(silence / 1000)} seconds. Send a status with $/progress every few seconds while you work.`));
+      }, 100);
+    });
+    try { return await Promise.race([this.ask(method, params, 24 * 3600_000), quiet]); } finally { clearInterval(timer!); }
+  }
+
+  /** How an answer streamed. Its pieces, put together, have to be the text of the result. */
+  streamed(token: string, whole: string): string {
+    const all = this.progress.get(token)!, pieces = all.filter((p) => p.kind === 'text').map((p) => p.text);
+    const thought = all.some((p) => p.kind === 'status') ? ', and says when it is thinking' : '';
+    if (!pieces.length) return `Does not stream. The answer appears all at once${thought}.`;
+    const text = pieces.join('');
+    if (pieces.length > 1 && pieces.every((p, i) => i === 0 || p.startsWith(pieces[i - 1]!)) && pieces.at(-1)!.trim() === whole.trim()) throw new Error('Every $/progress has the whole answer so far. Send only the new words.');
+    if (text.trim() !== whole.trim()) {
+      const at = [...text].findIndex((c, i) => c !== whole[i]);
+      throw new Error(`The pieces from $/progress do not add up to the answer. They differ at character ${(at < 0 ? text.length : at) + 1}: "${text.slice(Math.max(0, at - 10), at + 20)}". Send a status with "kind": "status".`);
+    }
+    return `Streams in ${pieces.length} pieces${thought}`;
   }
 
   token(name: string) { this.progress.set(name, []); return name; }

@@ -185,6 +185,26 @@ test('every budget', async () => {
       }
       take('Change at the client to visible', 250);
 
+      // ---- Words of an AI answer, late in a long one ----
+      await i.openPull(RETRY);
+      await page().getByRole('textbox', { name: 'Ask about this pull request' }).fill('Explain it in detail');
+      await page().keyboard.press('Enter');
+      const talk = page().getByLabel('Conversation');
+      await expect(talk.getByRole('heading', { name: /^25\. / }).last()).toBeVisible({ timeout: 60_000 });
+      // From the moment the engine got the words to the moment they are painted.
+      t.push(...await page().evaluate(() => new Promise<number[]>((done) => {
+        const got: number[] = [];
+        const o = new MutationObserver(() => {
+          // This is the newest of the words that came together. The first of them waited up to 25 ms longer.
+          const heard = Number(document.querySelector('[data-testid=ai-sign]')!.getAttribute('data-heard')) - 25;
+          requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => { got.push(Date.now() - heard); if (got.length === 40) { o.disconnect(); done(got); } }; c.port2.postMessage(0); });
+        });
+        o.observe(document.querySelector('[data-growing]')!, { subtree: true, childList: true, characterData: true });
+      })));
+      take('Words of a long AI answer to visible', 100);
+      await i.button('Stop', { exact: true }).click();
+      await inbox();
+
       // ---- 3,000 files, 100,000 lines ----
       for (let n = 0; n < 10; n++) {
         const b = (await i.row(HUGE).locator('a, b').first().boundingBox())!;

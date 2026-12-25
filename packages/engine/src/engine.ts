@@ -13,8 +13,10 @@ import { Refresher } from './refresh.ts';
 import { Reviews, UserError } from './reviews.ts';
 import { Search } from './search.ts';
 import { BUILT_IN_FILTERS, Store } from './store.ts';
+import { Streams } from './streams.ts';
+import { Walkthroughs } from './walkthroughs.ts';
 
-export type EngineOptions = { dbFile: string; /** Saved views that a new database starts with. */ views?: { name: string; icon: string; filter: Filter }[]; search?: { binary: string; dir: string }; log?: (line: string) => void };
+export type EngineOptions = { dbFile: string; /** Saved views that a new database starts with. */ views?: { name: string; icon: string; filter: Filter }[]; search?: { binary: string; dir: string }; log?: (line: string) => void; /** How long a client may say nothing while it writes an answer, in ms. */ silence?: number };
 
 const chips = z.array(z.object({ key: z.string(), value: z.string() })).max(50);
 const filter = z.object({ chips, text: z.string().max(500) });
@@ -47,10 +49,12 @@ export function createEngine(options: EngineOptions) {
   const host = new Host(store, bus, log);
   const files = new FileLoader(store, host, bus, log);
   const search = new Search(store, log);
-  const chat = new Chat(store, host, bus);
+  const streams = new Streams(host, bus, options.silence);
+  const chat = new Chat(store, streams);
+  const walkthroughs = new Walkthroughs(store, streams, bus);
   const reviews = new Reviews(store, host, bus, log);
   const compare = new Comparisons(store, host, log);
-  const summaries = new Summaries(store, host, bus);
+  const summaries = new Summaries(store, streams, bus);
   const refresher = new Refresher(store, host);
   let stopSearch = async () => {};
 
@@ -99,7 +103,7 @@ export function createEngine(options: EngineOptions) {
       pullOf(q.id);
       void files.ensure(q.id);
       const d = store.detail(q.id)!;
-      return { ...d, fresh: refresher.state(q.id), messages: chat.live(d.messages) };
+      return { ...d, fresh: refresher.state(q.id), messages: chat.live(d.messages), attempt: walkthroughs.attempt(q.id) };
     }),
     /** Asks the client for the newest state. "again" is for when the reviewer asks for it. */
     refresh: action(z.object({ id, again: z.boolean().optional() }), (q) => { void refresher.run(pullOf(q.id).id, q.again); }),
@@ -156,24 +160,18 @@ export function createEngine(options: EngineOptions) {
       chat.send(pullOf(q.id).id, q.conversation, q.text, q.context);
     }),
     askAgain: action(z.object({ id, messageId: id, context: chatContext.default({}) }), (q) => { chat.retry(pullOf(q.id).id, q.messageId, q.context); }),
-    stopAnswer: action(z.object({ messageId: id }), (q) => { chat.stop(q.messageId); }),
+    stopAnswer: action(z.object({ messageId: id }), (q) => { streams.stop(q.messageId); }),
     generateWalkthrough: action(z.object({ id }), (q) => {
       const pull = pullOf(q.id);
       if (!pull.walkthroughs || !host.capabilities.walkthroughGenerate) {
         bus.notice({ tone: 'warn', title: 'Not supported', text: `Walkthroughs aren’t available for ${pull.repo}.` });
         return;
       }
-      if (store.generating.has(pull.id)) return;
-      store.generating.add(pull.id);
-      store.changed([pull.id]);
-      void host.request('walkthrough/generate', { pullRequest: pull.id, revision: pull.revision, progressToken: `walkthrough ${pull.id}` }).then(
-        ({ markdown }) => {
-          store.setWalkthrough(pull.id, pull.revision, markdown);
-          bus.notice({ tone: 'good', title: 'Walkthrough ready', text: pull.title, pullId: pull.id });
-        },
-        (e: Error) => bus.notice({ tone: 'bad', title: 'No walkthrough', text: `${pull.title}: ${e.message}`, pullId: pull.id }),
-      ).finally(() => { store.generating.delete(pull.id); store.changed([pull.id]); });
+      void walkthroughs.write(pull.id);
     }),
+    stopWalkthrough: action(z.object({ id }), (q) => { walkthroughs.stop(q.id); }),
+    /** Forgets one that did not finish, so that the finished one shows again. */
+    dropAttempt: action(z.object({ id }), (q) => { walkthroughs.drop(q.id); }),
     content: action(z.object({ id, path: z.string(), side, revision: id.optional() }), ({ id, revision, ...q }, signal) => {
       const pull = pullOf(id);
       return host.request('file/content', { pullRequest: pull.id, revision: revision ?? pull.revision, ...q }, signal);

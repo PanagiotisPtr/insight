@@ -1,7 +1,9 @@
 import type { FileChange } from '@insight/protocol';
+import type { Summary } from './api-types.ts';
 import type { Bus } from './bus.ts';
 import type { Host } from './host.ts';
 import type { Store } from './store.ts';
+import type { Streams } from './streams.ts';
 
 /** Fetches what changed between two revisions, and keeps it. */
 export class Comparisons {
@@ -64,47 +66,40 @@ export class Comparisons {
   }
 }
 
+const summaryKey = (id: string, base: string, revision: string) => `summary ${id} ${base} ${revision}`;
+
 /** AI summaries of what changed between two revisions. They stay until the pull request goes. */
 export class Summaries {
-  private running = new Map<string, { control: AbortController; markdown: string }>();
   private store: Store;
-  private host: Host;
+  private streams: Streams;
   private bus: Bus;
 
-  constructor(store: Store, host: Host, bus: Bus) {
+  constructor(store: Store, streams: Streams, bus: Bus) {
     this.store = store;
-    this.host = host;
+    this.streams = streams;
     this.bus = bus;
   }
 
   /** With the text that has arrived but is not in the database yet. */
-  get(id: string, base: string, revision: string) {
-    const live = this.running.get(`${id} ${base} ${revision}`);
-    return live ? { state: 'streaming' as const, markdown: live.markdown } : this.store.summary(id, base, revision);
+  get(id: string, base: string, revision: string): Summary | null {
+    const now = this.streams.get(summaryKey(id, base, revision));
+    return now ? { state: 'streaming', markdown: now.text, live: now.live } : this.store.summary(id, base, revision);
   }
 
-  stop(id: string, base: string, revision: string) { this.running.get(`${id} ${base} ${revision}`)?.control.abort(); }
+  stop(id: string, base: string, revision: string) { this.streams.stop(summaryKey(id, base, revision)); }
 
   async write(id: string, base: string, revision: string) {
-    const key = `${id} ${base} ${revision}`;
-    if (this.running.has(key)) return;
-    const live = { control: new AbortController(), markdown: '' };
-    this.running.set(key, live);
-    const token = `summary ${key}`;
+    const key = summaryKey(id, base, revision);
+    if (this.streams.get(key)) return;
     const tell = () => this.bus.emit({ type: 'summary', pullId: id, base, revision, summary: this.get(id, base, revision)! });
-    this.store.setSummary(id, base, revision, { state: 'streaming', markdown: '' });
+    const save = (markdown: string) => this.store.setSummary(id, base, revision, { state: 'streaming', markdown });
+    save('');
+    const running = this.streams.run({
+      key, pullId: id, method: 'revisions/summarize', params: { pullRequest: id, from: base, to: revision }, textOf: (r) => r.markdown, save,
+    });
     tell();
-    this.host.progress.set(token, (text) => { live.markdown += text; tell(); });
-    let state: 'done' | 'stopped' | 'failed' = 'done';
-    try {
-      live.markdown = (await this.host.request('revisions/summarize', { pullRequest: id, from: base, to: revision, progressToken: token }, live.control.signal)).markdown;
-    } catch {
-      state = live.control.signal.aborted ? 'stopped' : 'failed';
-    } finally {
-      this.host.progress.delete(token);
-      this.running.delete(key);
-      this.store.setSummary(id, base, revision, { state, markdown: live.markdown });
-      if (this.store.pull(id)) tell();
-    }
+    const { state, text } = await running;
+    this.store.setSummary(id, base, revision, { state, markdown: text });
+    if (this.store.pull(id)) tell();
   }
 }

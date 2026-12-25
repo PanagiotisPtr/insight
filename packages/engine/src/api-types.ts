@@ -30,7 +30,11 @@ export type Preview = {
   files: { path: string; additions: number; deletions: number }[]; fileCount: number; approvals: Approvals;
 };
 
-export type Summary = { state: 'streaming' | 'done' | 'stopped' | 'failed'; markdown: string };
+export type AnswerState = 'streaming' | 'done' | 'stopped' | 'failed';
+/** What an answer is doing while it is being written. "asked" and "heard" are when it began and when the client last gave a sign of life. */
+export type Live = { key: string; phase: 'waiting' | 'thinking' | 'writing'; status: string; asked: number; heard: number };
+/** Text from the AI. "live" is there while "state" is "streaming". */
+export type Summary = { state: AnswerState; markdown: string; live?: Live };
 /** What the author changed from one revision to another. */
 export type Comparison = { base: string; revision: string; files: FileInfo[]; patches: { path: string; patch: string | null }[]; summary: Summary | null };
 /** Whether what you see is the newest state, and since when Insight has it. */
@@ -48,7 +52,7 @@ export type Draft = { id: string; createdAt: number; error?: string } & DraftDat
 
 export type ChatMessage = {
   id: string; conversation: string; role: 'user' | 'assistant'; text: string; references: Reference[];
-  state: 'done' | 'streaming' | 'stopped' | 'failed'; createdAt: number;
+  state: AnswerState; createdAt: number; live?: Live;
 };
 
 export type SourceAnnotation = Annotation & { source: string; revision: string; stale: boolean };
@@ -57,6 +61,8 @@ export type Submission = { id: string; state: 'sending' | 'unknown' | 'accepted'
 
 export type PullDetail = {
   pull: PullRequest; row: InboxRow; files: FileInfo[] | null; walkthrough: { markdown: string; stale: boolean } | null;
+  /** A walkthrough that is being written, or that did not finish. */
+  attempt: Summary | null;
   threads: Thread[]; annotations: SourceAnnotation[]; activity: Activity[];
   drafts: Draft[]; approvals: Approvals; fresh: Fresh;
   /** "cleared": a new revision took back an approval that was not sent yet. */
@@ -109,4 +115,5 @@ export type LiveEvent =
   | { type: 'boot' }
   | { type: 'summary'; pullId: string; base: string; revision: string; summary: Summary }
   | { type: 'notice'; notice: Notice }
-  | { type: 'chat'; pullId: string; messageId: string; text: string };
+  /** The next words of an answer. They belong after its first "from" characters. */
+  | { type: 'answer'; pullId: string; from: number; add: string; live: Live };

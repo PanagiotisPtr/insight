@@ -63,6 +63,13 @@ type Seed = {
 /** The current revision is always r1 on day one. The first one is r0, and any between them follow it. */
 const earlierId = (_: Seed, i: number) => (i === 0 ? 'r0' : `r0-${i}`);
 
+/** A new file that shares most lines with one that went is the same file under another name, as Git sees it. */
+function alike(a: string | null, b: string | null) {
+  if (a === null || b === null) return false;
+  const x = a.split('\n').filter(Boolean), y = b.split('\n').filter(Boolean), lines = new Set(x);
+  return y.filter((l) => lines.has(l)).length * 2 >= Math.max(x.length, y.length);
+}
+
 /** The state behind the client: what a code host, a CI service and an AI service would know. */
 export class World {
   epoch = '';
@@ -175,8 +182,9 @@ export class World {
       out.push({ path: g.path, ...(f.path === g.path ? {} : { previousPath: f.path }), old: moved === false ? f.new : moved, new: g.new });
     }
     for (const g of after.values()) {
-      const i = g.old === null ? gone.findIndex((f) => f.old === null && f.new === g.new) : -1;
-      if (i >= 0) out.push({ path: g.path, previousPath: gone.splice(i, 1)[0]!.path, old: g.new, new: g.new });
+      const i = g.old === null ? gone.findIndex((f) => f.old === null && alike(f.new, g.new)) : -1;
+      const from = i >= 0 ? gone.splice(i, 1)[0]! : null;
+      if (from) out.push({ path: g.path, previousPath: from.path, old: from.new, new: g.new });
       else out.push(g);
     }
     // Files that are not part of the change any more look like the target branch again.

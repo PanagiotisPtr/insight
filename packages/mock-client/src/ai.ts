@@ -4,6 +4,14 @@ import type { FileText } from './content.ts';
 import { toChange } from './generate.ts';
 
 type Answer = { text: string; references: Reference[] };
+/** Cuts an answer up the way a model does: unevenly, and in the middle of words and Markdown. */
+export function inPieces(text: string): string[] {
+  const sizes = [3, 11, 2, 7, 19, 5, 1, 14, 8], times = Math.ceil(text.length / 2500);
+  const out: string[] = [];
+  for (let at = 0, i = 0; at < text.length; i++) { const n = sizes[i % sizes.length]! * times; out.push(text.slice(at, at + n)); at += n; }
+  return out;
+}
+
 const base = (p: string) => p.split('/').pop()!;
 
 /** Scripted answers. A real client would ask a model here. */
@@ -12,6 +20,14 @@ export function answer(world: World, { messages, context }: HostParams<'ai/send'
   const files = (pull && world.files(pull.id, context.revision)) || [];
   const asked = messages.at(-1)!.text.toLowerCase();
   const has = (...words: string[]) => words.some((w) => asked.includes(w));
+  if (has('in detail') && files !== 'huge' && files.length) {
+    const about = files.filter((f) => f.new !== null);
+    const part = (n: number) => {
+      const f = about[n % about.length]!, at = firstChange(f), code = f.new!.split('\n').slice(at - 1, at + 5).join('\n');
+      return `## ${n + 1}. ${base(f.path)}\n\nThis part starts at [${base(f.path)}:${at}](${f.path}#L${at}). It is **worth a careful look**, because \`${base(f.path)}\` decides what happens next.\n\n\`\`\`\n${code}\n\`\`\`\n\n| Question | Answer |\n| --- | --- |\n| New lines | ${toChange(f).additions} |\n| Removed lines | ${toChange(f).deletions} |\n\n- It keeps the names that were there before\n- It has *no effect* on other files`;
+    };
+    return { text: Array.from({ length: 40 }, (_, n) => part(n)).join('\n\n'), references: [{ path: about[0]!.path, line: firstChange(about[0]!) }] };
+  }
   if (pull?.id === 'acme/relay#482') {
     const fixed = files !== 'huge' && files.some((f) => f.new?.includes('base + jitter(250)'));
     if (has('max_delay', 'longer', 'limit', 'jitter', 'why') || (context.quote?.includes('Jitter') && !has('word'))) {

@@ -811,12 +811,20 @@
             "type": "string",
             "minLength": 1
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "status",
+              "text"
+            ]
+          },
           "text": {
             "type": "string"
           }
         },
         "required": [
           "token",
+          "kind",
           "text"
         ]
       }

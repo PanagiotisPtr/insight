@@ -313,7 +313,11 @@ export const ClientNotifications = {
     message: z.string().optional(),
     url: z.string().optional(),
   }),
-  '$/progress': z.object({ token: id, text: z.string().describe('For ai/send and revisions/summarize, the next piece of the answer. Otherwise a short status.') }),
+  '$/progress': z.object({
+    token: id,
+    kind: z.enum(['status', 'text']).describe('"status": what you are doing now. It replaces the status before it. "text": the next piece of the answer.'),
+    text: z.string().describe('A status such as "Reading retry.ts", or empty for just "Thinking". Or only the new words of the answer, never the words before them again.'),
+  }),
 } as const;
 
 export type Tone = z.infer<typeof Tone>;

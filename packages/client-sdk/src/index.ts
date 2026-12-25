@@ -23,7 +23,10 @@ type Handlers = {
 export interface Session {
   /** Resolves once Insight has stored the changes. Wait for it before sending more. */
   push(params: PushInput): Promise<void>;
-  progress(token: string, text: string): void;
+  /** Says what you are doing before or between pieces of an answer. Without a status, Insight shows "Thinking". */
+  think(token: string, status?: string): void;
+  /** Sends the next piece of an answer, without what you sent before. */
+  write(token: string, text: string): void;
   status(status: ClientStatus): void;
   readonly closed: boolean;
 }
@@ -33,7 +36,8 @@ export function serve(transport: Transport, handlers: Handlers, onClose: () => v
   const peer = new Peer(transport);
   const session: Session = {
     push: async (params) => { await peer.request('sync/push', ClientRequests['sync/push'].params.parse(params)); },
-    progress: (token, text) => peer.notify('$/progress', ClientNotifications['$/progress'].parse({ token, text })),
+    think: (token, status = '') => peer.notify('$/progress', ClientNotifications['$/progress'].parse({ token, kind: 'status', text: status })),
+    write: (token, text) => peer.notify('$/progress', ClientNotifications['$/progress'].parse({ token, kind: 'text', text })),
     status: (status) => peer.notify('client/status', ClientNotifications['client/status'].parse(status)),
     get closed() { return peer.closed; },
   };
