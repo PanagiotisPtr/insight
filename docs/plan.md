@@ -87,7 +87,7 @@ The capabilities are `ai`, `walkthrough.generate`, `hover`, `fileContent`, `revi
 | `ai/send` | Insight to client | A conversation plus its context. Text streams back through `$/progress` |
 | `walkthrough/generate` | Insight to client | Returns markdown, with progress |
 | `hover/get` | Insight to client | A card for a position in a file, or nothing |
-| `pullRequest/refresh` | Insight to client | Fetches the newest state of one pull request, because the reviewer just opened it |
+| `pullRequest/refresh` | Insight to client | Asks for the newest state of one pull request, because the reviewer just opened it. The client answers with whatever it has, and Insight keeps its stored value for anything left out |
 | `revisions/summarize` | Insight to client | An AI summary of what changed between two revisions, streamed |
 | `$/cancelRequest` | Either way | Stops an answer, a generation or a stale hover |
 
@@ -263,7 +263,7 @@ Added on December 25 at Panagiotis's request.
 - [ ] A comment written in a comparison lands on the right line of the newest revision. Where commenting is not possible, Insight says why.
 - [ ] An AI summary of any comparison streams, stops, retries, links to the code and survives a restart. A client that cannot make one gives the “Not supported” notification.
 - [ ] A new revision turns every approval back to pending, in the inbox, the open review, search and saved views, also when it arrives while the review is open, while Insight is closed or while an approval is being submitted.
-- [ ] Opening a pull request refreshes it. With a slow, failing or offline client, the stored version stays readable and Insight says how old it is.
+- [ ] Opening a pull request refreshes it. With a slow, failing or offline client, the stored version stays readable and Insight says how old it is. An answer with only some of the fields changes only those.
 - [ ] Every screen has a skeleton that matches its final layout, and nothing jumps when the data arrives. Demo Controls can slow the client down, so these states can be seen.
 - [ ] Tests, conformance rules, the client guide, the Python client and the speed budgets cover all of the above.
 

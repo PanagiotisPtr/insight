@@ -83,7 +83,11 @@ The rules and exit criteria are in `plan.md`. This is the suggested design. Chan
 - `pullRequest.revisions`: every revision, oldest first, with `id`, `number`, `createdAt`, `author` and `title` (such as the commit message). `revision` stays the newest one.
 - `revision/files` takes an optional `base` revision and then returns the patch between the two. The client leaves out what only came from the target branch. The client owns this because only the code host knows the history. Capability `compareRevisions`.
 - `revisions/summarize` with `from`, `to` and a progress token streams markdown with file links like a walkthrough. Capability `revisionSummary`.
-- `pullRequest/refresh`: the client pushes what is new through `sync/push` first and answers after that, so the order of changes stays intact.
+- `pullRequest/refresh` answers with `changes`, the same list `sync/push` and `review/submit` use. Panagiotis asked for this to work as a patch: the client gives all the updated information it has, and Insight keeps what it had for everything else.
+  - A new change `pullRequest.update` carries an id and any subset of the pull request's fields. A missing field means "keep". An empty list, or null for an optional field, means "cleared". A list that is present replaces the whole list. `sync/push` may use it too, so a CI update needs only `checks`.
+  - Threads, annotations, the walkthrough and activity that are not in the answer stay. Removing one takes an explicit remove.
+  - Apply the answer in the same queue as `sync/push`, in the order the messages arrive, so an older answer can never overwrite a newer push. The merged result is checked against the full schema before it is stored, and an update for an unknown pull request is refused with a clear reason.
+  - Defaults in the schema must not fill in missing fields of an update, because that would erase stored values.
 - `approvals` needs only `needed`. Insight counts the approvals itself, from the reviews on the newest revision, one per person, newest review wins.
 
 **Engine.** Store comparisons and summaries by pull request, from and to, with a migration that keeps existing data. Load the comparison since the last review ahead for pull requests in the inbox. Refresh on open at most once every few seconds per pull request, and do not ask twice at the same time. A new revision clears a chosen but unsent Approve and tells the reviewer. A review submitted for an old revision must never count for the new one.
