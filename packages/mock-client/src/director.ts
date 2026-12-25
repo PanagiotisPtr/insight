@@ -2,10 +2,12 @@ import type { ChangeInput, HostParams, Person, PullRequest, SubmitResult, Thread
 import { backoff } from './content.ts';
 import { roll, toChange } from './generate.ts';
 import { aiko, jonas, others, priya, sam, tomas } from './people.ts';
-import { ciNote, RETRY, TEST, type World } from './world.ts';
+import { ciNote, RETRY, TEST, WORKER, type World } from './world.ts';
 
 export type FailMode = 'reject' | 'partial' | 'lose';
 const RELAY = 'acme/relay#482';
+/** A code host does not keep every force push either. Every change carries this list, so it may not grow for ever. */
+const REVISIONS = 30;
 const REWORDED = /\/\/ Reworded in .*\n/;
 const now = () => new Date().toISOString();
 
@@ -25,7 +27,7 @@ export class Director {
     return p;
   }
   private set(p: PullRequest, patch: Partial<PullRequest>): ChangeInput {
-    return { type: 'pullRequest.set', pullRequest: { ...p, ...patch, updatedAt: now() } };
+    return { type: 'pullRequest.update', pullRequest: { id: p.id, ...patch, updatedAt: now() } };
   }
   private note(pull: string, title: string, text: string, actor?: Person, at?: { path: string; line?: number }): ChangeInput {
     return { type: 'activity.add', activity: { id: this.count('activity') + title, pullRequest: pull, title, text, at: now(), ...(actor ? { actor } : {}), ...at } };
@@ -64,22 +66,34 @@ export class Director {
     'Moved jitter inside the limit and took 429 out of the permanent errors.');
   }
 
-  private pushed(p: PullRequest, revision: string, files: ReturnType<typeof backoff>, text: string, down = 1) {
+  /** Main moves on and Mina merges it. Nothing in her own change is different. */
+  mergeMain() {
+    const p = this.open(RELAY), files = this.world.files(RELAY, p.revision);
+    if (!files || files === 'huge') return;
+    const main = `// Main: ${this.count('note')}.\n`;
+    const add = (t: string | null) => t && t.replace(/(\/\/ Main: .*\n)?$/, main);
+    this.pushed(p, this.count('r'), files.map((f) => (f.path === WORKER ? { ...f, old: add(f.old), new: add(f.new) } : f)), 'Merged main.', 0, true);
+  }
+
+  private pushed(p: PullRequest, revision: string, files: ReturnType<typeof backoff>, text: string, down = 1, quiet = false) {
     const c = files.map(toChange);
+    const last = p.revisions.at(-1)!;
+    const revisions = [...p.revisions, { id: revision, number: last.number + 1, createdAt: now(), author: { id: p.author.id, name: p.author.name }, title: text.replace(/\.$/, '') }];
+    const dropped = revisions.splice(0, Math.max(0, revisions.length - REVISIONS));
     this.world.commit({
       code: { pull: p.id, revision, files },
       changes: [
         this.set(p, {
-          revision, additions: c.reduce((n, x) => n + x.additions, 0), deletions: c.reduce((n, x) => n + x.deletions, 0),
+          revision, revisions, additions: c.reduce((n, x) => n + x.additions, 0), deletions: c.reduce((n, x) => n + x.deletions, 0),
           checks: { passed: 42, failed: 0, total: 42 }, details: p.details.map((d) => d.label === 'CI' ? { label: 'CI', value: 'All 42 checks passed', tone: 'good' } : d),
         }),
         // The lines below a new comment move down by one.
         ...(down ? [...this.world.threads.values()] : []).filter((t) => t.pullRequest === p.id && t.path === RETRY && t.line !== null).map((t): ChangeInput => ({ type: 'thread.set', thread: { ...t, line: t.line! + down } })),
-        { type: 'annotations.set', pullRequest: p.id, revision, source: 'ai', items: [] },
-        { type: 'annotations.set', pullRequest: p.id, revision, source: 'ci', items: [] },
+        ...(quiet ? [] : ['ai', 'ci']).map((source): ChangeInput => ({ type: 'annotations.set', pullRequest: p.id, revision, source, items: [] })),
         this.note(p.id, p.author.name, text, p.author, { path: RETRY }),
       ],
     });
+    this.world.forget(p.id, dropped.map((r) => r.id));
   }
 
   checks(fail: boolean) {
@@ -130,8 +144,8 @@ export class Director {
     this.world.commit({
       code: { pull: id, revision: 'r1', files },
       changes: [{ type: 'pullRequest.set', pullRequest: {
-        id, repo: 'acme/relay', number: n, title: what[0]!, author, state: 'open', summary: `${what[0]}, so the logs stay readable when many deliveries fail at once.`, description: '', sourceBranch: `${author.id}/${what[1]}`, targetBranch: 'main', revision: 'r1',
-        createdAt: now(), updatedAt: now(), additions: c[0]!.additions, deletions: 0, reviewRequests: [{ person: sam.id, label: 'Review requested' }], approvals: { given: 0, needed: 2 }, checks: { passed: 12, failed: 0, total: 42 },
+        id, repo: 'acme/relay', number: n, title: what[0]!, author, state: 'open', summary: `${what[0]}, so the logs stay readable when many deliveries fail at once.`, description: '', sourceBranch: `${author.id}/${what[1]}`, targetBranch: 'main', revision: 'r1', revisions: [{ id: 'r1', number: 1, createdAt: now(), author, title: what[0]! }],
+        createdAt: now(), updatedAt: now(), additions: c[0]!.additions, deletions: 0, reviewRequests: [{ person: sam.id, label: 'Review requested' }], approvals: { needed: 2 }, checks: { passed: 12, failed: 0, total: 42 },
         packages: ['@acme/delivery'], fields: { team: ['Delivery'] }, details: [{ label: 'CI', value: '12 of 42 checks done', tone: 'neutral' }],
       } }, this.note(id, author.name, 'Asked for your review.', author)],
     });
@@ -140,9 +154,10 @@ export class Director {
   huge() {
     const id = 'acme/relay#9000';
     if (this.world.pulls.has(id)) throw new Error('The large pull request is already in your inbox.');
+    this.world.commit({ code: { pull: id, revision: 'r0', files: [] }, changes: [] });
     this.world.commit({ code: { pull: id, revision: 'r1', files: 'huge' }, changes: [{ type: 'pullRequest.set', pullRequest: {
-      id, repo: 'acme/relay', number: 9000, title: 'Add a region to every row of the lookup tables', author: jonas, state: 'open', summary: 'Generated code. 100,000 changed lines in 3,000 files.', sourceBranch: 'jonas/regions', targetBranch: 'main', revision: 'r1',
-      createdAt: now(), updatedAt: now(), additions: 50_000, deletions: 50_000, reviewRequests: [{ person: sam.id, label: 'Review requested' }], approvals: { given: 0, needed: 1 }, checks: { passed: 42, failed: 0, total: 42 },
+      id, repo: 'acme/relay', number: 9000, title: 'Add a region to every row of the lookup tables', author: jonas, state: 'open', summary: 'Generated code. 100,000 changed lines in 3,000 files.', sourceBranch: 'jonas/regions', targetBranch: 'main', revision: 'r1', revisions: [{ id: 'r0', number: 1, createdAt: now(), author: jonas, title: 'Add the generator' }, { id: 'r1', number: 2, createdAt: now(), author: jonas, title: 'Generate the tables' }],
+      createdAt: now(), updatedAt: now(), additions: 50_000, deletions: 50_000, reviewRequests: [{ person: sam.id, label: 'Review requested' }], approvals: { needed: 1 }, checks: { passed: 42, failed: 0, total: 42 },
       packages: ['@acme/delivery'], fields: { team: ['Delivery'] }, details: [{ label: 'CI', value: 'All 42 checks passed', tone: 'good' }],
     } }] });
   }
@@ -181,13 +196,10 @@ export class Director {
       if (!t) continue;
       threads.set(t.id, item.type === 'resolve' ? { ...t, resolved: item.resolved } : { ...t, comments: [...t.comments, { id: item.id, author: sam, body: item.body, createdAt: at, parentId: item.parentId }] });
     }
-    const already = p.reviews.some((x) => x.person.id === sam.id && x.decision === 'approve' && x.revision === p.revision);
-    const approve = r.decision === 'approve';
     const changes = [
       this.set(p, {
         reviews: [...p.reviews, { person: sam, decision: r.decision, revision: r.revision, summary: r.summary, at }],
         reviewRequests: p.reviewRequests.filter((q) => q.person !== sam.id && !(q.team && ['Security', 'Delivery'].includes(q.team))),
-        approvals: { ...p.approvals, given: Math.min(p.approvals.needed, p.approvals.given + (approve && !already ? 1 : 0)) },
       }),
       ...[...threads.values()].map((thread): ChangeInput => ({ type: 'thread.set', thread })),
       this.note(p.id, sam.name, { approve: 'Approved this pull request.', requestChanges: 'Asked for changes.', comment: 'Commented.' }[r.decision], sam),

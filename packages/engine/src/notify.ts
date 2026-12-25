@@ -1,10 +1,9 @@
-import type { PullRequest, Thread } from '@insight/protocol';
+import type { PullRequest } from '@insight/protocol';
 import type { Notice } from './api-types.ts';
 import type { Bus } from './bus.ts';
 import { lastMention } from './inbox.ts';
-import type { Store } from './store.ts';
+import type { Before, Store } from './store.ts';
 
-type Before = Map<string, { pull: PullRequest | null; threads: Thread[] }>;
 type News = Omit<Notice, 'id'>;
 
 /** Decides which changes are worth telling the reviewer about. */
@@ -32,7 +31,9 @@ export function newsFrom(store: Store, before: Before): News[] {
     const was = lastMention(old.threads, me);
     if (now && now.id !== was?.id && (!was || now.at > was.at)) say('info', now.reply ? `${now.author} replied to you` : `${now.author} mentioned you`, now.body.slice(0, 140));
 
-    if (old.pull && old.pull.revision !== pull.revision && pull.reviews.some((r) => r.person.id === me.id)) {
+    if (old.pull && old.pull.revision !== pull.revision && old.approving) {
+      say('warn', 'Your approval was taken back', `${pull.author.name} pushed new changes before you sent it: ${name}`);
+    } else if (old.pull && old.pull.revision !== pull.revision && pull.reviews.some((r) => r.person.id === me.id)) {
       say('info', 'Changes pushed', `${pull.author.name}: ${name}`);
     }
     if (old.pull && pull.checks.failed > old.pull.checks.failed && old.pull.checks.failed === 0) say('bad', 'Checks failed', name);

@@ -1,25 +1,41 @@
-import type { ClientInfo, PullRequest, Thread } from '@insight/protocol';
-import type { ViewId } from './api-types.ts';
+import type { ClientInfo, Person, PullRequest, Thread } from '@insight/protocol';
+import type { Approvals, ViewId } from './api-types.ts';
 
 type Reviewer = ClientInfo['reviewer'];
 export type Placement = {
   view: ViewId | null; mention: boolean; reason: string; snippet: string;
   /** Changes when something new asks for the reviewer. Compared with what they last saw, or last marked done. */
   wake: string;
+  /** The revision of their last review, when there is something newer to compare it with. */
+  reviewed: string | null;
 };
 
 const plain = (s: string) => s.replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim();
 
+/**
+ * An approval counts only for the revision it was given on. The newest decision of each person wins.
+ * A comment is not a decision, so it does not take an approval back.
+ */
+export function approvals(pull: PullRequest): Approvals {
+  const last = new Map<string, { approve: boolean; now: boolean; person: Person }>();
+  for (const r of [...pull.reviews].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
+    if (r.decision !== 'comment') last.set(r.person.id, { approve: r.decision === 'approve', now: r.revision === pull.revision, person: r.person });
+  }
+  const yes = [...last.values()].filter((d) => d.approve);
+  return { needed: pull.approvals.needed, given: yes.filter((d) => d.now).map((d) => d.person), outdated: yes.filter((d) => !d.now).map((d) => d.person) };
+}
+
 /** Decides where a pull request belongs in the inbox, and why. `done` is the wake value when it was marked done. */
 export function place(pull: PullRequest, threads: Thread[], me: Reviewer, done: string | null): Placement {
-  const mine = pull.reviews.filter((r) => r.person.id === me.id).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  const mine = pull.reviews.filter((r) => r.person.id === me.id).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
   const request = pull.reviewRequests.find((r) => r.person === me.id || (r.team !== undefined && me.teams.includes(r.team)));
   const mention = lastMention(threads, me);
   const changed = mine !== undefined && mine.revision !== pull.revision;
 
   const needsMe = request !== undefined || changed;
   const wake = [needsMe ? pull.revision : '', request ? 'requested' : '', mention?.id ?? ''].join('|');
-  const base = { mention: mention !== null, wake };
+  const reviewed = changed && pull.revisions.some((r) => r.id === mine.revision) ? mine.revision : null;
+  const base = { mention: mention !== null, wake, reviewed };
 
   if (pull.state !== 'open') {
     const involved = mine !== undefined || request !== undefined || mention !== null || done !== null;
@@ -39,7 +55,7 @@ export function place(pull: PullRequest, threads: Thread[], me: Reviewer, done: 
   }
   if (changed) {
     const verb = { approve: 'approved', requestChanges: 'asked for changes', comment: 'commented' }[mine.decision];
-    return { ...base, view, reason: 'Changed since review', snippet: `New changes since you ${verb}` };
+    return { ...base, view, reason: mine.decision === 'approve' ? 'Changed since you approved' : 'Changed since review', snippet: `New changes since you ${verb}` };
   }
   if (request) return { ...base, view, reason: request.label ?? 'Review requested', snippet: request.reason ?? plain(pull.summary) };
   if (mine) {

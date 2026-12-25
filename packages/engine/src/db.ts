@@ -58,6 +58,26 @@ export const MIGRATIONS = [
   -- Work that must survive a restart.
   CREATE TABLE index_queue (pull_id TEXT PRIMARY KEY, version INTEGER NOT NULL) WITHOUT ROWID;
   `,
+  `
+  -- What the author changed from one revision to another. "files" is JSON in the form of the contract.
+  CREATE TABLE comparisons (
+    pull_id TEXT NOT NULL REFERENCES pulls ON DELETE CASCADE, base TEXT NOT NULL, revision TEXT NOT NULL,
+    used_at INTEGER NOT NULL, files TEXT NOT NULL, PRIMARY KEY (pull_id, base, revision)
+  );
+  CREATE TABLE summaries (
+    pull_id TEXT NOT NULL REFERENCES pulls ON DELETE CASCADE, base TEXT NOT NULL, revision TEXT NOT NULL,
+    state TEXT NOT NULL, markdown TEXT NOT NULL, PRIMARY KEY (pull_id, base, revision)
+  );
+  -- The revision of the reviewer's own last review, while it can still be compared with.
+  ALTER TABLE inbox ADD COLUMN reviewed TEXT;
+  -- When the client last said that this is how the pull request looks.
+  ALTER TABLE pulls ADD COLUMN checked_at INTEGER;
+  -- Set when a new revision took back an approval that was not sent yet.
+  ALTER TABLE reviews ADD COLUMN cleared INTEGER NOT NULL DEFAULT 0;
+  -- Rows from before know nothing about revisions, so ask for everything once more and sort it again.
+  DELETE FROM meta WHERE key = 'cursor';
+  INSERT INTO meta SELECT 'sort_again', '1' WHERE EXISTS (SELECT 1 FROM pulls);
+  `,
 ];
 
 export type Db = ReturnType<typeof openDb>;

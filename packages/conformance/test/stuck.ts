@@ -6,7 +6,7 @@ const me = { id: 'me', name: 'Sam' }, jo = { id: 'jo', name: 'Jo' };
 const now = '2026-01-01T10:00:00Z';
 const pull = (number: number, title: string): ChangeInput => ({ type: 'pullRequest.set', pullRequest: {
   id: `r#${number}`, repo: 'r', number, title, author: jo, state: 'open', sourceBranch: 'a', targetBranch: 'main', revision: 'c1', createdAt: now, updatedAt: now,
-  additions: 1, deletions: 1, approvals: { given: 0, needed: 1 }, checks: { passed: 0, failed: 0, total: 0 }, reviewRequests: [{ person: 'me' }],
+  additions: 1, deletions: 1, approvals: { needed: 1 }, checks: { passed: 0, failed: 0, total: 0 }, reviewRequests: [{ person: 'me' }],
 } });
 const never = () => new Promise<never>(() => {});
 let session: Session;

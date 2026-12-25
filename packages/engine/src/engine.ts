@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { Suggestion } from '@insight/protocol';
-import type { Boot, Filter, LiveEvent } from './api-types.ts';
+import type { Boot, Comparison, Filter, LiveEvent, PullDetail } from './api-types.ts';
 import { Bus } from './bus.ts';
 import { Chat, MAIN_CONVERSATION } from './chat.ts';
+import { Comparisons, Summaries } from './compare.ts';
 import { openDb } from './db.ts';
 import { FileLoader } from './files.ts';
 import { Host } from './host.ts';
 import { Meili } from './meili.ts';
+import { Refresher } from './refresh.ts';
 import { Reviews, UserError } from './reviews.ts';
 import { Search } from './search.ts';
 import { BUILT_IN_FILTERS, Store } from './store.ts';
@@ -46,11 +48,14 @@ export function createEngine(options: EngineOptions) {
   const files = new FileLoader(store, host, bus, log);
   const search = new Search(store, log);
   const chat = new Chat(store, host, bus);
-  const reviews = new Reviews(store, host, bus);
+  const reviews = new Reviews(store, host, bus, log);
+  const compare = new Comparisons(store, host, log);
+  const summaries = new Summaries(store, host, bus);
+  const refresher = new Refresher(store, host);
   let stopSearch = async () => {};
 
-  host.onChange = () => { files.wake(); search.wake(); };
-  host.onReady = () => { files.wake(); reviews.checkUnknown(); };
+  host.onChange = () => { files.wake(); compare.wake(); search.wake(); };
+  host.onReady = () => { refresher.forget(); files.wake(); compare.wake(); reviews.checkUnknown(); };
   files.onLoaded = () => search.wake();
   if (options.search) {
     const meili = new Meili(options.search.binary, options.search.dir, log);
@@ -65,6 +70,11 @@ export function createEngine(options: EngineOptions) {
     return pull;
   };
   const id = z.string().min(1);
+  const pair = z.object({ id, base: id, revision: id });
+  const revisionOf = (pullId: string, revision: string) => {
+    if (!pullOf(pullId).revisions.some((r) => r.id === revision)) throw new UserError('This revision is not part of the pull request any more.');
+    return revision;
+  };
   const refresh = () => bus.emit({ type: 'boot' });
   // Counts of views that include text depend on the index.
   search.onChange = () => { bus.emit({ type: 'search' }); if (store.savedViews().some((v) => v.filter.text)) { refresh(); bus.emit({ type: 'inbox' }); } };
@@ -85,12 +95,35 @@ export function createEngine(options: EngineOptions) {
       (q) => (q.filter ? search.inbox(q.filter, q.limit) : store.inbox(q.view ?? 'review', q.limit))),
     search: action(filter.extend({ pick: z.object({ key: z.string(), want: z.string() }).optional() }), (q) => search.search(q)),
     preview: action(z.object({ id }), (q) => { pullOf(q.id); void files.ensure(q.id); return store.preview(q.id)!; }),
-    pull: action(z.object({ id }), (q) => {
+    pull: action(z.object({ id }), (q): PullDetail => {
       pullOf(q.id);
       void files.ensure(q.id);
       const d = store.detail(q.id)!;
-      return { ...d, messages: chat.live(d.messages) };
+      return { ...d, fresh: refresher.state(q.id), messages: chat.live(d.messages) };
     }),
+    /** Asks the client for the newest state. "again" is for when the reviewer asks for it. */
+    refresh: action(z.object({ id, again: z.boolean().optional() }), (q) => { void refresher.run(pullOf(q.id).id, q.again); }),
+    comparison: action(pair, async (q): Promise<Comparison> => {
+      revisionOf(q.id, q.base); revisionOf(q.id, q.revision);
+      if (q.base === q.revision) throw new UserError('Pick two different revisions.');
+      const have = store.comparison(q.id, q.base, q.revision);
+      if (!have && !host.capabilities.compareRevisions) throw new UserError('Your client cannot compare revisions.');
+      if (!have && !host.online) throw new UserError('This comparison was not downloaded before the client went offline.');
+      const c = have ?? await compare.get(q.id, q.base, q.revision);
+      if (!c) throw new UserError('This revision is not part of the pull request any more.');
+      return { ...c, summary: summaries.get(q.id, q.base, q.revision) };
+    }),
+    summarize: action(pair, (q) => {
+      const pull = pullOf(q.id);
+      revisionOf(q.id, q.base); revisionOf(q.id, q.revision);
+      if (!host.capabilities.revisionSummary) {
+        bus.notice({ tone: 'warn', title: 'Not supported', text: `Your client cannot summarize changes in ${pull.repo}.` });
+        return;
+      }
+      if (!host.online) throw new UserError('You can ask for a summary when the client is back.');
+      void summaries.write(q.id, q.base, q.revision);
+    }),
+    stopSummary: action(pair, (q) => { summaries.stop(q.id, q.base, q.revision); }),
     patches: action(z.object({ id }), async (q) => {
       pullOf(q.id);
       await files.ensure(q.id);
@@ -113,11 +146,12 @@ export function createEngine(options: EngineOptions) {
       store.changed([owner]);
     }),
     removeDraft: action(z.object({ draftId: id }), (q) => { const owner = store.draftOwner(q.draftId); store.removeDraft(q.draftId); if (owner) store.changed([owner]); }),
-    setReview: action(z.object({ id, approving: z.boolean().optional(), decision: z.enum(['comment', 'requestChanges']).optional(), summary: z.string().max(65_000).optional() }), ({ id, ...patch }) => {
+    setReview: action(z.object({ id, approving: z.boolean().optional(), /** The revision the reviewer is looking at. */ revision: id.optional(), decision: z.enum(['comment', 'requestChanges']).optional(), summary: z.string().max(65_000).optional() }), ({ id, revision, ...patch }) => {
+      if (patch.approving && revision !== undefined && pullOf(id).revision !== revision) throw new UserError('There are new changes. Show them before you approve.');
       store.setReview(pullOf(id).id, patch);
       store.changed([id]);
     }),
-    submit: action(z.object({ id }), async (q) => { await reviews.submit(pullOf(q.id).id); return store.detail(q.id)?.submission ?? null; }),
+    submit: action(z.object({ id, approving: z.boolean().optional() }), async (q) => { await reviews.submit(pullOf(q.id).id, q.approving); return store.detail(q.id)?.submission ?? null; }),
     ask: action(z.object({ id, conversation: z.string().max(200).default(MAIN_CONVERSATION), text: z.string().trim().min(1).max(20_000), context: chatContext.default({}) }), (q) => {
       chat.send(pullOf(q.id).id, q.conversation, q.text, q.context);
     }),
@@ -140,13 +174,13 @@ export function createEngine(options: EngineOptions) {
         (e: Error) => bus.notice({ tone: 'bad', title: 'No walkthrough', text: `${pull.title}: ${e.message}`, pullId: pull.id }),
       ).finally(() => { store.generating.delete(pull.id); store.changed([pull.id]); });
     }),
-    content: action(z.object({ id, path: z.string(), side }), ({ id, ...q }, signal) => {
+    content: action(z.object({ id, path: z.string(), side, revision: id.optional() }), ({ id, revision, ...q }, signal) => {
       const pull = pullOf(id);
-      return host.request('file/content', { pullRequest: pull.id, revision: pull.revision, ...q }, signal);
+      return host.request('file/content', { pullRequest: pull.id, revision: revision ?? pull.revision, ...q }, signal);
     }),
-    hover: action(z.object({ id, path: z.string(), side, line, column: line, text: z.string() }), ({ id, ...q }, signal) => {
+    hover: action(z.object({ id, path: z.string(), side, line, column: line, text: z.string(), revision: id.optional() }), ({ id, revision, ...q }, signal) => {
       const pull = pullOf(id);
-      return host.capabilities.hover ? host.request('hover/get', { pullRequest: pull.id, revision: pull.revision, ...q }, signal) : null;
+      return host.capabilities.hover ? host.request('hover/get', { pullRequest: pull.id, revision: revision ?? pull.revision, ...q }, signal) : null;
     }),
     addView: action(z.object({ name: z.string().trim().min(1).max(100), filter }), (q) => { const made = store.addView(q.name, q.filter); refresh(); return { id: made }; }),
     renameView: action(z.object({ id, name: z.string().trim().min(1).max(100) }), (q) => { store.renameView(q.id, q.name); refresh(); }),

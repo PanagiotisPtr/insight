@@ -85,7 +85,7 @@ export function fakeClient(k: Kit, handlers: Partial<Handlers> = {}) {
   let started!: (s: Session) => void;
   const ready = new Promise<Session>((r) => (started = r));
   serve(theirs, {
-    'initialize': () => ({ protocolVersion: '1.0', client: { name: 'Test', version: '1' }, reviewer: { id: 'sam', name: 'Sam Rivera', teams: ['Delivery'] }, capabilities: { ai: true, walkthroughGenerate: true, hover: true, requestChanges: true, resolveThreads: true } }),
+    'initialize': () => ({ protocolVersion: '1.0', client: { name: 'Test', version: '1' }, reviewer: { id: 'sam', name: 'Sam Rivera', teams: ['Delivery'] }, capabilities: { ai: true, walkthroughGenerate: true, hover: true, requestChanges: true, resolveThreads: true, compareRevisions: true, revisionSummary: true, refresh: true } }),
     'sync/start': () => ({ mode: 'snapshot' as const }),
     'started': (s) => started(s),
     'revision/files': () => ({ files: [] }),
@@ -104,7 +104,7 @@ export const pull = (id: string, patch: Partial<SetPull['pullRequest']> = {}): S
   type: 'pullRequest.set',
   pullRequest: {
     id, repo: 'acme/relay', number: 1, title: `Title of ${id}`, author: mina, state: 'open', sourceBranch: 'a', targetBranch: 'main', revision: 'r1',
-    createdAt: at(0), updatedAt: at(0), additions: 1, deletions: 0, approvals: { given: 0, needed: 1 }, checks: { passed: 1, failed: 0, total: 1 }, ...patch,
+    createdAt: at(0), updatedAt: at(0), additions: 1, deletions: 0, approvals: { needed: 1 }, checks: { passed: 1, failed: 0, total: 1 }, ...patch,
   },
 });
 type C = Extract<ChangeInput, { type: 'thread.set' }>['thread']['comments'][number];

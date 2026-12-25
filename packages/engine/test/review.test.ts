@@ -34,8 +34,8 @@ test('a whole review arrives exactly as drafted', async () => {
   expect(got.items.map((i) => i.type)).toEqual(['comment', 'reply', 'resolve']);
   const d = await state(k);
   expect(d.drafts).toEqual([]);
-  expect(d.review).toEqual({ approving: false, decision: 'comment', summary: '' });
-  expect(d.pull.approvals.given).toBe(1);
+  expect(d.review).toEqual({ approving: false, decision: 'comment', summary: '', cleared: false });
+  expect(d.approvals.given.map((p) => p.id)).toEqual(['sam']);
   expect(d.threads.find((t) => t.id === 't-dead')!.resolved).toBe(true);
   expect(d.row.view).toBe('waiting');
   c.close();

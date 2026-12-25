@@ -12,8 +12,11 @@ export type InboxRow = {
   id: string; repo: string; number: number; title: string; author: Person;
   reason: string; snippet: string; unread: boolean; view: ViewId | null;
   additions: number; deletions: number; updatedAt: string;
-  approvals: PullRequest['approvals']; checks: PullRequest['checks']; walkthrough: WalkthroughState;
+  approvals: { given: number; needed: number }; checks: PullRequest['checks']; walkthrough: WalkthroughState;
 };
+
+/** Counted on the newest revision. "outdated" is who approved an earlier one and has to look again. */
+export type Approvals = { needed: number; given: Person[]; outdated: Person[] };
 
 export type InboxPage = { rows: InboxRow[]; total: number; unread: number };
 
@@ -24,8 +27,14 @@ export type FileInfo = {
 
 export type Preview = {
   row: InboxRow; summary: string; details: { label: string; value: string; tone: Tone }[];
-  files: { path: string; additions: number; deletions: number }[]; fileCount: number;
+  files: { path: string; additions: number; deletions: number }[]; fileCount: number; approvals: Approvals;
 };
+
+export type Summary = { state: 'streaming' | 'done' | 'stopped' | 'failed'; markdown: string };
+/** What the author changed from one revision to another. */
+export type Comparison = { base: string; revision: string; files: FileInfo[]; patches: { path: string; patch: string | null }[]; summary: Summary | null };
+/** Whether what you see is the newest state, and since when Insight has it. */
+export type Fresh = { state: 'checking' | 'ok' | 'failed'; at: number | null; message?: string };
 
 export type DraftData =
   | {
@@ -49,7 +58,9 @@ export type Submission = { id: string; state: 'sending' | 'unknown' | 'accepted'
 export type PullDetail = {
   pull: PullRequest; row: InboxRow; files: FileInfo[] | null; walkthrough: { markdown: string; stale: boolean } | null;
   threads: Thread[]; annotations: SourceAnnotation[]; activity: Activity[];
-  drafts: Draft[]; review: { approving: boolean; decision: 'comment' | 'requestChanges'; summary: string };
+  drafts: Draft[]; approvals: Approvals; fresh: Fresh;
+  /** "cleared": a new revision took back an approval that was not sent yet. */
+  review: { approving: boolean; decision: 'comment' | 'requestChanges'; summary: string; cleared: boolean };
   submission: Submission | null; messages: ChatMessage[]; done: boolean;
 };
 
@@ -96,5 +107,6 @@ export type LiveEvent =
   | { type: 'search' }
   | { type: 'pull'; id: string; what: 'data' | 'files' }
   | { type: 'boot' }
+  | { type: 'summary'; pullId: string; base: string; revision: string; summary: Summary }
   | { type: 'notice'; notice: Notice }
   | { type: 'chat'; pullId: string; messageId: string; text: string };

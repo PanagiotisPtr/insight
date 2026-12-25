@@ -6,7 +6,7 @@ import * as contract from './schema.ts';
 const { ClientNotifications, ClientRequests, HostNotifications, HostRequests, PROTOCOL_VERSION } = contract;
 type Io = 'input' | 'output';
 /** Shapes that appear in more than one place. */
-const shared = ['Person', 'PullRequest', 'Thread', 'Annotation', 'Activity', 'Change', 'FileChange', 'Suggestion', 'Reference', 'SubmitResult', 'ReviewItem', 'HoverCard', 'Capabilities'] as const;
+const shared = ['Person', 'Revision', 'PullRequest', 'PullRequestUpdate', 'Thread', 'Annotation', 'Activity', 'Change', 'FileChange', 'Suggestion', 'Reference', 'SubmitResult', 'ReviewItem', 'HoverCard', 'Capabilities'] as const;
 const names = z.registry<{ id: string }>();
 for (const n of shared) names.add(contract[n], { id: n });
 const $defs: Record<string, unknown> = {};

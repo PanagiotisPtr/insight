@@ -22,6 +22,14 @@ export const ReviewRequest = z.object({
   reason: z.string().optional().describe('One sentence that explains why.'),
 });
 
+export const Revision = z.object({
+  id,
+  number: z.number().int().positive().describe('Counts up from 1. It keeps its number when an older revision disappears.'),
+  createdAt: time,
+  author: Person.optional(),
+  title: z.string().default('').describe('Such as the message of the last commit.'),
+});
+
 export const PullRequest = z.object({
   id,
   repo: z.string().min(1),
@@ -36,6 +44,7 @@ export const PullRequest = z.object({
   sourceBranch: z.string(),
   targetBranch: z.string(),
   revision: id.describe('Changes whenever the code changes, such as the head commit id.'),
+  revisions: z.array(Revision).default([]).describe('Every revision, oldest first. The last one is "revision". Leave it out if you only know the current one.'),
   createdAt: time,
   updatedAt: time,
   additions: z.number().int().nonnegative(),
@@ -48,7 +57,7 @@ export const PullRequest = z.object({
     summary: z.string().default(''),
     at: time,
   })).default([]),
-  approvals: z.object({ given: z.number().int(), needed: z.number().int() }),
+  approvals: z.object({ needed: z.number().int().nonnegative() }).describe('How many approvals are needed. Insight counts them itself, from the reviews on the newest revision.'),
   checks: z.object({ passed: z.number().int(), failed: z.number().int(), total: z.number().int() }),
   packages: z.array(z.string()).default([]),
   fields: z.record(z.string(), z.array(z.string())).default({}).describe('Values for the filter fields declared in initialize.'),
@@ -59,6 +68,15 @@ export const PullRequest = z.object({
   })).default([]).describe('Rows shown in the inbox preview.'),
   walkthroughs: z.boolean().default(true).describe('False when a walkthrough cannot be generated for this pull request.'),
 });
+
+type Field<T extends z.ZodType> = T extends z.ZodDefault<infer I> ? z.ZodOptional<I & z.ZodType> : T extends z.ZodOptional<infer I> ? z.ZodOptional<z.ZodNullable<I & z.ZodType>> : z.ZodOptional<T>;
+type Fields = Omit<typeof PullRequest.shape, 'id'>;
+/** The same fields, all optional. Defaults go, because one would erase what Insight has for a field that was left out. */
+const some = Object.fromEntries(Object.entries(PullRequest.shape).filter(([k]) => k !== 'id').map(([k, s]) => {
+  const inner = s instanceof z.ZodDefault ? (s.unwrap() as z.ZodType).optional() : s instanceof z.ZodOptional ? (s.unwrap() as z.ZodType).nullable().optional() : (s as z.ZodType).optional();
+  return [k, s.description ? inner.describe(s.description) : inner];
+})) as { [K in keyof Fields]: Field<Fields[K]> };
+export const PullRequestUpdate = z.object({ id, ...some });
 
 export const Suggestion = z.object({
   startLine: z.number().int().positive(),
@@ -110,6 +128,8 @@ export const Activity = z.object({
 
 export const Change = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pullRequest.set'), pullRequest: PullRequest }),
+  z.object({ type: z.literal('pullRequest.update'), pullRequest: PullRequestUpdate })
+    .describe('Changes only the fields that are there. A list replaces the whole list. Null clears "url" or "closedBy".'),
   z.object({ type: z.literal('pullRequest.remove'), id }),
   z.object({ type: z.literal('thread.set'), thread: Thread }),
   z.object({ type: z.literal('thread.remove'), id }),
@@ -183,6 +203,9 @@ export const Capabilities = z.object({
   fileContent: z.boolean().default(false),
   requestChanges: z.boolean().default(false),
   resolveThreads: z.boolean().default(false),
+  compareRevisions: z.boolean().default(false),
+  revisionSummary: z.boolean().default(false),
+  refresh: z.boolean().default(false),
 });
 
 /** Requests Insight sends to the client. */
@@ -207,8 +230,15 @@ export const HostRequests = {
     result: z.object({ mode: z.enum(['resume', 'snapshot']) }),
   },
   'revision/files': {
-    params: z.object({ pullRequest: id, revision: id, page: z.string().nullable() }),
+    params: z.object({
+      pullRequest: id, revision: id, page: z.string().nullable(),
+      base: id.optional().describe('An earlier or later revision. Then the answer is what the author changed from "base" to "revision".'),
+    }),
     result: z.object({ files: z.array(FileChange), nextPage: z.string().nullable().default(null) }),
+  },
+  'pullRequest/refresh': {
+    params: z.object({ pullRequest: id }),
+    result: z.object({ changes: z.array(Change).default([]).describe('What you know about it now. Insight keeps what it has for everything you leave out.') }),
   },
   'file/content': {
     params: z.object({ pullRequest: id, revision: id, path: z.string(), side: Side }),
@@ -245,6 +275,10 @@ export const HostRequests = {
     params: z.object({ pullRequest: id, revision: id, progressToken: id }),
     result: z.object({ markdown: z.string() }),
   },
+  'revisions/summarize': {
+    params: z.object({ pullRequest: id, from: id, to: id, progressToken: id }),
+    result: z.object({ markdown: z.string() }),
+  },
   'hover/get': {
     params: z.object({
       pullRequest: id, revision: id, path: z.string(), side: Side,
@@ -279,13 +313,15 @@ export const ClientNotifications = {
     message: z.string().optional(),
     url: z.string().optional(),
   }),
-  '$/progress': z.object({ token: id, text: z.string().describe('For ai/send, the next piece of the answer. Otherwise a short status.') }),
+  '$/progress': z.object({ token: id, text: z.string().describe('For ai/send and revisions/summarize, the next piece of the answer. Otherwise a short status.') }),
 } as const;
 
 export type Tone = z.infer<typeof Tone>;
 export type Side = z.infer<typeof Side>;
 export type Person = z.infer<typeof Person>;
+export type Revision = z.infer<typeof Revision>;
 export type PullRequest = z.infer<typeof PullRequest>;
+export type PullRequestUpdate = z.infer<typeof PullRequestUpdate>;
 export type Thread = z.infer<typeof Thread>;
 export type Annotation = z.infer<typeof Annotation>;
 export type Activity = z.infer<typeof Activity>;

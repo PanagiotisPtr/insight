@@ -5,7 +5,7 @@ import {
 
 export * from '@insight/protocol';
 
-type Optional = 'file/content' | 'ai/send' | 'walkthrough/generate' | 'hover/get';
+type Optional = 'file/content' | 'ai/send' | 'walkthrough/generate' | 'hover/get' | 'revisions/summarize' | 'pullRequest/refresh';
 type Handlers = {
   [M in Exclude<HostMethod, 'shutdown' | 'sync/start' | Optional>]:
     (params: HostParams<M>, signal: AbortSignal) => HostResultInput<M> | Promise<HostResultInput<M>>;

@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Annotation, ChangeInput, FileChange, Person, PullRequest, SubmitResult, Thread } from '@insight/client-sdk';
+import { applyPatch, structuredPatch } from 'diff';
+import type { Annotation, ChangeInput, FileChange, Person, PullRequest, Revision, SubmitResult, Thread } from '@insight/client-sdk';
 import * as content from './content.ts';
 import type { FileText } from './content.ts';
 import { huge, made, roll, toChange } from './generate.ts';
@@ -54,10 +55,13 @@ export const ciNote: Annotation = {
 
 type Seed = {
   number: number; repo: string; title: string; author: Person; ago: number; branch: string; summary: string; packages: string[]; team: string;
-  files: FileText[]; approvals: [number, number]; checks: [number, number];
+  files: FileText[]; needs: number; revision?: string; earlier?: { title: string; ago: number; files: FileText[] }[]; checks: [number, number];
   details: PullRequest['details']; requests?: PullRequest['reviewRequests']; reviews?: PullRequest['reviews'];
   description?: string; merged?: Person; walkthroughs?: boolean; createdAgo?: number;
 };
+
+/** The current revision is always r1 on day one. The first one is r0, and any between them follow it. */
+const earlierId = (_: Seed, i: number) => (i === 0 ? 'r0' : `r0-${i}`);
 
 /** The state behind the client: what a code host, a CI service and an AI service would know. */
 export class World {
@@ -132,7 +136,11 @@ export class World {
     if (e.code) this.code.set(`${e.code.pull}@${e.code.revision}`, e.code.files);
     if (e.submission) this.submissions.set(e.submission.id, e.submission.result);
     for (const c of e.changes) {
-      if (c.type === 'pullRequest.set') this.pulls.set(c.pullRequest.id, c.pullRequest as PullRequest);
+      if (c.type === 'pullRequest.set') {
+        // Data from before revisions existed does not list them, so the ones known here stay.
+        const p = c.pullRequest as PullRequest, known = p.revisions ?? this.pulls.get(p.id)?.revisions ?? [];
+        this.pulls.set(p.id, { ...p, revisions: known.at(-1)?.id === p.revision ? known : [...known, { id: p.revision, number: (known.at(-1)?.number ?? 0) + 1, createdAt: p.updatedAt, title: '' }] });
+      } else if (c.type === 'pullRequest.update') this.pulls.set(c.pullRequest.id, { ...this.pulls.get(c.pullRequest.id)!, ...c.pullRequest } as PullRequest);
       else if (c.type === 'pullRequest.remove') this.pulls.delete(c.id);
       else if (c.type === 'thread.set') this.threads.set(c.thread.id, c.thread as Thread);
       else if (c.type === 'thread.remove') this.threads.delete(c.id);
@@ -150,7 +158,40 @@ export class World {
     return i && this.pulls.get(pull)?.revision === revision ? made(Number(i)).files : null;
   }
 
-  changes(pull: string, revision: string): FileChange[] | null {
+  /** What the author changed between two revisions. What only came from the target branch is left out. */
+  compare(pull: string, base: string, revision: string): FileText[] | 'huge' | null {
+    const a = this.files(pull, base), b = this.files(pull, revision);
+    if (!a || !b) return null;
+    if (a === 'huge' || b === 'huge') return a === b ? [] : 'huge';
+    const key = (f: FileText) => f.previousPath ?? f.path;
+    const after = new Map(b.map((f) => [key(f), f]));
+    const out: FileText[] = [], gone: FileText[] = [];
+    for (const f of a) {
+      const g = after.get(key(f));
+      after.delete(key(f));
+      if (!g) { gone.push(f); continue; }
+      // The author's old version, on top of what the target branch looks like now.
+      const moved = f.new !== null && f.old !== null && g.old !== null && f.old !== g.old ? applyPatch(f.new, structuredPatch('a', 'a', f.old, g.old, undefined, undefined, { context: 1 })) : f.new;
+      out.push({ path: g.path, ...(f.path === g.path ? {} : { previousPath: f.path }), old: moved === false ? f.new : moved, new: g.new });
+    }
+    for (const g of after.values()) {
+      const i = g.old === null ? gone.findIndex((f) => f.old === null && f.new === g.new) : -1;
+      if (i >= 0) out.push({ path: g.path, previousPath: gone.splice(i, 1)[0]!.path, old: g.new, new: g.new });
+      else out.push(g);
+    }
+    // Files that are not part of the change any more look like the target branch again.
+    for (const f of gone) out.push({ path: f.path, old: f.new, new: f.old });
+    return out.filter((f) => f.previousPath || f.old !== f.new);
+  }
+
+  /** Forgets the code of revisions that a force push removed. */
+  forget(pull: string, revisions: string[]) { for (const r of revisions) this.code.delete(`${pull}@${r}`); }
+
+  changes(pull: string, revision: string, base?: string): FileChange[] | null {
+    if (base !== undefined) {
+      const c = this.compare(pull, base, revision);
+      return c === 'huge' ? huge().map((x) => x.change) : c && c.map(toChange);
+    }
     const f = this.files(pull, revision);
     return f === 'huge' ? huge().map((x) => x.change) : f && f.map(toChange);
   }
@@ -164,22 +205,22 @@ export class World {
         number: 482, repo: 'acme/relay', title: 'Retry webhook deliveries with backoff', author: mina, ago: 8 * MIN, createdAgo: 2 * HOUR, branch: 'mina/backoff', packages: ['@acme/delivery', '@acme/config'], team: 'Delivery',
         summary: 'Failed webhooks now wait longer between each attempt, up to five tries. After the fifth, the delivery moves to a dead letter queue instead of being dropped.',
         description: 'Failed webhooks used to retry every 30 seconds, three times, and then disappear.\n\n- Waits start at one second and double each time, up to one minute\n- After five attempts a delivery moves to the **dead letter queue**\n- `replay` sends one of them again by hand',
-        files: content.backoff(), approvals: [0, 2], checks: [41, 42],
+        files: content.backoff(), needs: 2, revision: 'Cap the attempts and test the waits', earlier: [{ title: 'Double the wait after each failure', ago: 2 * HOUR, files: content.backoffFirst() }], checks: [41, 42],
         details: [{ label: 'CI', value: '41 of 42 checks passed', tone: 'bad' }, { label: 'Coverage', value: '92% of new lines', tone: 'good' }, { label: 'Code owners', value: 'Delivery team', tone: 'neutral' }],
         requests: [{ person: sam.id, label: 'Review requested', reason: 'Replaces the fixed 30 s retry with exponential backoff' }],
       },
       {
         number: 479, repo: 'acme/relay', title: 'Stop duplicate sends when two workers wake together', author: tomas, ago: 25 * MIN, createdAgo: 6 * HOUR, branch: 'tomas/claim-lock', packages: ['@acme/queue', '@acme/delivery'], team: 'Delivery',
         summary: 'Two workers could pick up the same delivery at once. Each delivery is now locked inside the transaction that reads it.',
-        files: content.claim, approvals: [1, 2], checks: [42, 42],
+        files: content.claim, needs: 2, revision: 'Move the lock inside the transaction', earlier: [{ title: 'Lock a delivery before sending it', ago: 6 * HOUR, files: content.claimFirst }], checks: [42, 42],
         details: [{ label: 'CI', value: 'All 42 checks passed', tone: 'good' }, { label: 'Coverage', value: '100% of new lines', tone: 'good' }, { label: 'Threads', value: '1 waiting for you', tone: 'neutral' }],
         requests: [{ person: sam.id, label: 'Review requested' }],
-        reviews: [{ person: jonas, decision: 'approve', revision: 'r1', summary: '', at: at(3 * HOUR) }],
+        reviews: [{ person: jonas, decision: 'approve', revision: 'r0', summary: '', at: at(3 * HOUR) }],
       },
       {
         number: 1207, repo: 'acme/gateway', title: 'Rotate signing keys without a restart', author: priya, ago: HOUR, createdAgo: 9 * HOUR, branch: 'priya/key-ring', packages: ['@acme/auth'], team: 'Security',
         summary: 'The gateway reloads its signing keys when they change. Old keys stay valid for ten minutes so requests in flight still verify.',
-        files: content.keys, approvals: [1, 2], checks: [118, 118],
+        files: content.keys, needs: 2, revision: 'Reload signing keys when they change', checks: [118, 118],
         details: [{ label: 'CI', value: 'All 118 checks passed', tone: 'good' }, { label: 'Secret scan', value: 'Nothing found', tone: 'good' }, { label: 'Code owners', value: 'Security team', tone: 'neutral' }],
         requests: [{ team: 'Security', label: 'Security owner', reason: 'Touches src/auth, which needs an owner to approve' }],
         reviews: [{ person: jonas, decision: 'approve', revision: 'r1', summary: '', at: at(4 * HOUR) }],
@@ -187,14 +228,14 @@ export class World {
       {
         number: 865, repo: 'acme/console', title: 'Show delivery history on the endpoint page', author: jonas, ago: 3 * HOUR, createdAgo: 2 * DAY, branch: 'jonas/history', packages: ['@acme/console', '@acme/delivery'], team: 'Console',
         summary: 'Adds a table of recent deliveries to each endpoint, with the response code and a button to send again.',
-        files: content.history(true), approvals: [1, 2], checks: [63, 63],
+        files: content.history(true), needs: 2, revision: 'Load older deliveries in pages', earlier: [{ title: 'Show the latest deliveries', ago: 2 * DAY, files: content.historyFirst() }, { title: 'Merge main', ago: 4 * HOUR, files: content.history(false) }], checks: [63, 63],
         details: [{ label: 'CI', value: 'All 63 checks passed', tone: 'good' }, { label: 'Preview deploy', value: 'Ready', tone: 'good' }, { label: 'Visual diff', value: '3 screens changed', tone: 'neutral' }],
         reviews: [{ person: sam, decision: 'approve', revision: 'r0', summary: 'Looks great.', at: at(DAY) }],
       },
       {
         number: 310, repo: 'acme/docs', title: 'Document retry limits and the dead letter queue', author: aiko, ago: 5 * HOUR, createdAgo: 7 * HOUR, branch: 'aiko/retry-docs', packages: ['@acme/docs'], team: 'Docs',
         summary: 'Explains when a delivery is retried, how long each wait is and how to replay deliveries that failed for good.',
-        files: content.docs, approvals: [1, 1], checks: [6, 6], walkthroughs: false,
+        files: content.docs, needs: 1, revision: 'Explain the waits', checks: [6, 6], walkthroughs: false,
         details: [{ label: 'CI', value: 'All 6 checks passed', tone: 'good' }, { label: 'Preview deploy', value: 'Ready', tone: 'good' }],
         requests: [{ person: sam.id, label: 'Review requested' }],
         reviews: [{ person: mina, decision: 'approve', revision: 'r1', summary: '', at: at(5 * HOUR) }],
@@ -202,25 +243,26 @@ export class World {
       {
         number: 471, repo: 'acme/relay', title: 'Reject payloads over 256 KB before queueing', author: mina, ago: DAY, createdAgo: 2 * DAY, branch: 'mina/payload-limit', packages: ['@acme/intake', '@acme/delivery'], team: 'Delivery',
         summary: 'Large payloads are refused at the edge with a clear error, so they never reach the queue.',
-        files: content.payloads, approvals: [0, 2], checks: [42, 42],
+        files: content.payloads, needs: 2, revision: 'Count while reading, and rename the file', earlier: [{ title: 'Refuse large payloads', ago: 2 * DAY, files: content.payloadsFirst }], checks: [42, 42],
         details: [{ label: 'CI', value: 'All 42 checks passed', tone: 'good' }, { label: 'Coverage', value: '81% of new lines', tone: 'neutral' }, { label: 'Threads', value: '1 waiting for the author', tone: 'neutral' }],
         reviews: [{ person: sam, decision: 'comment', revision: 'r1', summary: 'You asked for a test on empty payloads', at: at(DAY) }],
       },
       {
         number: 1198, repo: 'acme/gateway', title: 'Shorten session tokens to one hour', author: priya, ago: DAY + HOUR, createdAgo: 3 * DAY, branch: 'priya/session-length', packages: ['@acme/auth'], team: 'Security',
         summary: 'Sessions end after an hour without activity. Active people stay signed in because each request extends the session.',
-        files: content.session, approvals: [0, 2], checks: [118, 118],
+        files: content.session, needs: 2, revision: 'Shorten the session length', checks: [118, 118],
         details: [{ label: 'CI', value: 'All 118 checks passed', tone: 'good' }, { label: 'Secret scan', value: 'Nothing found', tone: 'good' }, { label: 'Threads', value: '2 waiting for the author', tone: 'neutral' }],
         reviews: [{ person: sam, decision: 'requestChanges', revision: 'r1', summary: 'You requested changes to the token expiry', at: at(DAY + HOUR) }],
       },
       {
         number: 858, repo: 'acme/console', title: 'Fix time zones in the usage chart', author: jonas, ago: 3 * DAY, createdAgo: 4 * DAY, branch: 'jonas/chart-zones', packages: ['@acme/console'], team: 'Console',
         summary: 'Usage is grouped by the day in the viewer’s own time zone.',
-        files: content.chart, approvals: [2, 2], checks: [63, 63], merged: jonas,
+        files: content.chart, needs: 2, revision: 'Group by local day', checks: [63, 63], merged: jonas,
         details: [{ label: 'CI', value: 'All 63 checks passed', tone: 'good' }, { label: 'Visual diff', value: '1 screen changed', tone: 'neutral' }],
         reviews: [{ person: sam, decision: 'approve', revision: 'r1', summary: '', at: at(3 * DAY) }, { person: aiko, decision: 'approve', revision: 'r1', summary: '', at: at(3 * DAY) }],
       },
     ];
+    for (const s of seeds) (s.earlier ?? []).forEach((e, i) => this.take({ code: { pull: `${s.repo}#${s.number}`, revision: earlierId(s, i), files: e.files }, changes: [] }));
     for (const s of seeds) this.take({ code: { pull: `${s.repo}#${s.number}`, revision: 'r1', files: s.files }, changes: [{ type: 'pullRequest.set', pullRequest: this.build(s, at) }] });
     for (let i = 1; i <= extra; i++) this.take({ changes: [{ type: 'pullRequest.set', pullRequest: this.extra(i, extra, at) }] });
 
@@ -266,12 +308,15 @@ export class World {
 
   private build(s: Seed, at: (ago: number) => string): PullRequest {
     const changes = s.files.map(toChange);
+    const earlier = s.earlier ?? [];
+    const author = { id: s.author.id, name: s.author.name };
+    const revisions: Revision[] = [...earlier.map((e, i) => ({ id: earlierId(s, i), number: i + 1, createdAt: at(e.ago), author, title: e.title })), { id: 'r1', number: earlier.length + 1, createdAt: at(s.ago), author, title: s.revision ?? '' }];
     return {
       id: `${s.repo}#${s.number}`, repo: s.repo, number: s.number, title: s.title, url: `https://git.acme.example/${s.repo}/pull/${s.number}`,
       description: s.description ?? s.summary, summary: s.summary, author: s.author, state: s.merged ? 'merged' : 'open', ...(s.merged ? { closedBy: s.merged } : {}),
-      sourceBranch: s.branch, targetBranch: 'main', revision: 'r1', createdAt: at(s.createdAgo ?? s.ago), updatedAt: at(s.ago),
+      sourceBranch: s.branch, targetBranch: 'main', revision: 'r1', revisions, createdAt: at(s.createdAgo ?? s.ago), updatedAt: at(s.ago),
       additions: changes.reduce((n, c) => n + c.additions, 0), deletions: changes.reduce((n, c) => n + c.deletions, 0),
-      reviewRequests: s.requests ?? [], reviews: s.reviews ?? [], approvals: { given: s.approvals[0], needed: s.approvals[1] },
+      reviewRequests: s.requests ?? [], reviews: s.reviews ?? [], approvals: { needed: s.needs },
       checks: { passed: s.checks[0], failed: s.checks[1] - s.checks[0], total: s.checks[1] },
       packages: s.packages, fields: { team: [s.team] }, details: s.details, walkthroughs: s.walkthroughs ?? true,
     };
@@ -290,9 +335,9 @@ export class World {
     const asked = total > 100 && state === 'open' && i % 5 === 0;
     return {
       id: `${m.area.repo}#${i}`, repo: m.area.repo, number: i, title: m.title, description: '', summary: `${m.title}. This keeps ${m.noun} predictable as traffic grows.`,
-      author, state, ...(state === 'merged' ? { closedBy: author } : {}), sourceBranch: `${author.id}/change-${i}`, targetBranch: 'main', revision: 'r1',
+      author, state, ...(state === 'merged' ? { closedBy: author } : {}), sourceBranch: `${author.id}/change-${i}`, targetBranch: 'main', revision: 'r1', revisions: [{ id: 'r1', number: 1, createdAt: at(ago), title: m.title }],
       createdAt: at(ago + 3 * HOUR), updatedAt: at(ago), additions: changes.reduce((n, c) => n + c.additions, 0), deletions: changes.reduce((n, c) => n + c.deletions, 0),
-      reviewRequests: asked ? [{ team: 'Delivery', label: 'Review requested' }] : [], reviews: [], approvals: { given: state === 'merged' ? 2 : 0, needed: 2 }, checks: { passed: checks - failed, failed, total: checks },
+      reviewRequests: asked ? [{ team: 'Delivery', label: 'Review requested' }] : [], reviews: state === 'merged' ? [mina, jonas].map(({ id, name }) => ({ person: { id, name }, decision: 'approve' as const, revision: 'r1', summary: '', at: at(ago) })) : [], approvals: { needed: 2 }, checks: { passed: checks - failed, failed, total: checks },
       packages: [m.area.package], fields: { team: [m.area.team] }, details: [{ label: 'CI', value: failed ? `${checks - 1} of ${checks} checks passed` : `All ${checks} checks passed`, tone: failed ? 'bad' : 'good' }], walkthroughs: true,
     };
   }

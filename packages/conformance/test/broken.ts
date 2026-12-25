@@ -14,7 +14,8 @@ const now = '2026-01-01T10:00:00Z';
 const patch = '@@ -1,2 +1,2 @@\n const a = 1;\n-const b = 2;\n+const b = 3;\n';
 const pull = {
   id: 'r#1', repo: 'r', number: 1, title: 'One', author: me, state: 'open' as const, sourceBranch: 'a', targetBranch: 'main', revision: 'c1', createdAt: now, updatedAt: now,
-  additions: 1, deletions: 1, approvals: { given: 0, needed: 1 }, checks: { passed: 0, failed: 0, total: 0 },
+  revisions: [{ id: 'c0', number: 1, createdAt: now, title: 'First' }, { id: how === 'list' ? 'c9' : 'c1', number: 2, createdAt: now, title: 'Second' }],
+  additions: 1, deletions: 1, approvals: { needed: 1 }, checks: { passed: 0, failed: 0, total: 0 },
 };
 const reviewed = (): ChangeInput => ({ type: 'pullRequest.set', pullRequest: { ...pull, reviews: state.bodies.length && how !== 'silent' ? [{ person: me, decision: 'comment', revision: 'c1', at: now }] : [] } });
 const threads = (): ChangeInput[] => state.bodies.map((body, i) => ({ type: 'thread.set', thread: { id: `t${i}`, pullRequest: pull.id, path: 'a.ts', line: 1, comments: [{ id: `c${i}`, author: how === 'someone' ? { id: 'bot', name: 'Bot' } : me, body, createdAt: now }] } }));
@@ -25,7 +26,7 @@ if (how === 'log') console.log('Starting up');
 if (how === 'early') raw({ jsonrpc: '2.0', id: 900, method: 'sync/push', params: { cursor: 'x', changes: [] } });
 
 run({
-  'initialize': () => ({ protocolVersion: '1.0', client: { name: 'Test client', version: '1' }, reviewer: me, capabilities: { ai: true, fileContent: true } }),
+  'initialize': () => ({ protocolVersion: '1.0', client: { name: 'Test client', version: '1' }, reviewer: me, capabilities: { ai: true, fileContent: true, compareRevisions: true, revisionSummary: true, refresh: true } }),
   'sync/start': ({ cursor: c }) => ({ mode: c !== null && (how === 'lost' || /^at \d+$/.test(c)) ? 'resume' : 'snapshot' }),
   async started(s, from) {
     session = s;
@@ -39,7 +40,11 @@ run({
     }
     await s.push({ cursor: cursor(), changes: [...(how === 'stranger' ? [] : [reviewed()]), ...(how === 'stranger' ? [{ type: 'walkthrough.set' as const, pullRequest: 'r#9', revision: 'c1', markdown: 'x' }, { type: 'pullRequest.set' as const, pullRequest: pull }] : []), ...(how === 'amnesia' ? [] : threads())], snapshotComplete: how !== 'endless' });
   },
-  'revision/files': ({ revision }) => {
+  'pullRequest/refresh': () => ({ changes: how === 'erase' ? [{ type: 'pullRequest.update', pullRequest: { id: 'r#8', title: 'Who?' } }] : how === 'older' ? [{ type: 'pullRequest.update', pullRequest: { id: 'r#1', updatedAt: '2025-01-01T10:00:00Z' } }] : [{ type: 'pullRequest.update', pullRequest: { id: 'r#1', checks: { passed: 1, failed: 0, total: 1 } } }] }),
+  'revisions/summarize': () => ({ markdown: how === 'mute' ? ' ' : 'It changes b.' }),
+  'revision/files': ({ revision, base }) => {
+    if (base !== undefined && base !== 'c0' && how !== 'anybase') throw new RpcError(ErrorCode.invalidParams, 'No such revision');
+    if (base === 'c0') return { files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch: how === 'between' ? patch.replace('b = 3', 'b = 5') : patch.replace('b = 2', 'b = 0') }] };
     if (revision !== 'c1') throw new RpcError(ErrorCode.invalidParams, 'No such revision');
     return { files: [{ path: 'a.ts', status: 'modified', additions: how === 'patch' ? 2 : 1, deletions: 1, patch }] };
   },

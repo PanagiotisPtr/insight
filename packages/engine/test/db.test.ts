@@ -50,7 +50,7 @@ test('an upgrade of a real database keeps drafts and saved views', async () => {
   await k.call('addView', { name: 'Mine', filter: { chips: [{ key: 'author', value: 'Mina Okafor' }], text: '' } });
   await k.close();
   const file = join(k.dir, 'insight.db');
-  // There is only one version so far, so this stands in for the next one.
+  // This stands in for the next version.
   const next = openDb(file, [...MIGRATIONS, 'ALTER TABLE drafts ADD COLUMN later TEXT']);
   expect(next.all('SELECT data FROM drafts')).toMatchObject([{ data: expect.stringContaining('Keep me') }]);
   expect(next.all('SELECT name FROM views')).toEqual([{ name: 'Mine' }]);

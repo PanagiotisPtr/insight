@@ -24,7 +24,7 @@ for (const [name, s] of Object.entries(notifications)) test(`${name} is explaine
   for (const a of sent) { expect(a.method).toBe(name); s.parse(a.params); }
 });
 test('every kind of change has an example, and the patch in the guide adds up', () => {
-  for (const type of ['pullRequest.set', 'pullRequest.remove', 'thread.set', 'thread.remove', 'annotations.set', 'walkthrough.set', 'activity.add']) expect(section('sync/push')).toContain(`"type": "${type}"`);
+  for (const type of ['pullRequest.set', 'pullRequest.update', 'pullRequest.remove', 'thread.set', 'thread.remove', 'annotations.set', 'walkthrough.set', 'activity.add']) expect(section('sync/push')).toContain(`"type": "${type}"`);
   const [r] = examples(section('revision/files'), 'result') as { files: never[] }[];
   for (const f of r!.files) expect(readPatch(f).error).toBeNull();
 });

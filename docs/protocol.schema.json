@@ -177,6 +177,10 @@
                 "string",
                 "null"
               ]
+            },
+            "base": {
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
@@ -205,6 +209,32 @@
           "required": [
             "files"
           ]
+        }
+      },
+      "pullRequest/refresh": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "pullRequest": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "pullRequest"
+          ]
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "changes": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Change"
+              }
+            }
+          }
         }
       },
       "file/content": {
@@ -596,6 +626,46 @@
           ]
         }
       },
+      "revisions/summarize": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "pullRequest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "type": "string",
+              "minLength": 1
+            },
+            "progressToken": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "pullRequest",
+            "from",
+            "to",
+            "progressToken"
+          ]
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "markdown": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "markdown"
+          ]
+        }
+      },
       "hover/get": {
         "params": {
           "type": "object",
@@ -779,6 +849,18 @@
         "resolveThreads": {
           "default": false,
           "type": "boolean"
+        },
+        "compareRevisions": {
+          "default": false,
+          "type": "boolean"
+        },
+        "revisionSummary": {
+          "default": false,
+          "type": "boolean"
+        },
+        "refresh": {
+          "default": false,
+          "type": "boolean"
         }
       }
     },
@@ -825,56 +907,6 @@
         "patch"
       ]
     },
-    "SubmitResult": {
-      "type": "object",
-      "properties": {
-        "status": {
-          "type": "string",
-          "enum": [
-            "accepted",
-            "partial",
-            "rejected"
-          ]
-        },
-        "message": {
-          "type": "string"
-        },
-        "decisionPosted": {
-          "default": true,
-          "type": "boolean"
-        },
-        "failed": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "minLength": 1
-              },
-              "reason": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "reason"
-            ]
-          }
-        },
-        "changes": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Change"
-          }
-        }
-      },
-      "required": [
-        "status"
-      ]
-    },
     "Change": {
       "oneOf": [
         {
@@ -886,6 +918,22 @@
             },
             "pullRequest": {
               "$ref": "#/$defs/PullRequest"
+            }
+          },
+          "required": [
+            "type",
+            "pullRequest"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pullRequest.update"
+            },
+            "pullRequest": {
+              "$ref": "#/$defs/PullRequestUpdate"
             }
           },
           "required": [
@@ -1075,6 +1123,13 @@
           "type": "string",
           "minLength": 1
         },
+        "revisions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Revision"
+          }
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -1159,19 +1214,13 @@
         "approvals": {
           "type": "object",
           "properties": {
-            "given": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            },
             "needed": {
               "type": "integer",
-              "minimum": -9007199254740991,
+              "minimum": 0,
               "maximum": 9007199254740991
             }
           },
           "required": [
-            "given",
             "needed"
           ]
         },
@@ -1292,6 +1341,277 @@
       "required": [
         "id",
         "name"
+      ]
+    },
+    "Revision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "author": {
+          "$ref": "#/$defs/Person"
+        },
+        "title": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "createdAt"
+      ]
+    },
+    "PullRequestUpdate": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "author": {
+          "$ref": "#/$defs/Person"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "merged",
+            "closed"
+          ]
+        },
+        "closedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Person"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceBranch": {
+          "type": "string"
+        },
+        "targetBranch": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Revision"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reviewRequests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "person": {
+                "type": "string",
+                "minLength": 1
+              },
+              "team": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "person": {
+                "$ref": "#/$defs/Person"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "approve",
+                  "requestChanges",
+                  "comment"
+                ]
+              },
+              "revision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "summary": {
+                "default": "",
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              }
+            },
+            "required": [
+              "person",
+              "decision",
+              "revision",
+              "at"
+            ]
+          }
+        },
+        "approvals": {
+          "type": "object",
+          "properties": {
+            "needed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "needed"
+          ]
+        },
+        "checks": {
+          "type": "object",
+          "properties": {
+            "passed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "total": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "passed",
+            "failed",
+            "total"
+          ]
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "tone": {
+                "default": "neutral",
+                "type": "string",
+                "enum": [
+                  "good",
+                  "bad",
+                  "warn",
+                  "info",
+                  "neutral"
+                ]
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ]
+          }
+        },
+        "walkthroughs": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
       ]
     },
     "Thread": {
@@ -1512,6 +1832,56 @@
         "pullRequest",
         "title",
         "at"
+      ]
+    },
+    "SubmitResult": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "accepted",
+            "partial",
+            "rejected"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "decisionPosted": {
+          "default": true,
+          "type": "boolean"
+        },
+        "failed": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "reason"
+            ]
+          }
+        },
+        "changes": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Change"
+          }
+        }
+      },
+      "required": [
+        "status"
       ]
     },
     "Reference": {

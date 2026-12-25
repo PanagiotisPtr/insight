@@ -17,7 +17,7 @@ STATE_PATH = os.environ.get("CLIENT_STATE") or os.path.join(os.path.dirname(os.p
 
 ME = {"id": "robin", "name": "Robin Vale"}  # use the same id for the reviewer everywhere
 INES = {"id": "ines", "name": "Ines Calder"}
-PR, REVISION = "harbor/ferry#12", "a1f3c09"
+PR, FIRST, REVISION = "harbor/ferry#12", "77be210", "a1f3c09"  # two revisions, the newest last
 
 # A patch starts at the first "@@" line, without the "---" and "+++" lines.
 FILES = [
@@ -26,15 +26,23 @@ FILES = [
     {"path": "docs/timetable.md", "status": "added", "additions": 2, "deletions": 0, "patch":
      "@@ -0,0 +1,2 @@\n+# Timetable\n+A boat leaves every 20 minutes.\n"},
 ]
+# What the author changed from the first revision to the second. A real client asks the code host, and leaves out
+# what only came from the target branch. The new side has to be exactly the text of the second revision.
+BETWEEN = [
+    {"path": "ferry/timetable.py", "status": "modified", "additions": 1, "deletions": 0, "patch":
+     "@@ -1,4 +1,5 @@\n # Minutes between two boats.\n INTERVAL = 20\n+LAST_BOAT = 23\n \n def next_boat(minute):\n"},
+]
 # What exists before anybody reviews. A pull request comes before its threads.
 SEED = [
     {"type": "pullRequest.set", "pullRequest": {
         "id": PR, "repo": "harbor/ferry", "number": 12, "title": "Run a boat every 20 minutes",
         "summary": "More boats, and a fixed last one.", "author": INES, "state": "open",
-        "sourceBranch": "ines/more-boats", "targetBranch": "main", "revision": REVISION,
+        "sourceBranch": "ines/more-boats", "targetBranch": "main", "revision": REVISION, "revisions": [
+            {"id": FIRST, "number": 1, "createdAt": "2026-03-02T08:00:00Z", "author": INES, "title": "Run more boats"},
+            {"id": REVISION, "number": 2, "createdAt": "2026-03-02T09:00:00Z", "author": INES, "title": "Fix the last boat"}],
         "createdAt": "2026-03-02T08:00:00Z", "updatedAt": "2026-03-02T09:00:00Z", "additions": 4, "deletions": 1,
         "reviewRequests": [{"person": ME["id"]}], "reviews": [],
-        "approvals": {"given": 0, "needed": 1}, "checks": {"passed": 3, "failed": 0, "total": 3}}},
+        "approvals": {"needed": 1}, "checks": {"passed": 3, "failed": 0, "total": 3}}},
     {"type": "thread.set", "thread": {
         "id": "t1", "pullRequest": PR, "path": "ferry/timetable.py", "side": "new", "line": 3, "comments": [
             {"id": "c1", "author": INES, "body": "Is 23 late enough, @robin?", "createdAt": "2026-03-02T08:30:00Z"}]}},
@@ -74,7 +82,8 @@ class RequestError(Exception):
 
 
 def initialize(params):  # capabilities that are left out count as false
-    return {"protocolVersion": "1.0", "client": {"name": "Ferry example", "version": "1.0.0"}, "reviewer": ME}
+    return {"protocolVersion": "1.0", "client": {"name": "Ferry example", "version": "1.0.0"}, "reviewer": ME,
+            "capabilities": {"compareRevisions": True, "revisionSummary": True, "refresh": True}}
 
 
 def sync_start(params):
@@ -86,9 +95,27 @@ def sync_start(params):
 
 
 def revision_files(params):
-    if (params["pullRequest"], params["revision"]) != (PR, REVISION):  # never answer with another revision
-        raise RequestError(-32602, "This revision does not exist.")
+    asked = (params["pullRequest"], params.get("base"), params["revision"])
+    if asked == (PR, FIRST, REVISION):  # "base" is there when the reviewer compares two revisions
+        return {"files": BETWEEN, "nextPage": None}
+    if asked != (PR, None, REVISION):  # never answer with another revision
+        raise RequestError(-32602, "This client does not have that revision.")
     return {"files": FILES, "nextPage": None}
+
+
+def refresh(params):
+    """The reviewer opened a pull request. Send what you know now, and Insight keeps the rest."""
+    pr = current("pullRequest").get(params["pullRequest"])
+    if pr is None:
+        return {"changes": [{"type": "pullRequest.remove", "id": params["pullRequest"]}]}
+    # Only some fields: what a real client would look up again.
+    fresh = {key: pr[key] for key in ("id", "state", "revision", "revisions", "reviews", "checks", "updatedAt")}
+    return {"changes": [{"type": "pullRequest.update", "pullRequest": fresh}]}
+
+
+def summarize(params):  # a real client would ask an AI service, and send pieces with $/progress
+    files = revision_files({"pullRequest": params["pullRequest"], "base": params["from"], "revision": params["to"]})["files"]
+    return {"markdown": "\n".join(f"- [{f['path']}]({f['path']}) has {f['additions']} new lines." for f in files)}
 
 
 def review_submit(params):
@@ -136,7 +163,6 @@ def post_review(params):
     pr["reviews"] = [{"person": ME, "decision": params["decision"], "revision": REVISION,
                       "summary": params["summary"], "at": now}]  # nobody else reviews here
     pr["reviewRequests"] = []
-    pr["approvals"]["given"] = int(params["decision"] == "approve")
     pr["updatedAt"] = now
     # "set" replaces the whole object, so always send all of it.
     changes = [{"type": "pullRequest.set", "pullRequest": pr}]
@@ -152,6 +178,7 @@ def review_status(params):
 
 
 HANDLERS = {"initialize": initialize, "sync/start": sync_start, "revision/files": revision_files,
+            "pullRequest/refresh": refresh, "revisions/summarize": summarize,
             "review/submit": review_submit, "review/status": review_status, "shutdown": lambda params: None}
 
 # --- Transport ---

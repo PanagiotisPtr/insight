@@ -41,7 +41,7 @@ export class Peer {
     transport.onClose = () => this.dispose();
   }
 
-  request(method: string, params: unknown, options: { signal?: AbortSignal; timeout?: number } = {}): Promise<unknown> {
+  request(method: string, params: unknown, options: { signal?: AbortSignal; timeout?: number; /** Runs the moment the answer arrives, before any later message is looked at. */ onAnswer?: (result: unknown) => unknown } = {}): Promise<unknown> {
     if (this.closed) return Promise.reject(new RpcError(ErrorCode.disconnected, 'Not connected'));
     if (options.signal?.aborted) return Promise.reject(new RpcError(ErrorCode.cancelled, 'Cancelled'));
     const id = this.next++;
@@ -59,7 +59,7 @@ export class Peer {
         options.signal?.removeEventListener('abort', abort);
         then();
       };
-      this.pending.set(id, { resolve: (v) => settle(() => resolve(v)), reject: (e) => settle(() => reject(e)) });
+      this.pending.set(id, { resolve: (v) => settle(() => { try { resolve(options.onAnswer ? options.onAnswer(v) : v); } catch (e) { reject(e as Error); } }), reject: (e) => settle(() => reject(e)) });
       options.signal?.addEventListener('abort', abort);
       if (options.timeout) timer = setTimeout(() => stop(new RpcError(ErrorCode.timeout, `${method} took too long`)), options.timeout);
       this.send({ jsonrpc: '2.0', id, method, params });

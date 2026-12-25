@@ -1,5 +1,5 @@
 import { keepPreviousData, notifyManager, QueryClient, useQuery } from '@tanstack/react-query';
-import type { ActionInput, ActionName, ActionResult, Filter, PullDetail, ViewId } from '@insight/engine';
+import type { ActionInput, ActionName, ActionResult, Comparison, Filter, PullDetail, ViewId } from '@insight/engine';
 import { call, onEvents, onFresh } from './engine.ts';
 import { notify } from './toasts.tsx';
 
@@ -44,7 +44,7 @@ onEvents((events) => {
     } else if (e.type === 'notice') {
       // The open submit panel says it already, right above the button to try again.
       if (!(e.notice.submission && document.querySelector(`[data-submit="${CSS.escape(e.notice.pullId ?? '')}"]`))) notify(e.notice);
-    }
+    } else if (e.type === 'summary') cache.setQueryData<Comparison>(['comparison', e.pullId, e.base, e.revision], (c) => c && ({ ...c, summary: e.summary }));
     else cache.setQueryData<PullDetail>(['pull', e.pullId], (d) => d && ({ ...d, messages: d.messages.map((m) => (m.id === e.messageId ? { ...m, text: e.text } : m)) }));
   }
 });

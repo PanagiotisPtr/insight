@@ -181,6 +181,10 @@ export const backoff = (clamp = 'Math.min(base, MAX_DELAY) + jitter(250)', perma
   },
 ];
 
+/** The first revision: three attempts, no upper limit in the config, and no tests yet. */
+export const backoffFirst = (): FileText[] => backoff().filter((f) => f.path !== 'test/retry.test.ts')
+  .map((f) => (f.path === 'src/config/limits.ts' ? { ...f, new: f.new!.replace('MAX_ATTEMPTS = 5', 'MAX_ATTEMPTS = 3') } : f));
+
 export const claim: FileText[] = [
   {
     path: 'src/queue/claim.ts',
@@ -208,6 +212,9 @@ export const claim: FileText[] = [
       "it('wins every time under load', async () => {", '  for (let i = 0; i < 200; i++) {', '    const delivery = makeDelivery();', "    const workers = Array.from({ length: 8 }, (_, n) => claim(delivery, `worker ${n}`));", '    const won = (await Promise.all(workers)).filter(Boolean);', '    expect(won).toHaveLength(1);', '  }', '});'),
   },
 ];
+
+/** The first revision: the lock is asked for, but let go before the update. */
+export const claimFirst: FileText[] = claim.filter((f) => f.path === 'src/queue/claim.ts').map((f) => ({ ...f, new: f.old!.replace("WHERE id = $1', [delivery.id]);\n  if", "WHERE id = $1 FOR UPDATE SKIP LOCKED', [delivery.id]);\n  if").replace('if (row.owner)', 'if (!row || row.owner)') }));
 
 export const keys: FileText[] = [
   {
@@ -257,6 +264,10 @@ export const history = (paged: boolean): FileText[] => [
   },
 ];
 
+/** The first revision, from before main changed the heading of the page. */
+export const historyFirst = (): FileText[] => history(false).map((f) => (f.path === 'app/endpoints/page.tsx' ? { ...f, old: older(f.old!), new: older(f.new!) } : f));
+const older = (t: string) => t.replace('<h1>{endpoint.name}</h1>', '<h2>{endpoint.name}</h2>');
+
 export const docs: FileText[] = [
   {
     path: 'guides/retries.mdx',
@@ -286,6 +297,10 @@ export const payloads: FileText[] = [
     new: text("import { expect, it } from 'vitest';", "import { checkSize, MAX_PAYLOAD } from '../src/intake/limit.ts';", '', "it('refuses a payload that is too large', () => {", "  const request = new Request('https://relay.test', {", "    method: 'POST',", "    headers: { 'content-length': String(MAX_PAYLOAD + 1) },", '  });', '  expect(() => checkSize(request)).toThrow();', '});'),
   },
 ];
+
+/** The first revision: the same check under another file name, and without counting while reading. */
+export const payloadsFirst: FileText[] = payloads.map((f) => (f.path === 'src/intake/limit.ts' ? { ...f, path: 'src/intake/size.ts' } : f.path === 'src/intake/handler.ts'
+  ? { ...f, new: f.new!.replace('import { checkSize, readLimited } from \'./limit.ts\'', 'import { checkSize } from \'./size.ts\'').replace('await readLimited(request)', 'await request.bytes()') } : { ...f, new: f.new!.replace('intake/limit.ts', 'intake/size.ts') }));
 
 export const session: FileText[] = [
   {

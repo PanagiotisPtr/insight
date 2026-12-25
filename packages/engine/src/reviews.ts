@@ -27,20 +27,25 @@ export class Reviews {
   private host: Host;
   private bus: Bus;
   private checking = new Set<string>();
+  private log: (line: string) => void;
 
-  constructor(store: Store, host: Host, bus: Bus) {
+  constructor(store: Store, host: Host, bus: Bus, log: (line: string) => void = () => {}) {
+    this.log = log;
     this.store = store;
     this.host = host;
     this.bus = bus;
   }
 
-  async submit(pullId: string) {
+  /** "approving" is what the reviewer saw when they pressed Submit. */
+  async submit(pullId: string, approving?: boolean) {
     const detail = this.store.detail(pullId);
     if (!detail) throw new UserError('This pull request is gone.');
     if (detail.submission?.state === 'sending' || detail.submission?.state === 'unknown') throw new UserError('Your last submission is still being checked.');
     if (!this.host.online) throw new UserError('Insight is offline. Your drafts are saved.');
     const { review, drafts, pull } = detail;
     if (pull.state !== 'open') throw new UserError(`This pull request is already ${pull.state}.`);
+    // A new revision can arrive in the moment before the click.
+    if (approving && !review.approving) throw new UserError('New changes arrived and took your approval back. Look at them, then approve again.');
     const decision = review.approving ? 'approve' : review.decision;
     if (decision === 'comment' && !drafts.length && !review.summary.trim()) throw new UserError('Add a comment or a summary, or approve.');
     const payload: Submit = {
@@ -49,7 +54,7 @@ export class Reviews {
     this.store.createSubmission(payload.submissionId, pullId, payload);
     this.store.changed([pullId]);
     try {
-      this.finish(payload, await this.host.request('review/submit', payload));
+      await this.host.requestChanges('review/submit', payload, (result) => this.finish(payload, result));
     } catch (e) {
       const lost = e instanceof RpcError && (e.code === ErrorCode.timeout || e.code === ErrorCode.disconnected);
       if (lost) {
@@ -72,9 +77,13 @@ export class Reviews {
     this.checking.add(id);
     try {
       while (this.host.online) {
-        const { state, result } = await this.host.request('review/status', { submissionId: id });
         const payload = this.store.submissionPayload<Submit>(id)!;
-        if (state === 'finished' && result) return this.finish(payload, result);
+        const state = await this.host.requestChanges('review/status', { submissionId: id }, ({ state, result }) => {
+          if (state !== 'finished' || !result) return state;
+          this.finish(payload, result);
+          return 'done';
+        });
+        if (state === 'done') return;
         if (state === 'unknown') {
           return this.finish(payload, { status: 'rejected', message: 'The review never arrived. Nothing was posted, so you can submit it again.', decisionPosted: false, failed: [], changes: [] });
         }
@@ -87,12 +96,23 @@ export class Reviews {
   }
 
   private finish(payload: Submit, result: SubmitResult) {
-    const before = this.store.finishSubmission(payload.submissionId, payload.pullRequest, payload.items.map((i) => i.id), result);
+    const end = (r: SubmitResult) => this.store.finishSubmission(payload.submissionId, payload.pullRequest, payload.items.map((i) => i.id), r);
+    let before;
+    try {
+      before = end(result);
+    } catch (e) {
+      // What was posted is posted, also when the changes that came with it cannot be used.
+      this.log(`The changes of a submitted review were refused: ${e instanceof Error ? e.message : e}`);
+      before = end({ ...result, changes: [] });
+    }
     this.store.changed([payload.pullRequest, ...before.keys()]);
     this.host.onChange(before.keys());
     const pullId = payload.pullRequest;
-    const title = this.store.pull(pullId)?.title ?? '';
-    if (result.status === 'accepted') this.bus.notice({ tone: 'good', title: payload.decision === 'approve' ? 'Approved' : 'Review submitted', text: title, pullId });
+    const now = this.store.pull(pullId);
+    const title = now?.title ?? '';
+    const late = payload.decision === 'approve' && result.status !== 'rejected' && result.decisionPosted && now !== null && now.revision !== payload.revision;
+    if (late) this.bus.notice({ tone: 'warn', title: 'Approve again', text: `New changes arrived while your approval was being sent, so it does not count for them: ${title}`, pullId });
+    else if (result.status === 'accepted') this.bus.notice({ tone: 'good', title: payload.decision === 'approve' ? 'Approved' : 'Review submitted', text: title, pullId });
     else if (result.status === 'partial') this.bus.notice({ tone: 'warn', submission: true, title: 'Part of your review was not posted', text: result.message ?? title, pullId });
     else this.bus.notice({ tone: 'bad', submission: true, title: 'Your review was not posted', text: result.message ?? 'Your drafts are still here.', pullId });
   }

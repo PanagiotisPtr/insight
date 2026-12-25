@@ -86,7 +86,7 @@ The first message. Say which version of the contract you speak, who is signed in
   "protocolVersion": "1.0",
   "client": { "name": "Acme client", "version": "2.3.0" },
   "reviewer": { "id": "sam", "name": "Sam Ortiz", "teams": ["Delivery", "Security"] },
-  "capabilities": { "ai": true, "hover": true, "fileContent": true, "requestChanges": true },
+  "capabilities": { "ai": true, "hover": true, "fileContent": true, "requestChanges": true, "compareRevisions": true, "refresh": true },
   "sources": [
     { "id": "ci", "name": "CI", "description": "Failed tests, on the line that failed" },
     { "id": "owners", "name": "Code owners", "description": "Hover cards" }
@@ -105,6 +105,9 @@ The first message. Say which version of the contract you speak, who is signed in
 | `walkthroughGenerate` | You answer [`walkthrough/generate`](#walkthroughgenerate). Without it you can still send finished walkthroughs in a push |
 | `hover` | You answer [`hover/get`](#hoverget) |
 | `fileContent` | You answer [`file/content`](#filecontent). Without it the reviewer cannot expand unchanged lines or suggest edits in a whole file |
+| `compareRevisions` | You answer [`revision/files`](#revisionfiles) with a `base`. Without it the reviewer always sees the whole change |
+| `revisionSummary` | You answer [`revisions/summarize`](#revisionssummarize) |
+| `refresh` | You answer [`pullRequest/refresh`](#pullrequestrefresh). Leave it out if you push every change the moment it happens |
 | `requestChanges` | `review/submit` may have the decision `requestChanges` |
 | `resolveThreads` | `review/submit` may contain `resolve` items |
 
@@ -155,6 +158,51 @@ The changed files of one revision of a pull request. Insight keeps them, so it a
 - Send big pull requests in pages of a few hundred files. Set `nextPage` to any string that is not empty, and Insight sends it back as `page`. `null` means that this was the last page.
 - Answer with an error when you do not have the revision. Never answer with another one.
 
+#### Comparing two revisions
+
+With the capability `compareRevisions`, Insight also asks what changed from one revision to another. Then `base` is there, and is the `id` of a revision from the same pull request:
+
+```json request
+{ "jsonrpc": "2.0", "id": 12, "method": "revision/files", "params": { "pullRequest": "acme/relay#482", "base": "77be210", "revision": "9f2c1e7", "page": null } }
+```
+
+```json result
+{
+  "files": [
+    { "path": "src/limits.ts", "status": "modified", "additions": 1, "deletions": 1, "patch": "@@ -1,3 +1,3 @@\n // How hard we try.\n-export const ATTEMPTS = 3;\n+export const ATTEMPTS = 5;\n export const DELAY = 60_000;\n" }
+  ],
+  "nextPage": null
+}
+```
+
+- Send what **the author** changed. Leave out everything that only came from the target branch. A revision that does nothing but merge `main` has no files.
+- The new side has to be exactly the text of `revision`, because comments go on those lines. The old side is the text of `base` with the changes of the target branch already in it. Insight never asks for the old side with `file/content`.
+- A file that is not part of the change any more is in the answer too, with the lines that went back.
+- A file that got another name between the two revisions is `renamed`.
+- Insight asks for the comparison since the reviewer's last review ahead of time, so that it works offline. Answer with an error when you do not have one of the two revisions any more.
+
+### pullRequest/refresh
+
+Needs the capability `refresh`. The reviewer just opened this pull request, and Insight already shows what it has. Look up what is new and answer with it.
+
+```json request
+{ "jsonrpc": "2.0", "id": 13, "method": "pullRequest/refresh", "params": { "pullRequest": "acme/relay#482" } }
+```
+
+```json result
+{
+  "changes": [
+    { "type": "pullRequest.update", "pullRequest": { "id": "acme/relay#482", "title": "Retry webhook deliveries", "checks": { "passed": 42, "failed": 0, "total": 42 }, "updatedAt": "2026-03-02T09:40:00Z" } }
+  ]
+}
+```
+
+- `changes` is the same list as in [`sync/push`](#syncpush). Send whatever you have. **Insight keeps what it had for everything you leave out**: fields, threads, annotations, the walkthrough and activity. Nothing disappears without a `remove`.
+- Answer with an empty list when nothing is new.
+- Insight applies answers and pushes in the order in which you write them. So look up, then write the answer. Do not hold back an answer while newer pushes go out.
+- When the code changed, send `revision` and `revisions` together, and also the `additions`, the `deletions` and the threads whose line moved.
+- Answer with an error when you cannot reach your code host. Insight shows the reviewer how old its version is. It gives up after 15 seconds.
+
 ### file/content
 
 Needs the capability `fileContent`. The full text of one file, before (`old`) or after (`new`) the change. It has to match the lines in the patch.
@@ -202,7 +250,7 @@ Posts a review. This is the one request that changes something for other people,
       "createdAt": "2026-03-02T07:10:00Z", "updatedAt": "2026-03-02T09:30:00Z", "additions": 2, "deletions": 1,
       "reviewRequests": [],
       "reviews": [{ "person": { "id": "sam", "name": "Sam Ortiz" }, "decision": "approve", "revision": "9f2c1e7", "summary": "Nice work.", "at": "2026-03-02T09:30:00Z" }],
-      "approvals": { "given": 1, "needed": 2 }, "checks": { "passed": 41, "failed": 1, "total": 42 }
+      "approvals": { "needed": 2 }, "checks": { "passed": 41, "failed": 1, "total": 42 }
     } },
     { "type": "thread.set", "thread": {
       "id": "t_90", "pullRequest": "acme/relay#482", "path": "src/limits.ts", "side": "new", "line": 3,
@@ -227,7 +275,7 @@ Posts a review. This is the one request that changes something for other people,
 - A comment with `line: null` is about the whole file. A `suggestion` replaces the lines `startLine` to `endLine` of the new file with `text`. An empty `text` removes them.
 - `comment`, `reply` and the decisions `approve` and `comment` need no capability, so every client gets them. Insight never sends `requestChanges` or a `resolve` that you did not offer.
 - **What you posted has to come back to Insight**, or it disappears from the screen together with the drafts. Put it in `changes`, which Insight applies in the same moment, or send it in the next `sync/push`. Both is fine. From then on it belongs to your data, so every later snapshot has it too. What has to come back:
-  - The pull request, with the reviewer's decision and summary added to `reviews`, the new `approvals`, and without the review request that this review answered. **A request that stays keeps the pull request in "Needs your review".**
+  - The pull request, with the reviewer's decision and summary added to `reviews`, and without the review request that this review answered. **A request that stays keeps the pull request in "Needs your review".**
   - Each new thread, and each thread that got a reply or was resolved. The author is the reviewer, with the `id` from `initialize`.
 - **Never post the same `submissionId` twice.** When you get one again, return the result you returned before, whatever it was. A reviewer who tries again after `rejected` or `partial` gets a new `submissionId`, so an old answer is never in the way.
 - Store the `submissionId` on disk before you post, and the result before you answer. If you start again and find an id without a result, ask your code host whether the review is there, and say `pending` in `review/status` until you know. If your code host accepts an idempotency key, send the `submissionId` as that key, and simply post again.
@@ -307,6 +355,20 @@ Needs the capability `walkthroughGenerate`. Writes a guided tour of a change, in
 
 While you work, `$/progress` can carry a short status, such as "Reading the change".
 
+### revisions/summarize
+
+Needs the capability `revisionSummary`. Says what changed from one revision to another, in Markdown, for someone who has read the first one. Links to `path#L4` open that code.
+
+```json request
+{ "jsonrpc": "2.0", "id": 14, "method": "revisions/summarize", "params": { "pullRequest": "acme/relay#482", "from": "77be210", "to": "9f2c1e7", "progressToken": "p-19" } }
+```
+
+```json result
+{ "markdown": "A delivery now gets five attempts instead of three, in [limits.ts:2](src/limits.ts#L2)." }
+```
+
+Stream it piece by piece with [`$/progress`](#progress), like an answer to `ai/send`. The `markdown` in the result replaces the pieces. Insight keeps it, so it asks again only when the reviewer does.
+
 ### hover/get
 
 Needs the capability `hover`. What to show for the word under the pointer. Answer `null` when you have nothing to say, which is normal for most words.
@@ -372,7 +434,11 @@ Changes, in the order they happened, and the cursor that follows them.
         "createdAt": "2026-03-02T07:10:00Z", "updatedAt": "2026-03-02T09:20:00Z",
         "additions": 2, "deletions": 1,
         "reviewRequests": [{ "person": "sam" }, { "team": "Security", "label": "Security owner", "reason": "Touches src/auth." }],
-        "approvals": { "given": 0, "needed": 2 }, "checks": { "passed": 41, "failed": 1, "total": 42 },
+        "revisions": [
+          { "id": "77be210", "number": 1, "createdAt": "2026-03-02T07:10:00Z", "author": { "id": "mina", "name": "Mina Okafor" }, "title": "Double the wait" },
+          { "id": "9f2c1e7", "number": 2, "createdAt": "2026-03-02T09:20:00Z", "author": { "id": "mina", "name": "Mina Okafor" }, "title": "Cap the attempts" }
+        ],
+        "approvals": { "needed": 2 }, "checks": { "passed": 41, "failed": 1, "total": 42 },
         "packages": ["@acme/delivery"], "fields": { "team": ["Delivery"] },
         "details": [{ "label": "CI", "value": "41 of 42 checks passed", "tone": "bad" }]
       } },
@@ -388,6 +454,7 @@ Changes, in the order they happened, and the cursor that follows them.
       ] },
       { "type": "walkthrough.set", "pullRequest": "acme/relay#482", "revision": "9f2c1e7", "markdown": "## Limits\n\n[limits.ts:2](src/limits.ts#L2)" },
       { "type": "activity.add", "activity": { "id": "a_55", "pullRequest": "acme/relay#482", "actor": { "id": "mina", "name": "Mina Okafor" }, "title": "Pushed 2 commits", "at": "2026-03-02T09:20:00Z" } },
+      { "type": "pullRequest.update", "pullRequest": { "id": "acme/relay#479", "checks": { "passed": 42, "failed": 0, "total": 42 }, "updatedAt": "2026-03-02T09:20:00Z" } },
       { "type": "thread.remove", "id": "t_12" },
       { "type": "pullRequest.remove", "id": "acme/relay#401" }
     ],
@@ -409,6 +476,7 @@ An error means that the push broke the schema and nothing in it was stored. That
 | Change | What it does |
 | --- | --- |
 | `pullRequest.set` | Adds a pull request, or replaces it. Always send all of it, not only what changed |
+| `pullRequest.update` | Changes only the fields that are there, and keeps the rest. An error if Insight does not have the pull request |
 | `pullRequest.remove` | Removes it with everything that belongs to it. For one that was merged or closed, send `pullRequest.set` with that `state` instead |
 | `thread.set` | Adds or replaces a whole thread with all its comments, oldest first |
 | `thread.remove` | Removes a thread |
@@ -419,6 +487,9 @@ An error means that the push broke the schema and nothing in it was stored. That
 - **Order matters.** Send a pull request before anything that belongs to it.
 - If your code host has no CI, send `{ "passed": 0, "failed": 0, "total": 0 }` as `checks`. If it needs no approvals, `needed` is 0. `additions` and `deletions` are the totals of all files.
 - A thread with `path: null` is about the whole pull request, and one with `line: null` about the whole file.
+- In a `pullRequest.update`, a list replaces the whole list, and an empty one clears it. `null` clears `url` or `closedBy`. A field that is missing keeps its value, so a CI result needs only `checks` and `updatedAt`.
+- `revisions` lists every revision, oldest first, and ends with the current one. Leave it out if you only know the current one. The `title` can be the message of the last commit. When a force push removes a revision, leave it out of the list, and let the others keep their `number`.
+- **Insight counts approvals itself.** An approval in `reviews` counts only when its `revision` is the current one. Each person counts once, with their newest approval or request for changes. So send every review with the revision it was given on, and keep old ones in the list: that is how Insight knows who has to look again. A code host that keeps approvals after a push does not change this.
 - `revision` has to change whenever the code changes, and only then. The head commit is a good one. When it changes, also send the threads whose `line` moved. Use `line: null` when the line is gone.
 - Every pull request the reviewer could want to find belongs in the sync, not only those that wait for them. Insight decides which view each one goes in:
   - Needs your review: they, or one of their teams, are in `reviewRequests`, or the code changed since their last review.
@@ -441,13 +512,13 @@ Keep running while you are signed out. Do not exit.
 
 ### $/progress
 
-A notification, for `ai/send` and `walkthrough/generate` only. `token` is the `progressToken` of that request.
+A notification, for `ai/send`, `revisions/summarize` and `walkthrough/generate` only. `token` is the `progressToken` of that request.
 
 ```json notification
 { "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "p-17", "text": "No. `DELAY` " } }
 ```
 
-For `ai/send`, `text` is the next piece of the answer, with its spaces. For a walkthrough it is a short status.
+For `ai/send` and `revisions/summarize`, `text` is the next piece of the answer, with its spaces. For a walkthrough it is a short status.
 
 ## Check your client
 

@@ -1,16 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Activity, Annotation, Change, ClientInfo, FileChange, PullRequest, SubmitResult, Thread } from '@insight/protocol';
+import { ErrorCode, PullRequest, RpcError, type Activity, type Annotation, type Change, type ClientInfo, type FileChange, type SubmitResult, type Thread } from '@insight/protocol';
 import {
   DEFAULT_SETTINGS,
   type ChatMessage, type Chip, type Draft, type DraftData, type FileInfo, type Filter, type InboxPage, type InboxRow, type Preview,
-  type PullDetail, type SavedView, type Settings, type SourceAnnotation, type Submission, type ViewId, type WalkthroughState,
+  type Comparison, type PullDetail, type SavedView, type Settings, type SourceAnnotation, type Submission, type Summary, type ViewId, type WalkthroughState,
 } from './api-types.ts';
 import type { Db } from './db.ts';
 import type { Bus } from './bus.ts';
-import { place } from './inbox.ts';
+import { approvals, place } from './inbox.ts';
 import { findLine } from './patch.ts';
 
-type PullRow = { id: string; revision: string; files_revision: string | null; data: string };
+type PullRow = { id: string; revision: string; files_revision: string | null; data: string; checked_at: number | null };
 type InboxState = { view: ViewId | null; mention: number; reason: string; snippet: string; wake: string; seen: string; done: string | null };
 type Joined = PullRow & InboxState & { has_walkthrough: number };
 
@@ -21,6 +21,7 @@ export const BUILT_IN_FILTERS = [
   { key: 'repo', label: 'Repositories', description: 'Repository' },
   { key: 'file', label: 'Changed files', description: 'Path of a changed file' },
   { key: 'status', label: 'Status', description: 'Where the review stands' },
+  { key: 'approval', label: 'Approval', description: 'Approved, or still pending' },
   { key: 'checks', label: 'Checks', description: 'Passing, failing or running' },
 ];
 
@@ -32,6 +33,18 @@ const VIEW_WHERE: Record<ViewId, string> = {
   review: `i.view = 'review'`, mentions: 'i.mention = 1', waiting: `i.view = 'waiting'`, done: `i.view = 'done'`,
 };
 const UNREAD = `i.seen <> i.wake AND (i.view = 'review' OR i.mention = 1)`;
+
+/** How many comparisons of one pull request stay. */
+const COMPARISONS = 8;
+
+/** Every pull request has its current revision in the list, also when the client never sent one. */
+function tidy(p: PullRequest): PullRequest {
+  const revisions = p.revisions ?? [];
+  if (revisions.at(-1)?.id === p.revision) return p;
+  const rest = revisions.filter((r) => r.id !== p.revision);
+  return { ...p, revisions: [...rest, { id: p.revision, number: (rest.at(-1)?.number ?? 0) + 1, createdAt: p.updatedAt, title: '' }] };
+}
+export type Before = Map<string, { pull: PullRequest | null; threads: Thread[]; approving: boolean }>;
 
 /** All reads and writes of the SQLite database. */
 export class Store {
@@ -49,6 +62,9 @@ export class Store {
     // A crash leaves these behind. Nothing is running any more, so say what we know.
     db.run(`UPDATE submissions SET state = 'unknown' WHERE state = 'sending'`);
     db.run(`UPDATE messages SET state = 'stopped' WHERE state = 'streaming'`);
+    db.run(`UPDATE summaries SET state = 'stopped' WHERE state = 'streaming'`);
+    // An older Insight sorted these.
+    if (this.me && db.meta('sort_again')) db.transaction(() => { this.placeAll(); db.setMeta('sort_again', null); });
   }
 
   clientInfo(): ClientInfo | null {
@@ -83,9 +99,9 @@ export class Store {
   /** Applies a batch and its cursor together, so a crash can never separate them. Returns what changed. */
   applyPush(changes: Change[], cursor: string | null, options: { snapshot: boolean; complete: boolean }) {
     return this.db.transaction(() => {
-      const before = new Map<string, { pull: PullRequest | null; threads: Thread[] }>();
+      const before: Before = new Map();
       const remember = (id: string) => {
-        if (!before.has(id)) before.set(id, { pull: this.pull(id), threads: this.threads(id) });
+        if (!before.has(id)) before.set(id, { pull: this.pull(id), threads: this.threads(id), approving: this.review(id).approving });
       };
       for (const c of changes) this.apply(c, remember);
       const touched = new Set(before.keys());
@@ -104,20 +120,21 @@ export class Store {
     const epoch = this.epoch();
     switch (change.type) {
       case 'pullRequest.set': {
-        const p = change.pullRequest;
-        remember(p.id);
-        db.run(`INSERT INTO pulls (id, revision, updated_at, epoch, data) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at, epoch = excluded.epoch, data = excluded.data`,
-          p.id, p.revision, Date.parse(p.updatedAt), epoch, JSON.stringify(p));
-        const checks = p.checks.failed > 0 ? 'Failing' : p.checks.passed < p.checks.total ? 'Running' : 'Passing';
-        const facets: [string, string][] = [
-          ['author', p.author.name], ['repo', p.repo], ['checks', checks],
-          ...p.packages.map((v): [string, string] => ['package', v]),
-          ...Object.entries(p.fields).flatMap(([k, vs]) => vs.map((v): [string, string] => [k, v])),
-        ];
-        db.run(`DELETE FROM facets WHERE pull_id = ? AND key NOT IN ('file', 'status')`, p.id);
-        for (const [k, v] of facets) db.run('INSERT OR IGNORE INTO facets VALUES (?, ?, ?)', p.id, k, v);
-        this.queueIndex(p.id);
+        remember(change.pullRequest.id);
+        this.setPull(change.pullRequest);
+        break;
+      }
+      case 'pullRequest.update': {
+        const { id, ...patch } = change.pullRequest;
+        const now = this.pull(id);
+        if (!now) throw new RpcError(ErrorCode.invalidParams, `pullRequest.update is for "${id}", which Insight does not have. Send it with pullRequest.set first.`);
+        remember(id);
+        // Only what is there replaces something. Null clears a field that may be missing.
+        const merged: Record<string, unknown> = { ...now };
+        for (const [k, v] of Object.entries(patch)) if (v === null) delete merged[k]; else if (v !== undefined) merged[k] = v;
+        const whole = PullRequest.safeParse(merged);
+        if (!whole.success) throw new RpcError(ErrorCode.invalidParams, `After pullRequest.update, "${id}" is not a valid pull request: ${whole.error.message}`);
+        this.setPull(whole.data);
         break;
       }
       case 'pullRequest.remove':
@@ -157,6 +174,29 @@ export class Store {
         break;
       }
     }
+  }
+
+  private setPull(raw: PullRequest) {
+    const { db } = this;
+    const p = tidy(raw);
+    const was = db.get<{ revision: string }>('SELECT revision FROM pulls WHERE id = ?', p.id)?.revision;
+    db.run(`INSERT INTO pulls (id, revision, updated_at, epoch, data, checked_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, updated_at = excluded.updated_at, epoch = excluded.epoch, data = excluded.data, checked_at = excluded.checked_at`,
+      p.id, p.revision, Date.parse(p.updatedAt), this.epoch(), JSON.stringify(p), Date.now());
+    const checks = p.checks.failed > 0 ? 'Failing' : p.checks.passed < p.checks.total ? 'Running' : 'Passing';
+    const facets: [string, string][] = [
+      ['author', p.author.name], ['repo', p.repo], ['checks', checks],
+      ...p.packages.map((v): [string, string] => ['package', v]),
+      ...Object.entries(p.fields).flatMap(([k, vs]) => vs.map((v): [string, string] => [k, v])),
+    ];
+    db.run(`DELETE FROM facets WHERE pull_id = ? AND key NOT IN ('file', 'status', 'approval')`, p.id);
+    for (const [k, v] of facets) db.run('INSERT OR IGNORE INTO facets VALUES (?, ?, ?)', p.id, k, v);
+    this.queueIndex(p.id);
+    // An approval is for the code that was read, so one that was chosen but not sent goes back.
+    if (was !== undefined && was !== p.revision) db.run('UPDATE reviews SET approving = 0, cleared = 1 WHERE pull_id = ? AND approving = 1', p.id);
+    // A force push can take revisions away, and what was compared with them.
+    const left = JSON.stringify(p.revisions.map((r) => r.id));
+    db.run('DELETE FROM comparisons WHERE pull_id = ? AND (base NOT IN (SELECT value FROM json_each(?)) OR revision NOT IN (SELECT value FROM json_each(?)))', p.id, left, left);
   }
 
   private removePull(id: string) {
@@ -242,6 +282,49 @@ export class Store {
     };
   }
 
+  // ---- Between two revisions ----
+
+  setComparison(id: string, base: string, revision: string, files: FileChange[]) {
+    return this.db.transaction(() => {
+      const known = this.pull(id)?.revisions.map((r) => r.id) ?? [];
+      if (!known.includes(base) || !known.includes(revision)) return false;
+      this.db.run('INSERT OR REPLACE INTO comparisons VALUES (?, ?, ?, ?, ?)', id, base, revision, Date.now(), JSON.stringify(files));
+      this.db.run(`DELETE FROM comparisons WHERE pull_id = ? AND rowid NOT IN (SELECT rowid FROM comparisons WHERE pull_id = ? ORDER BY used_at DESC, rowid DESC LIMIT ${COMPARISONS})`, id, id);
+      return true;
+    });
+  }
+
+  comparison(id: string, base: string, revision: string): Omit<Comparison, 'summary'> | null {
+    const row = this.db.get<{ files: string }>('SELECT files FROM comparisons WHERE pull_id = ? AND base = ? AND revision = ?', id, base, revision);
+    if (!row) return null;
+    this.db.run('UPDATE comparisons SET used_at = ? WHERE pull_id = ? AND base = ? AND revision = ?', Date.now(), id, base, revision);
+    const files = JSON.parse(row.files) as FileChange[];
+    return {
+      base, revision,
+      files: files.map(({ patch, ...f }) => ({ ...f, viewed: false, hasPatch: patch !== null })),
+      patches: files.map((f) => ({ path: f.path, patch: f.patch })),
+    };
+  }
+
+  /** Pull requests in the inbox that changed since the reviewer's last review, so that reading what is new works offline. */
+  nextWithoutComparison(skip: Set<string>): { id: string; base: string; revision: string } | null {
+    const rows = this.db.all<{ id: string; base: string; revision: string }>(`SELECT p.id, i.reviewed AS base, p.revision FROM inbox i JOIN pulls p ON p.id = i.pull_id
+      WHERE i.view IN ('review', 'waiting') AND i.reviewed IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM comparisons c WHERE c.pull_id = p.id AND c.base = i.reviewed AND c.revision = p.revision) ORDER BY p.updated_at DESC LIMIT ?`, skip.size + 1);
+    return rows.find((r) => !skip.has(`${r.id} ${r.base} ${r.revision}`)) ?? null;
+  }
+
+  summary(id: string, base: string, revision: string): Summary | null {
+    return this.db.get<Summary>('SELECT state, markdown FROM summaries WHERE pull_id = ? AND base = ? AND revision = ?', id, base, revision) ?? null;
+  }
+
+  setSummary(id: string, base: string, revision: string, s: Summary) {
+    if (this.exists(id)) this.db.run('INSERT OR REPLACE INTO summaries VALUES (?, ?, ?, ?, ?)', id, base, revision, s.state, s.markdown);
+  }
+
+  checkedAt(id: string) { return this.db.get<PullRow>('SELECT * FROM pulls WHERE id = ?', id)?.checked_at ?? null; }
+  setChecked(id: string) { this.db.run('UPDATE pulls SET checked_at = ? WHERE id = ?', Date.now(), id); }
+
   private files(id: string): FileInfo[] {
     return this.db.all<{ path: string; previous_path: string | null; status: FileInfo['status']; additions: number; deletions: number; viewed: number; has_patch: number }>(
       `SELECT f.path, f.previous_path, f.status, f.additions, f.deletions, v.hash IS f.hash AS viewed, f.patch IS NOT NULL AS has_patch
@@ -261,7 +344,7 @@ export class Store {
 
   pull(id: string): PullRequest | null {
     const row = this.db.get<{ data: string }>('SELECT data FROM pulls WHERE id = ?', id);
-    return row ? (JSON.parse(row.data) as PullRequest) : null;
+    return row ? tidy(JSON.parse(row.data) as PullRequest) : null;
   }
 
   threads(id: string): Thread[] {
@@ -274,10 +357,12 @@ export class Store {
     const pull = this.pull(id);
     if (!pull || !this.me) return;
     const p = place(pull, this.threads(id), this.me, this.inboxState(id)?.done ?? null);
-    this.db.run(`INSERT INTO inbox (pull_id, view, mention, reason, snippet, wake) VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT (pull_id) DO UPDATE SET view = excluded.view, mention = excluded.mention, reason = excluded.reason, snippet = excluded.snippet, wake = excluded.wake`,
-      id, p.view, p.mention ? 1 : 0, p.reason, p.snippet, p.wake);
-    this.db.run(`DELETE FROM facets WHERE pull_id = ? AND key = 'status'`, id);
+    this.db.run(`INSERT INTO inbox (pull_id, view, mention, reason, snippet, wake, reviewed) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (pull_id) DO UPDATE SET view = excluded.view, mention = excluded.mention, reason = excluded.reason, snippet = excluded.snippet, wake = excluded.wake, reviewed = excluded.reviewed`,
+      id, p.view, p.mention ? 1 : 0, p.reason, p.snippet, p.wake, p.reviewed);
+    const a = approvals(pull);
+    this.db.run(`DELETE FROM facets WHERE pull_id = ? AND key IN ('status', 'approval')`, id);
+    this.db.run(`INSERT INTO facets VALUES (?, 'approval', ?)`, id, a.given.length >= a.needed ? 'Approved' : 'Pending');
     this.db.run(`INSERT INTO facets VALUES (?, 'status', ?)`, id, STATUS[p.view ?? ''] ?? 'Not in your inbox');
   }
 
@@ -286,7 +371,7 @@ export class Store {
     return {
       id: r.id, repo: p.repo, number: p.number, title: p.title, author: p.author, reason: r.reason, snippet: r.snippet, view: r.view,
       unread: r.seen !== r.wake && (r.view === 'review' || r.mention === 1), additions: p.additions, deletions: p.deletions, updatedAt: p.updatedAt,
-      approvals: p.approvals, checks: p.checks, walkthrough: this.walkthroughState(r.id, r.has_walkthrough === 1, p.walkthroughs),
+      approvals: { given: approvals(p).given.length, needed: p.approvals.needed }, checks: p.checks, walkthrough: this.walkthroughState(r.id, r.has_walkthrough === 1, p.walkthroughs),
     };
   }
 
@@ -381,18 +466,18 @@ export class Store {
       row, summary: pull.summary, details: pull.details,
       files: this.db.all('SELECT path, additions, deletions FROM files WHERE pull_id = ? ORDER BY additions + deletions DESC, position LIMIT 5', id),
       fileCount: this.db.get<{ n: number }>('SELECT count(*) AS n FROM files WHERE pull_id = ?', id)!.n,
+      approvals: approvals(pull),
     };
   }
 
   // ---- One pull request ----
 
-  detail(id: string): PullDetail | null {
+  detail(id: string): Omit<PullDetail, 'fresh'> | null {
     const pull = this.pull(id);
     const row = this.rows([id])[0];
     if (!pull || !row) return null;
     const files = this.needsFiles(id) === null ? this.files(id) : null;
     const walk = this.db.get<{ revision: string; markdown: string }>('SELECT * FROM walkthroughs WHERE pull_id = ?', id);
-    const review = this.db.get<{ approving: number; decision: 'comment' | 'requestChanges'; summary: string }>('SELECT * FROM reviews WHERE pull_id = ?', id);
     return {
       pull, row, files,
       walkthrough: walk ? { markdown: walk.markdown, stale: walk.revision !== pull.revision } : null,
@@ -400,7 +485,8 @@ export class Store {
       annotations: this.annotations(id, pull.revision),
       activity: this.db.all<{ data: string }>('SELECT data FROM activity WHERE pull_id = ? ORDER BY at DESC LIMIT 200', id).map((r) => JSON.parse(r.data) as Activity),
       drafts: this.drafts(id),
-      review: { approving: review?.approving === 1, decision: review?.decision ?? 'comment', summary: review?.summary ?? '' },
+      approvals: approvals(pull),
+      review: this.review(id),
       submission: this.db.get<Submission>('SELECT id, state, message FROM submissions WHERE pull_id = ? ORDER BY created_at DESC LIMIT 1', id) ?? null,
       messages: this.messages(id),
       done: row.view === 'done',
@@ -453,9 +539,15 @@ export class Store {
 
   removeDraft(id: string) { this.db.run('DELETE FROM drafts WHERE id = ?', id); }
 
-  setReview(id: string, patch: Partial<PullDetail['review']>) {
-    const r = { ...(this.detail(id)?.review ?? { approving: false, decision: 'comment' as const, summary: '' }), ...patch };
-    this.db.run('INSERT OR REPLACE INTO reviews VALUES (?, ?, ?, ?)', id, r.approving ? 1 : 0, r.decision, r.summary);
+  private review(id: string): PullDetail['review'] {
+    const r = this.db.get<{ approving: number; decision: 'comment' | 'requestChanges'; summary: string; cleared: number }>('SELECT * FROM reviews WHERE pull_id = ?', id);
+    return { approving: r?.approving === 1, decision: r?.decision ?? 'comment', summary: r?.summary ?? '', cleared: r?.cleared === 1 };
+  }
+
+  setReview(id: string, patch: Partial<Omit<PullDetail['review'], 'cleared'>>) {
+    const now = this.review(id);
+    const r = { ...now, ...patch, cleared: now.cleared && patch.approving === undefined };
+    this.db.run('INSERT OR REPLACE INTO reviews (pull_id, approving, decision, summary, cleared) VALUES (?, ?, ?, ?, ?)', id, r.approving ? 1 : 0, r.decision, r.summary, r.cleared ? 1 : 0);
   }
 
   createSubmission(id: string, pullId: string, payload: unknown) {

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import {
   Capabilities, ClientNotifications, ClientRequests, ErrorCode, HostRequests, Peer, PROTOCOL_VERSION, RpcError, streamTransport,
-  type HostMethod, type HostParams, type HostResult, type PushParams, type Transport,
+  type Change, type HostMethod, type HostParams, type HostResult, type PushParams, type Transport,
 } from '@insight/protocol';
 import type { ConnectionState } from './api-types.ts';
 import type { Bus } from './bus.ts';
@@ -14,7 +14,7 @@ export type Command = { line: string } | { file: string; args: string[] };
 
 const TIMEOUT: Partial<Record<HostMethod, number>> = {
   'initialize': 15_000, 'sync/start': 30_000, 'revision/files': 60_000, 'file/content': 20_000,
-  'review/submit': 30_000, 'review/status': 10_000, 'hover/get': 5_000, 'shutdown': 2_000,
+  'review/submit': 30_000, 'pullRequest/refresh': 15_000, 'review/status': 10_000, 'hover/get': 5_000, 'shutdown': 2_000,
 };
 /** News that arrives this soon after connecting is catching up, not live. */
 const CATCH_UP_MS = 1500;
@@ -30,6 +30,8 @@ export class Host {
   private peer: Peer | null = null;
   private child: ChildProcess | null = null;
   private stopping = false;
+  /** Changes are applied one after the other, in the order their messages arrived. */
+  private queue: Promise<unknown> = Promise.resolve();
   private failures = 0;
   private log: (line: string) => void;
 
@@ -84,7 +86,7 @@ export class Host {
 
     let begin!: (s: { snapshot: boolean; first: boolean }) => void;
     const session = new Promise<{ snapshot: boolean; first: boolean }>((r) => (begin = r));
-    let queue: Promise<unknown> = session;
+    this.queue = session;
     let snapshotDone = false;
     let connectedAt = 0;
     let caughtUp: ReturnType<typeof newsFrom> = [];
@@ -119,9 +121,7 @@ export class Host {
         if (snapshotDone && this.connection.syncing) this.setConnection({ ...this.connection, syncing: false });
         return null;
       };
-      const result = queue.then(run, run);
-      queue = result.catch(() => {});
-      return result;
+      return this.inOrder(run);
     });
     peer.onNotification.set('client/status', (raw) => {
       const s = ClientNotifications['client/status'].safeParse(raw);
@@ -164,20 +164,43 @@ export class Host {
     }
   }
 
+  /** Applies changes that came with an answer. Call it from requestChanges. */
+  take(changes: Change[]) {
+    const before = this.store.applyPush(changes, null, { snapshot: false, complete: false });
+    this.store.changed(before.keys());
+    this.onChange(before.keys());
+    announce(this.bus, newsFrom(this.store, before), false);
+  }
+
   private setConnection(next: ConnectionState) {
     if (JSON.stringify(next) === JSON.stringify(this.connection)) return;
     this.connection = next;
     this.bus.emit({ type: 'boot' });
   }
 
-  private async ask<M extends HostMethod>(peer: Peer, method: M, params: HostParams<M>, signal?: AbortSignal): Promise<HostResult<M>> {
-    const raw = await peer.request(method, params, { timeout: TIMEOUT[method], signal });
+  private read<M extends HostMethod>(method: M, raw: unknown): HostResult<M> {
     const parsed = HostRequests[method].result.safeParse(raw);
     if (!parsed.success) {
       this.log(`${method} got an answer that does not match the contract: ${parsed.error.message}`);
       throw new RpcError(ErrorCode.internal, 'The client sent an answer Insight could not read.');
     }
     return parsed.data as HostResult<M>;
+  }
+
+  private async ask<M extends HostMethod>(peer: Peer, method: M, params: HostParams<M>, signal?: AbortSignal): Promise<HostResult<M>> {
+    return this.read(method, await peer.request(method, params, { timeout: TIMEOUT[method], signal }));
+  }
+
+  private inOrder<T>(run: () => T | Promise<T>): Promise<T> {
+    const result = this.queue.then(run, run);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  /** For answers that carry changes. They take their place among the pushes when they arrive, so an older answer never overwrites a newer push. */
+  async requestChanges<M extends HostMethod, T>(method: M, params: HostParams<M>, apply: (result: HostResult<M>) => T): Promise<T> {
+    if (!this.peer || !this.online) throw new RpcError(ErrorCode.disconnected, 'The client is not connected.');
+    return this.peer.request(method, params, { timeout: TIMEOUT[method], onAnswer: (raw) => this.inOrder(() => apply(this.read(method, raw))) }) as Promise<T>;
   }
 
   async request<M extends HostMethod>(method: M, params: HostParams<M>, signal?: AbortSignal): Promise<HostResult<M>> {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ErrorCode, RpcError, type Change, type FileChange, type HostParams, type PullRequest, type SubmitResult, type Thread } from '@insight/protocol';
+import { ErrorCode, PullRequest as PullRequestShape, RpcError, type Change, type FileChange, type HostParams, type PullRequest, type SubmitResult, type Thread } from '@insight/protocol';
 import { sleep, TestHost, words, type Command } from './host.ts';
 
 export type { Command };
@@ -22,9 +22,13 @@ export const RULES = {
   'messages': 'Standard output has JSON-RPC messages and nothing else',
   'references': 'Changes only point at things that exist',
   'files': 'revision/files returns patches that add up',
+  'revisions': 'The list of revisions ends with the current one',
+  'compare': 'revision/files compares two revisions',
   'file-content': 'file/content matches the patches',
   'ai': 'ai/send answers, and streams with the token it was given',
   'walkthrough': 'walkthrough/generate returns markdown',
+  'summary': 'revisions/summarize returns markdown, and streams with the token it was given',
+  'refresh': 'pullRequest/refresh answers with what the client knows now',
   'hover': 'hover/get returns a card or null',
   'cancel': 'A cancelled request stops',
   'parallel': 'A slow answer does not block other requests',
@@ -81,6 +85,16 @@ class Mirror {
           this.pulls.set(c.pullRequest.id, c.pullRequest);
           for (const k of Object.keys(c.pullRequest.fields)) if (!fields.has(k)) this.problems.add(`Pull request "${c.pullRequest.id}" has the field "${k}", which initialize did not declare.`);
           break;
+        case 'pullRequest.update': {
+          const { id, ...patch } = c.pullRequest;
+          const now = this.pulls.get(id);
+          if (!now) { this.problems.add(`pullRequest.update is for "${id}", which was not sent with pullRequest.set before it.`); break; }
+          for (const k of Object.keys(patch.fields ?? {})) if (!fields.has(k)) this.problems.add(`Pull request "${id}" has the field "${k}", which initialize did not declare.`);
+          const merged: Record<string, unknown> = { ...now };
+          for (const [k, v] of Object.entries(patch)) if (v === null) delete merged[k]; else if (v !== undefined) merged[k] = v;
+          this.pulls.set(id, merged as PullRequest);
+          break;
+        }
         case 'pullRequest.remove': this.pulls.delete(c.id); break;
         case 'thread.set': {
           needs(c.thread.pullRequest, `Thread "${c.thread.id}"`);
@@ -130,7 +144,7 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
   const finish = async () => {
     await Promise.all(hosts.map((h) => h.kill()));
     const strays = collected('progress');
-    const streams = results.find((r) => r.rule === 'ai' && r.status !== 'skip') ?? results.find((r) => r.rule === 'walkthrough');
+    const streams = results.find((r) => r.rule === 'ai' && r.status !== 'skip') ?? results.find((r) => r.rule === 'walkthrough' && r.status !== 'skip') ?? results.find((r) => r.rule === 'summary');
     if (strays.size && streams?.status === 'pass') Object.assign(streams, { status: 'fail', detail: [...strays].slice(0, 3).join(' ') });
     verdict('order', collected('order'));
     verdict('schema', collected('schema'));
@@ -196,6 +210,47 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
   if (!pull) return finish();
   const at = { pullRequest: pull.id, revision: pull.revision };
 
+  await check('revisions', async () => {
+    let many = 0;
+    for (const p of mirror.pulls.values()) {
+      const list = p.revisions;
+      if (!list.length) continue;
+      if (list.length > 1) many++;
+      need(list.at(-1)!.id === p.revision, `The last revision of ${p.id} is "${list.at(-1)!.id}", and "revision" says "${p.revision}".`);
+      need(new Set(list.map((r) => r.id)).size === list.length, `${p.id} lists a revision twice.`);
+      need(list.every((r, i) => i === 0 || r.number > list[i - 1]!.number), `The revision numbers of ${p.id} do not go up. The oldest comes first.`);
+    }
+    return many ? `${many} pull requests have more than one` : 'No pull request has more than one revision.';
+  });
+  const pairs = [...mirror.pulls.values()].filter((p) => p.state === 'open' && p.revisions.length > 1).slice(0, 5);
+  const two = pairs[0];
+  if (!can.compareRevisions) say('compare', 'skip', 'Not offered: capabilities.compareRevisions is false.');
+  else if (!two) say('compare', 'skip', 'No open pull request has more than one revision.');
+  else await check('compare', async () => {
+    let changed = 0;
+    for (const p of pairs) {
+      const base = p.revisions.at(-2)!.id;
+      const all: FileChange[] = [];
+      for (let page: string | null = null; ;) {
+        const r: { files: FileChange[]; nextPage: string | null } = await a.ask('revision/files', { pullRequest: p.id, revision: p.revision, base, page });
+        all.push(...r.files);
+        if (r.nextPage === null) break;
+        need(all.length < 100_000, `Comparing ${base} with ${p.revision} of ${p.id} never ends.`);
+        page = r.nextPage;
+      }
+      need(new Set(all.map((f) => f.path)).size === all.length, `Comparing two revisions of ${p.id} returned a file twice.`);
+      for (const f of all) {
+        const shown = readPatch(f);
+        need(!shown.error, `${p.id} from ${base} to ${p.revision}, ${shown.error}`);
+        if (!can.fileContent || f.patch === null || f.status === 'deleted' || changed++ > 10) continue;
+        // Only the new side is a real file. The old side has the changes of the target branch in it.
+        const lines = (await a.ask('file/content', { pullRequest: p.id, revision: p.revision, path: f.path, side: 'new' })).content.split('\n').map((l) => l.replace(/\r$/, ''));
+        for (const [n, text] of shown.new) need(lines[n - 1] === text, `Line ${n} of ${f.path} in ${p.revision} is "${(lines[n - 1] ?? '').slice(0, 60)}", and the comparison says "${text.slice(0, 60)}".`);
+      }
+    }
+    return `${pairs.length} compared`;
+  });
+
   if (!can.fileContent) say('file-content', 'skip', 'Not offered: capabilities.fileContent is false.');
   else if (!file) say('file-content', 'skip', 'None of the first pull requests has a modified text file.');
   else await check('file-content', async () => {
@@ -225,27 +280,46 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
     const r = await a.ask('walkthrough/generate', { ...at, progressToken: a.token('walk-1') }, slow);
     need(r.markdown.trim(), 'The walkthrough is empty.');
   }); else say('walkthrough', 'skip', 'Not offered: capabilities.walkthroughGenerate is false.');
+  const between = (token: string): HostParams<'revisions/summarize'> => ({ pullRequest: two!.id, from: two!.revisions.at(-2)!.id, to: two!.revision, progressToken: a.token(token) });
+  if (can.revisionSummary && two) await check('summary', async () => {
+    const r = await a.ask('revisions/summarize', between('sum-1'), slow);
+    need(r.markdown.trim(), 'The summary is empty.');
+    return a.progress.get('sum-1')!.length ? 'Streams' : 'Does not stream. The summary appears all at once.';
+  }); else say('summary', 'skip', can.revisionSummary ? 'No open pull request has more than one revision.' : 'Not offered: capabilities.revisionSummary is false.');
+  if (can.refresh) await check('refresh', async () => {
+    const before = mirror.pulls.get(pull.id)!;
+    const { changes } = await a.ask('pullRequest/refresh', { pullRequest: pull.id });
+    mirror.apply(changes, sources, fields);
+    const now = mirror.pulls.get(pull.id);
+    if (!now) return 'It is gone.';
+    need(Date.parse(now.updatedAt) >= Date.parse(before.updatedAt), `The answer is older than what the client sent before: updatedAt went from ${before.updatedAt} to ${now.updatedAt}.`);
+    need(!now.revisions.length || now.revisions.at(-1)!.id === now.revision, `After the answer, "revision" is "${now.revision}" and the last of "revisions" is "${now.revisions.at(-1)?.id}". Send both when the code changed.`);
+    const whole = PullRequestShape.safeParse(now);
+    need(whole.success, `After the answer, ${pull.id} is not a valid pull request.`);
+    return changes.length ? `${changes.length} changes` : 'Nothing new';
+  }); else say('refresh', 'skip', 'Not offered: capabilities.refresh is false.');
   if (can.hover && point) await check('hover', async () => {
     const r = await a.ask('hover/get', point, 5000);
     const odd = r?.rows.find((x) => x.source && !sources.has(x.source));
     need(!odd, `A row comes from the source "${odd?.source}", which initialize did not declare.`);
   }); else say('hover', 'skip', can.hover ? 'There is no code to point at.' : 'Not offered: capabilities.hover is false.');
 
-  if (!can.ai && !can.walkthroughGenerate && !can.hover) say('cancel', 'skip', 'The client offers nothing that Insight cancels.');
+  if (!can.ai && !can.walkthroughGenerate && !can.hover && !(can.revisionSummary && two)) say('cancel', 'skip', 'The client offers nothing that Insight cancels.');
   else {
     const tried: { late: boolean; problem: string | null }[] = [];
     if (can.ai) tried.push(await a.cancel('ai/send', chat('chat-2'), 'chat-2', 40));
     if (can.walkthroughGenerate) tried.push(await a.cancel('walkthrough/generate', { ...at, progressToken: a.token('walk-2') }, 'walk-2', 40));
+    if (can.revisionSummary && two) tried.push(await a.cancel('revisions/summarize', between('sum-2'), 'sum-2', 40));
     if (can.hover && point) tried.push(await a.cancel('hover/get', point, null, 0));
     const problems = tried.flatMap((t) => t.problem ?? []);
     if (!problems.length && tried.every((t) => t.late)) say('cancel', 'pass', 'Every answer came before it could be cancelled.');
     else verdict('cancel', problems);
   }
-  const long = can.ai ? 'ai/send' as const : can.walkthroughGenerate ? 'walkthrough/generate' as const : null;
+  const long = can.ai ? 'ai/send' as const : can.walkthroughGenerate ? 'walkthrough/generate' as const : can.revisionSummary && two ? 'revisions/summarize' as const : null;
   if (!long) say('parallel', 'skip', 'The client offers nothing that takes long.');
   else await check('parallel', async () => {
     let busy = true;
-    const work = (long === 'ai/send' ? a.raw(long, chat('chat-3'), slow) : a.raw(long, { ...at, progressToken: a.token('walk-3') }, slow)).catch(() => {}).finally(() => { busy = false; });
+    const work = (long === 'ai/send' ? a.raw(long, chat('chat-3'), slow) : long === 'revisions/summarize' ? a.raw(long, between('sum-3'), slow) : a.raw(long, { ...at, progressToken: a.token('walk-3') }, slow)).catch(() => {}).finally(() => { busy = false; });
     const from = Date.now();
     await a.ask('review/status', { submissionId: `unknown-${randomUUID()}` });
     const took = Date.now() - from;
@@ -262,6 +336,7 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
     };
     await fails('The unknown method "insight/later"', 'insight/later', {}, ErrorCode.methodNotFound);
     await fails('revision/files for a revision that does not exist', 'revision/files', { pullRequest: pull.id, revision: `no-such-revision-${randomUUID()}`, page: null });
+    if (can.compareRevisions) await fails('revision/files with a "base" that does not exist', 'revision/files', { pullRequest: pull.id, revision: pull.revision, base: `no-such-revision-${randomUUID()}`, page: null });
     a.peer.notify('insight/laterToo', {});
     await a.ask('review/status', { submissionId: `unknown-${randomUUID()}` });
   });

@@ -38,7 +38,7 @@ test.each([['approve', 'approved'], ['requestChanges', 'asked for changes'], ['c
   expect(i.row('p')).toMatchObject({ reason: 'Waiting on author', snippet: 'My summary', unread: false });
   await i.push(pull('p', { revision: 'r2', reviews: [review(decision, 5)] }));
   expect((await i.views()).review).toEqual(['p']);
-  expect(i.row('p')).toMatchObject({ reason: 'Changed since review', snippet: `New changes since you ${verb}`, unread: true });
+  expect(i.row('p')).toMatchObject({ reason: decision === 'approve' ? 'Changed since you approved' : 'Changed since review', snippet: `New changes since you ${verb}`, unread: true });
 });
 
 test('my newest review counts, whatever order the client sends them in', async () => {

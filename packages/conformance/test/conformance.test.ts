@@ -21,7 +21,7 @@ describe.concurrent('conformance', () => {
   test('the Python client passes', async () => {
     const r = await conformance({ file: 'python3', args: [file('../../../examples/python-client/client.py')] }, { submitTo: 'harbor/ferry#12', env: { CLIENT_STATE: join(await mkdtemp(join(tmpdir(), 'conformance-')), 'state.json') } });
     expect(failed(r)).toEqual([]);
-    expect(r.filter((x) => x.status === 'skip').map((x) => x.rule)).toEqual(['file-content', 'ai', 'walkthrough', 'hover', 'cancel', 'parallel']);
+    expect(r.filter((x) => x.status === 'skip').map((x) => x.rule)).toEqual(['file-content', 'ai', 'walkthrough', 'hover']);
   });
 
   test('a small client passes, and hears what was not checked', async () => {
@@ -40,6 +40,12 @@ describe.concurrent('conformance', () => {
     ['stranger', 'references', /"r#9", which was not sent/],
     ['patch', 'files', /say \+2 −1, and the patch has \+1 −1/],
     ['content', 'file-content', /Line 2 of the new a.ts/],
+    ['list', 'revisions', /last revision of r#1 is "c9"/],
+    ['between', 'compare', /Line 2 of a.ts in c1 is "const b = 3;"/],
+    ['anybase', 'unknown', /"base" that does not exist/],
+    ['mute', 'summary', /empty/],
+    ['erase', 'references', /"r#8", which was not sent/],
+    ['older', 'refresh', /older than what the client sent/],
     ['token', 'ai', /token "mine"/],
     ['forget', 'status', /has the state "unknown"/],
     ['lost', 'lost-cursor', /has to say "snapshot"/],

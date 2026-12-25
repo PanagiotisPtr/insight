@@ -1,8 +1,8 @@
-import { rmSync, unlinkSync } from 'node:fs';
+import { existsSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { ErrorCode, RpcError, run, type ChangeInput, type Session } from '@insight/client-sdk';
-import { answer, hover, walkthrough } from './ai.ts';
+import { answer, hover, summarize, walkthrough } from './ai.ts';
 import { Director, Lost, type FailMode } from './director.ts';
 import { sam } from './people.ts';
 import { World } from './world.ts';
@@ -23,8 +23,18 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
   signal?.addEventListener('abort', () => { clearTimeout(t); reject(new RpcError(ErrorCode.cancelled, 'Cancelled')); }, { once: true });
 });
 
+/** The "Slow client" switch. It is kept, so that a restart is slow as well. */
+const slowFile = MOCK_DATA ? join(MOCK_DATA, 'slow') : null;
+let slow = slowFile !== null && existsSync(slowFile);
+/** Before everything Insight has to wait for. */
+const lag = (signal?: AbortSignal) => slow ? new Promise<void>((resolve, reject) => {
+  const t = setTimeout(resolve, 2500);
+  signal?.addEventListener('abort', () => { clearTimeout(t); reject(new RpcError(ErrorCode.cancelled, 'Cancelled')); }, { once: true });
+}) : undefined;
+
 let session: Session | null = null;
 let signedOut = false;
+let failRefresh = false;
 /** The last cursor Insight has stored. Everything after it still has to be sent. */
 let sent: string | null = null;
 let sending = false;
@@ -47,17 +57,17 @@ async function drain() {
 // A moment later, so that the answer to a submitted review goes first.
 world.onCommit = () => void setTimeout(() => void drain(), 5);
 
-const files = (pull: string, revision: string) => {
-  const f = world.changes(pull, revision);
+const files = (pull: string, revision: string, base?: string) => {
+  const f = world.changes(pull, revision, base);
   if (!f) throw new RpcError(ErrorCode.invalidParams, 'That revision does not exist.');
   return f;
 };
 const needOnline = () => { if (signedOut) throw new RpcError(ErrorCode.internal, 'You are signed out of the code host.'); };
 
 run({
-  'initialize': () => ({
+  'initialize': async () => (await lag(), {
     protocolVersion: '1.0', client: { name: 'Demo client', version: '0.1.0' }, reviewer: { ...sam, teams: ['Delivery', 'Security'] },
-    capabilities: { ai: true, walkthroughGenerate: true, hover: true, fileContent: true, requestChanges: true, resolveThreads: true },
+    capabilities: { ai: true, walkthroughGenerate: true, hover: true, fileContent: true, requestChanges: true, resolveThreads: true, compareRevisions: true, revisionSummary: true, refresh: true },
     sources: [
       { id: 'ci', name: 'CI', description: 'Annotations and live events' }, { id: 'ai', name: 'AI review', description: 'Annotations and chat' },
       { id: 'coverage', name: 'Coverage', description: 'Annotations and hover cards' },
@@ -81,18 +91,46 @@ run({
     }
     await drain();
   },
-  async 'revision/files'({ pullRequest, revision, page }) {
+  async 'revision/files'({ pullRequest, revision, base, page }, signal) {
+    await lag(signal);
     needOnline();
-    const all = files(pullRequest, revision), from = Number(page ?? 0), to = from + 250;
+    const all = files(pullRequest, revision, base), from = Number(page ?? 0), to = from + 250;
     return { files: all.slice(from, to), nextPage: to < all.length ? String(to) : null };
   },
-  async 'file/content'({ pullRequest, revision, path, side }) {
+  async 'file/content'({ pullRequest, revision, path, side }, signal) {
+    await lag(signal);
     needOnline();
     const known = world.files(pullRequest, revision);
     const f = known === 'huge' ? (await import('./generate.ts')).huge(path)[0]?.text : known?.find((x) => x.path === path);
     const content = side === 'old' ? f?.old : f?.new;
     if (content === undefined || content === null) throw new RpcError(ErrorCode.invalidParams, 'That file does not exist on this side.');
     return { content };
+  },
+  async 'pullRequest/refresh'({ pullRequest }, signal) {
+    await lag(signal);
+    needOnline();
+    if (failRefresh) throw new RpcError(ErrorCode.internal, 'The code host is not answering.');
+    const p = world.pulls.get(pullRequest);
+    if (!p) return { changes: [{ type: 'pullRequest.remove', id: pullRequest }] };
+    // Only what a code host would look up again. Insight keeps everything else.
+    const { id, title, state: now, revision, revisions, reviews, reviewRequests, checks, additions, deletions, updatedAt } = p;
+    return { changes: [
+      { type: 'pullRequest.update', pullRequest: { id, title, state: now, revision, revisions, reviews, reviewRequests, checks, additions, deletions, updatedAt } },
+      ...[...world.threads.values()].filter((t) => t.pullRequest === id).map((thread): ChangeInput => ({ type: 'thread.set', thread })),
+    ] };
+  },
+  async 'revisions/summarize'({ pullRequest, from, to, progressToken }, signal) {
+    await lag(signal);
+    needOnline();
+    const change = world.compare(pullRequest, from, to);
+    if (!change) throw new RpcError(ErrorCode.invalidParams, 'That revision does not exist.');
+    const markdown = summarize(change);
+    await wait(500, signal);
+    for (const word of markdown.match(/\S+\s*/g) ?? []) {
+      session!.progress(progressToken, word);
+      await wait(28, signal);
+    }
+    return { markdown };
   },
   async 'review/submit'(r) {
     needOnline();
@@ -113,6 +151,7 @@ run({
     return result ? { state: 'finished', result } : { state: 'unknown' };
   },
   async 'ai/send'(p, signal) {
+    await lag(signal);
     needOnline();
     const a = answer(world, p);
     await wait(350, signal);
@@ -123,6 +162,7 @@ run({
     return a;
   },
   async 'walkthrough/generate'({ pullRequest, revision, progressToken }, signal) {
+    await lag(signal);
     needOnline();
     session!.progress(progressToken, 'Reading the change');
     await wait(2200, signal);
@@ -135,16 +175,18 @@ run({
 
 let busy: ReturnType<typeof setInterval> | null = null;
 const viewers = new Set<Socket>();
-const state = () => ({ signedOut, busy: busy !== null, failNext: director.failNext, received: director.received });
+const state = () => ({ slow, signedOut, busy: busy !== null, failNext: director.failNext, received: director.received });
 function tell() { for (const v of viewers) v.write(JSON.stringify({ state: state() }) + '\n'); }
 
 const actions: Record<string, (value?: string) => void> = {
-  annotate: () => director.annotate(), push: () => director.push(), failChecks: () => director.checks(true), passChecks: () => director.checks(false),
+  annotate: () => director.annotate(), push: () => director.push(), mergeMain: () => director.mergeMain(), failChecks: () => director.checks(true), passChecks: () => director.checks(false),
   reply: () => director.reply(), mention: () => director.mention(), merge: () => director.merge(), create: () => director.create(), huge: () => director.huge(),
   failNext: (v) => { director.failNext = (v || null) as FailMode | null; },
   busy: () => { if (busy) { clearInterval(busy); busy = null; } else busy = setInterval(() => director.something(), 8000); },
   signOut: () => { signedOut = true; session?.status({ state: 'signedOut', message: 'You are signed out of the code host.' }); },
   signIn: () => { signedOut = false; session?.status({ state: 'ok' }); if (sent !== null) void drain(); },
+  slow: (v) => { slow = v ? v === 'on' : !slow; if (slowFile) { if (slow) writeFileSync(slowFile, ''); else rmSync(slowFile, { force: true }); } },
+  failRefresh: () => { failRefresh = !failRefresh; },
   crash: () => { setTimeout(() => process.exit(1), 20); },
   reset: () => { if (MOCK_DATA) rmSync(join(MOCK_DATA, 'world.ndjson'), { force: true }); setTimeout(() => process.exit(0), 20); },
 };

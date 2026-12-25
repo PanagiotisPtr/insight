@@ -1,6 +1,7 @@
 import type { HostParams, HoverCard, Reference } from '@insight/client-sdk';
 import { LIMITS, RETRY, TEST, WORKER, type World } from './world.ts';
 import type { FileText } from './content.ts';
+import { toChange } from './generate.ts';
 
 type Answer = { text: string; references: Reference[] };
 const base = (p: string) => p.split('/').pop()!;
@@ -54,6 +55,21 @@ export function walkthrough(world: World, pullId: string, revision: string): str
     return `## ${base(f.path)}\n\n${what}\n\n[${base(f.path)}:${from}-${to}](${f.path}#L${from}-L${to})`;
   });
   return `# ${pull.title}\n\n${pull.summary}\n\n${parts.join('\n\n')}`;
+}
+
+/** What changed between two revisions, for someone who read the first one. */
+export function summarize(change: FileText[] | 'huge'): string {
+  if (change === 'huge') return 'Every lookup table was generated again, and each row gained a region. The tables all follow the same pattern.\n\n- [table-0001.ts:4-8](src/generated/00/table-0001.ts#L4-L8)';
+  if (!change.length) return 'Nothing of the author’s own changed. This revision only brings in the target branch.';
+  const what = (f: FileText) => {
+    const link = f.new === null ? `\`${f.path}\`` : `[${base(f.path)}:${firstChange(f)}](${f.path}#L${firstChange(f)})`;
+    if (f.new === null) return `${link} is not part of the change any more.`;
+    if (f.old === null) return `${link} is new.`;
+    if (f.previousPath) return `${link} was called \`${base(f.previousPath)}\` before.${f.old === f.new ? ' Its text is the same.' : ''}`;
+    const { additions: plus, deletions: minus } = toChange(f);
+    return /base \+ jitter/.test(f.new) && !/base \+ jitter/.test(f.old) ? `${link} adds the jitter before the limit, so no wait goes past \`MAX_DELAY\`.` : `${link} has ${plus} new and ${minus} removed ${plus + minus === 1 ? 'line' : 'lines'}.`;
+  };
+  return `${change.length === 1 ? 'One file' : `${change.length} files`} changed.\n\n${change.slice(0, 8).map((f) => `- ${what(f)}`).join('\n')}${change.length > 8 ? `\n- And ${change.length - 8} more files.` : ''}`;
 }
 
 const row = (label: string, value = '', source?: string, target?: Reference): HoverCard['rows'][number] =>
