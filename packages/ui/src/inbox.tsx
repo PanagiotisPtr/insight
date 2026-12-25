@@ -132,7 +132,7 @@ export function Inbox({ boot, setup, place, setPlace, nav, busy }: { boot: Boot 
   );
 }
 
-export const Logo = () => <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x=".75" y=".75" width="16.5" height="16.5" rx="4" stroke="var(--ink)" strokeWidth="1.5" /><path d="M5 6h5M5 12h8" stroke="var(--mid)" strokeWidth="1.5" /><path d="M5 9h8" stroke="var(--accent)" strokeWidth="1.5" /></svg>;
+export const Logo = () => <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 1h5v12H3a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 3 1z" fill="var(--ink)" /><path d="M10 5h5a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 15 17h-5z" fill="var(--accent)" /></svg>;
 
 const STATES = { ok: ['good', 'Live updates on'], connecting: ['warn', 'Connecting'], degraded: ['warn', 'Updates are slow'], signedOut: ['bad', 'Signed out'], offline: ['bad', 'Client offline'] } as const;
 export function Status({ boot, onClick }: { boot: Boot | undefined; onClick(): void }) {
