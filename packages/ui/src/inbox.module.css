@@ -78,6 +78,7 @@
 .first h2 { font-size: 19px; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
 .go { display: flex; gap: 10px; } .go button { flex: 1; height: 34px; }
 .sec { display: flex; flex-direction: column; gap: 6px; } .sec h3 { font-size: 13px; font-weight: 600; color: var(--mid); } .sec p { font-size: 13.5px; line-height: 1.5; text-wrap: pretty; }
+.who2 { display: flex; align-items: center; gap: 8px; min-height: 24px; } .who2 b { flex: 1; font-weight: 500; } .who2 span { color: var(--mid); } .who2 .good { color: var(--addink); }
 .files { gap: 10px; }
 .file { display: flex; flex-direction: column; gap: 5px; width: 100%; } .file > div:first-child { display: flex; justify-content: space-between; gap: 12px; font: 500 12px var(--mono); } .file > div:first-child span:last-child { flex: none; color: var(--mid); }
 .file:hover span:first-child { text-decoration: underline; }

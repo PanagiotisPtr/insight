@@ -23,6 +23,11 @@ const pullQuery = (id: string) => ({ queryKey: ['pull', id], queryFn: () => call
 const patchQuery = (id: string) => ({ queryKey: ['patches', id], queryFn: () => call('patches', { id }), gcTime: 60_000, structuralSharing: false as const });
 export const usePull = (id: string) => useQuery(pullQuery(id));
 export const usePatches = (id: string) => useQuery(patchQuery(id));
+/** Two revisions of one pull request. */
+export type Pair = { base: string; revision: string };
+export const useComparison = (id: string, pair: Pair | null) => useQuery({
+  queryKey: ['comparison', id, pair?.base, pair?.revision], queryFn: () => call('comparison', { id, ...pair! }), enabled: pair !== null, gcTime: 60_000, structuralSharing: false as const, retry: false,
+});
 export type Patches = ActionResult<'patches'>;
 /** Has a pull request ready before it is opened. */
 export const warm = (id: string) => { void cache.prefetchQuery(pullQuery(id)); void cache.prefetchQuery(patchQuery(id)); };

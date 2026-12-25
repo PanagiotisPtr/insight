@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Boot, ChatMessage, Draft, DraftData, Person, PullDetail, Side, SourceAnnotation, Suggestion, Thread } from '@insight/engine';
-import { ago, AiMark, Avatar, Button, Icon, Spinner } from '../bits.tsx';
+import { ago, AiMark, Avatar, Button, Icon } from '../bits.tsx';
 import { act, actNow } from '../data.ts';
 import { Md, type FileRef } from '../md.tsx';
+import { ProseBones } from '../skeleton.tsx';
 import { dedent, type Spot } from './lines.ts';
 import css from './notes.module.css';
 import { useText } from './text.ts';
@@ -274,7 +275,7 @@ export function Answer({ m, context }: { m: ChatMessage; context: { path?: strin
   const room = useRoom();
   return (
     <div>
-      {m.text ? <Md text={m.text} onRef={room.go} /> : m.state === 'streaming' ? <span className={css.dim} role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Spinner size={12} />Thinking</span> : null}
+      {m.text ? <Md text={m.text} onRef={room.go} /> : m.state === 'streaming' ? <><ProseBones on n={2} /><span className="sr" role="status">Thinking</span></> : null}
       {(m.state === 'failed' || m.state === 'stopped') && (
         <div className={css.dim} role="status" style={{ marginTop: m.text ? 6 : 0 }}>{m.state === 'failed' ? 'The answer did not arrive.' : 'Stopped.'} <button type="button" className={css.stopBtn} disabled={cannotAsk(room.boot) !== null} onClick={() => void act('askAgain', { id: room.id, messageId: m.id, context })}>Try again</button></div>
       )}

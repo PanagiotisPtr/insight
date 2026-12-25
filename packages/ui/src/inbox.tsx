@@ -4,6 +4,7 @@ import type { Boot, Filter, InboxRow, SavedView, ViewId } from '@insight/engine'
 import type { Setup } from '@insight/mac/bridge';
 import type { Nav } from './app.tsx';
 import { ActionMenu, ago, Avatar, Button, ChipTag, dialogOpen, Empty, Icon, SearchButton, Spinner, typing, useClock, type IconName } from './bits.tsx';
+import { Block, Bone, ProseBones, Shape, useWait } from './skeleton.tsx';
 import { act, useInbox, usePreview, warm, type Where } from './data.ts';
 import css from './inbox.module.css';
 
@@ -86,7 +87,9 @@ export function Inbox({ boot, setup, place, setPlace, nav, busy }: { boot: Boot 
     return () => window.removeEventListener('keydown', keys);
   });
 
-  const starting = !data || (rows.length === 0 && boot && (!boot.reviewer || (boot.client.syncing && boot.client.state !== 'offline')));
+  const waiting = !data || (rows.length === 0 && boot && (!boot.reviewer || (boot.client.syncing && boot.client.state !== 'offline')));
+  const wait = useWait(!!waiting && !error && boot?.client.state !== 'offline');
+  const starting = !!waiting || wait !== 'ready';
   const party = data && !rows.length && !starting && !place.filter && place.view === 'review' && boot?.reviewer;
   const setFilter = (f: Filter) => setPlace({ ...place, filter: f.chips.length || f.text ? f : null, selected: null });
   return (
@@ -111,19 +114,19 @@ export function Inbox({ boot, setup, place, setPlace, nav, busy }: { boot: Boot 
               <button type="button" className={css.addf} onClick={() => nav.openSearch({ chips: place.filter!.chips, text: `${place.filter!.text} @`.trim() })}><Icon name="plus" size={10} width={1.5} />Filter</button>
             </div>
           )}
-          {rows.length > 0 && <div className={css.th} aria-hidden="true"><span>Pull request</span><span className={css.c1}>Approvals</span><span className={css.c2}>Checks</span><span className={css.c3}>Walkthrough</span><span className={css.c4}>Updated</span></div>}
+          {(rows.length > 0 || (starting && wait !== 'ready')) && <div className={css.th} aria-hidden="true"><span>Pull request</span><span className={css.c1}>Approvals</span><span className={css.c2}>Checks</span><span className={css.c3}>Walkthrough</span><span className={css.c4}>Updated</span></div>}
           <div className={css.scroll} ref={scroll} onScroll={onScroll} tabIndex={rows.length ? -1 : undefined}>
-            {rows.length > 0 && (
+            {rows.length > 0 && !starting && (
               <div role="list" aria-label="Pull requests" style={{ height: list.getTotalSize(), position: 'relative' }}>
                 {list.getVirtualItems().map((v) => <Row key={v.key} row={rows[v.index]!} on={v.index === index} top={v.start} index={v.index} measure={list.measureElement} select={select} finish={finish} nav={nav} />)}
               </div>
             )}
-            {starting && <Starting boot={boot} error={error} nav={nav} />}
+            {starting && (wait === 'ready' ? <Starting boot={boot} error={error} nav={nav} /> : <RowBones on={wait === 'shape'} />)}
             {party && <Party />}
             {data && !rows.length && !starting && !party && <Empty>{place.filter ? 'No pull requests match. Remove a filter or pick another view.' : 'Nothing here right now.'}</Empty>}
           </div>
         </main>
-        {current && <Peek row={current} nav={nav} finish={finish} />}
+        {starting && wait !== 'ready' ? <aside className={css.peek}><PeekBones on={wait === 'shape'} whole /></aside> : current && <Peek key={current.id} row={current} me={boot?.reviewer?.id} nav={nav} finish={finish} />}
       </div>
     </div>
   );
@@ -140,16 +143,29 @@ export function Status({ boot, onClick }: { boot: Boot | undefined; onClick(): v
 }
 
 function Starting({ boot, error, nav }: { boot: Boot | undefined; error: Error | null; nav: Nav }) {
-  if (boot?.client.state === 'offline') return <Empty title="The client is not running"><span>{boot.client.message ?? 'Insight keeps trying to start it.'}</span><Button onClick={() => nav.go({ at: 'settings', section: 'client' })}>Client settings</Button></Empty>;
   if (error) return <Empty title="Your inbox could not be read"><span>{error.message}</span></Empty>;
-  return <Wait>Getting your pull requests</Wait>;
+  return <Empty title="The client is not running"><span>{boot?.client.message ?? 'Insight keeps trying to start it.'}</span><Button onClick={() => nav.go({ at: 'settings', section: 'client' })}>Client settings</Button></Empty>;
 }
-/** Quick loads finish before this shows, so nothing flickers. */
-export function Wait({ children }: { children: string }) {
-  const [show, setShow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setShow(true), 250); return () => clearTimeout(t); }, []);
-  return show ? <Empty><span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Spinner />{children}</span></Empty> : null;
-}
+/** Rows with the measures of real ones. */
+const RowBones = ({ on }: { on: boolean }) => (
+  <Shape on={on}>
+    {Array.from({ length: 12 }, (_, i) => (
+      <div key={i} className={css.row} style={{ position: 'relative', cursor: 'default', background: 'none' }}>
+        <Block w={28} h={28} round="50%" />
+        <span className={css.body}><span className={css.who}><Bone w={150 + (i * 37) % 60} /></span><span className={css.name}><Bone w={`${46 + (i * 29) % 34}%`} /></span><span className={css.why}><Bone w={110} /><Bone w={`${20 + (i * 17) % 26}%`} /></span></span>
+        <span className={css.vals}><span className={css.c1}><Bone w={34} /></span><span className={css.c2}><Bone w={44} /></span><span className={css.c3}><Bone w={50} /></span><span className={css.c4}><Bone w={36} /></span></span>
+      </div>
+    ))}
+  </Shape>
+);
+const PeekBones = ({ on, whole = false }: { on: boolean; whole?: boolean }) => (
+  <>
+    {whole && <Shape on={on} className={css.first}><div className={css.by}><Block w={32} h={32} round="50%" /><div><div><Bone w={110} /></div><div><Bone w={140} /></div></div></div><h2><Bone w="85%" /></h2></Shape>}
+    {whole && <Shape on={on} className={css.go}><Block w="calc(50% - 5px)" h={34} round={7} /><Block w="calc(50% - 5px)" h={34} round={7} /></Shape>}
+    <Shape on={on} className={css.sec}><h3><Bone w={84} /></h3><div style={{ fontSize: 13.5, lineHeight: 1.5 }}><ProseBones on={on} n={4} /></div></Shape>
+    <Shape on={on} className={`${css.sec} ${css.files}`}><h3><Bone w={130} /></h3>{[62, 48, 70, 55, 40].map((w) => <div key={w} className={css.file}><div><Bone w={`${w}%`} /><Bone w={50} /></div><Block w="100%" h={4} round={2} /></div>)}</Shape>
+  </>
+);
 
 const ICONS: Record<string, IconName> = { team: 'team', shield: 'shield' };
 function Side({ boot, place, setPlace, nav }: { boot: Boot | undefined; place: Place; setPlace(p: Place): void; nav: Nav }) {
@@ -164,13 +180,15 @@ function Side({ boot, place, setPlace, nav }: { boot: Boot | undefined; place: P
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc); };
   }, [more]);
+  // Before the first pull requests arrive, a zero would be a guess.
+  const wait = useWait(!boot || (!boot.reviewer && boot.client.state !== 'offline'));
   const count = (id: ViewId) => boot?.views.find((v) => v.id === id);
   return (
     <nav className={css.side} aria-label="Views" ref={box}>
       <div className={css.views}>
         {(Object.keys(VIEWS) as ViewId[]).map((id) => (
           <button key={id} type="button" className={css.vw} aria-pressed={!place.filter && place.view === id} title={VIEWS[id].label} onClick={() => { setMore(false); setPlace({ view: id, filter: null, selected: null }); }}>
-            <Icon name={id} size={15} /><span className={css.lbl}>{VIEWS[id].label}</span><span className={css.cnt}>{count(id)?.count ?? ''}</span><span className={css.short} aria-hidden="true">{VIEWS[id].short}</span>
+            <Icon name={id} size={15} /><span className={css.lbl}>{VIEWS[id].label}</span><span className={css.cnt}>{wait === 'ready' ? count(id)?.count : wait === 'shape' && <Shape><Bone w={16} /></Shape>}</span><span className={css.short} aria-hidden="true">{VIEWS[id].short}</span>
             {(count(id)?.unread ?? 0) > 0 && id !== 'done' && <span className={css.dot} />}
           </button>
         ))}
@@ -185,7 +203,7 @@ function Side({ boot, place, setPlace, nav }: { boot: Boot | undefined; place: P
               : (
                 <div key={v.id} className={css.savedRow}>
                   <button type="button" className={css.vw} aria-pressed={same(v.filter, place.filter)} title={v.name} onClick={() => { setMore(false); setPlace({ ...place, filter: v.filter, selected: null }); }}>
-                    <Icon name={ICONS[v.icon] ?? 'filter'} size={15} /><span className={css.lbl}>{v.name}</span><span className={css.cnt}>{v.count}</span>{v.unread > 0 && <span className={css.dot} />}
+                    <Icon name={ICONS[v.icon] ?? 'filter'} size={15} /><span className={css.lbl}>{v.name}</span><span className={css.cnt}>{wait === 'ready' ? v.count : wait === 'shape' && <Shape><Bone w={16} /></Shape>}</span>{v.unread > 0 && <span className={css.dot} />}
                   </button>
                   <ActionMenu label={`Change ${v.name}`} className={css.dots} trigger={<Icon name="dots" fill />} items={[{ label: 'Rename', onPick: () => setTimeout(() => setRenaming(v.id)) }, { label: 'Remove', onPick: () => void act('removeView', { id: v.id }) }]} />
                 </div>
@@ -261,8 +279,9 @@ function Row({ row: r, on, top, index, measure, select, finish, nav }: { row: In
   );
 }
 
-function Peek({ row, nav, finish }: { row: InboxRow; nav: Nav; finish(r: InboxRow): void }) {
+function Peek({ row, me, nav, finish }: { row: InboxRow; me: string | undefined; nav: Nav; finish(r: InboxRow): void }) {
   const p = usePreview(row.id).data;
+  const wait = useWait(!p);
   const max = Math.max(1, ...(p?.files.map((f) => f.additions + f.deletions) ?? []));
   return (
     <aside className={css.peek} aria-label="Preview">
@@ -276,9 +295,17 @@ function Peek({ row, nav, finish }: { row: InboxRow; nav: Nav; finish(r: InboxRo
           : row.walkthrough === 'busy' ? <Button disabled><Spinner />Generating</Button>
             : <Button onClick={() => generate(row.id)}>Generate walkthrough</Button>}
       </div>
-      {p && (
+      {wait !== 'ready' && <PeekBones on={wait === 'shape'} />}
+      {p && wait === 'ready' && (
         <>
           {p.summary && <section className={css.sec}><h3>What it does</h3><p className="text">{p.summary}</p></section>}
+          {p.approvals.needed > 0 && (
+            <section className={css.sec} aria-label="Approvals">
+              <h3>{p.approvals.given.length} of {p.approvals.needed} {p.approvals.needed === 1 ? 'approval' : 'approvals'}</h3>
+              {p.approvals.given.map((a) => <div key={a.id} className={css.who2}><Avatar person={a} size={20} /><b>{a.id === me ? 'You' : a.name}</b><span className={css.good}>Approved</span></div>)}
+              {p.approvals.outdated.map((a) => <div key={a.id} className={css.who2}><Avatar person={a} size={20} /><b>{a.id === me ? 'You' : a.name}</b><span>Approved an earlier revision</span></div>)}
+            </section>
+          )}
           {p.files.length > 0 && (
             <section className={`${css.sec} ${css.files}`}>
               <h3>Where the change is</h3>

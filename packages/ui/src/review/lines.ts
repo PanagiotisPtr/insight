@@ -39,6 +39,51 @@ export function wholeLines(patch: string, after: string): Line[] {
   return out;
 }
 
+/** The old text, worked out from the new one. The old side of a comparison is not a file that anyone could send. */
+export function oldText(patch: string, after: string): string {
+  const raw = after.split('\n');
+  let ends = after === '' || after.endsWith('\n');
+  let last = '';
+  for (const l of patch.split('\n')) {
+    if (l.startsWith('\\')) ends = last === '+';
+    else last = l[0] ?? '';
+  }
+  const text = wholeLines(patch, after).filter((l) => l.old !== null).map((l) => (l.kind === ' ' ? raw[l.new! - 1]! : l.text)).join('\n');
+  return text && ends ? `${text}\n` : text;
+}
+
+type Removed = { old: number; text: string; from: number; to: number };
+/** The removed lines, each with the unchanged new lines around its block. */
+function removed(lines: Line[]): Removed[] {
+  const out: Removed[] = [];
+  let block: Removed[] = [];
+  let before = 0;
+  let last = 0;
+  const close = (to: number) => { for (const r of block) r.to = to; out.push(...block); block = []; };
+  for (const l of lines) {
+    if (l.new !== null && l.new > last + 1) { close(last + 1); before = l.new - 1; }
+    if (l.kind === '-') block.push({ old: l.old!, text: l.text, from: before, to: before + 1 });
+    if (l.new !== null) last = l.new;
+    if (l.kind === ' ') { close(l.new!); before = l.new!; }
+  }
+  close(last + 1);
+  return out;
+}
+/**
+ * The same removed line in another change that leads to the same new text, or null when that change does not remove it.
+ * Both count new lines alike, so the place between those tells which line it is.
+ */
+export function sameRemoved(from: Line[], to: Line[], line: number): number | null {
+  const all = removed(from);
+  const it = all.find((r) => r.old === line);
+  if (!it) return null;
+  const like = (r: Removed) => r.text === it.text && r.from < it.to && r.to > it.from;
+  const theirs = removed(to).filter(like);
+  // The second "}" of a block stays the second one.
+  const nth = all.filter(like).indexOf(it);
+  return theirs[Math.min(nth, theirs.length - 1)]?.old ?? null;
+}
+
 export const spotOf = (l: Line): Spot => (l.new === null ? { side: 'old', line: l.old! } : { side: 'new', line: l.new });
 export const spotKey = (s: Spot) => `${s.side}:${s.line}`;
 export const textAt = (lines: Line[], s: Spot) => lines.find((l) => (s.side === 'old' ? l.old : l.new) === s.line)?.text;

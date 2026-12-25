@@ -30,7 +30,7 @@ function flatten(files: FileInfo[], shut: Set<string>): Node[] {
   return out;
 }
 
-export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenFile }: { files: FileInfo[]; path: string | null; badges: Map<string, number>; badgeName: 'annotations' | 'matches'; onPick(path: string): void; onViewed(path: string, viewed: boolean): void; onOpenFile(): void }) {
+export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenFile, tickable }: { files: FileInfo[]; path: string | null; badges: Map<string, number>; badgeName: 'annotations' | 'matches'; onPick(path: string): void; onViewed(path: string, viewed: boolean): void; onOpenFile(): void; tickable: Set<string> | null }) {
   const [shut, setShut] = useState<Set<string>>(new Set());
   const nodes = useMemo(() => flatten(files, shut), [files, shut]);
   const scroll = useRef<HTMLDivElement>(null);
@@ -45,7 +45,7 @@ export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenF
   const viewed = files.reduce((n, f) => n + (f.viewed ? 1 : 0), 0);
   return (
     <nav className={css.tree} aria-label="Changed files">
-      <div className={css.treeTop}><span>{viewed.toLocaleString('en')} of {files.length.toLocaleString('en')} viewed</span><button type="button" onClick={onOpenFile} aria-label="Open a file by name ⌘P" title="Open a file by name"><Icon name="search" size={13} width={1.6} /><kbd>⌘P</kbd></button></div>
+      <div className={css.treeTop}><span>{tickable?.size === 0 ? `${files.length.toLocaleString('en')} ${files.length === 1 ? 'file' : 'files'}` : <>{viewed.toLocaleString('en')} of {files.length.toLocaleString('en')} viewed</>}</span><button type="button" onClick={onOpenFile} aria-label="Open a file by name ⌘P" title="Open a file by name"><Icon name="search" size={13} width={1.6} /><kbd>⌘P</kbd></button></div>
       <div className={css.treeList} ref={scroll}>
         <div style={{ height: list.getTotalSize(), position: 'relative' }}>
           {list.getVirtualItems().map((v) => {
@@ -64,7 +64,7 @@ export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenF
                   <Icon name="right" size={10} className={css.none} /><Icon name="file" width={1.2} /><span className={f.status === 'deleted' ? css.gone : undefined}>{n.name}</span>
                 </button>
                 {count > 0 && <span className={css.badge} data-kind={badgeName} title={`${count} ${count === 1 ? (badgeName === 'matches' ? 'match' : 'annotation') : badgeName}`}>{count}</span>}
-                <label><input type="checkbox" checked={f.viewed} onChange={(e) => onViewed(f.path, e.target.checked)} aria-label={`Viewed ${n.name}`} /></label>
+                {tickable?.has(f.path) !== false && <label><input type="checkbox" checked={f.viewed} onChange={(e) => onViewed(f.path, e.target.checked)} aria-label={`Viewed ${n.name}`} /></label>}
               </div>
             );
           })}

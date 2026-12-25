@@ -25,7 +25,7 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, r
 
 /** The "Slow client" switch. It is kept, so that a restart is slow as well. */
 const slowFile = MOCK_DATA ? join(MOCK_DATA, 'slow') : null;
-let slow = slowFile !== null && existsSync(slowFile);
+let slow = process.env.MOCK_SLOW === '1' || (slowFile !== null && existsSync(slowFile));
 /** Before everything Insight has to wait for. */
 const lag = (signal?: AbortSignal) => slow ? new Promise<void>((resolve, reject) => {
   const t = setTimeout(resolve, 2500);
@@ -175,7 +175,7 @@ run({
 
 let busy: ReturnType<typeof setInterval> | null = null;
 const viewers = new Set<Socket>();
-const state = () => ({ slow, signedOut, busy: busy !== null, failNext: director.failNext, received: director.received });
+const state = () => ({ slow, failRefresh, signedOut, busy: busy !== null, failNext: director.failNext, received: director.received });
 function tell() { for (const v of viewers) v.write(JSON.stringify({ state: state() }) + '\n'); }
 
 const actions: Record<string, (value?: string) => void> = {

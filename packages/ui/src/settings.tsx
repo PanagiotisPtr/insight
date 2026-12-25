@@ -6,6 +6,7 @@ import { Back, bits, Button, Segments } from './bits.tsx';
 import { act, cache } from './data.ts';
 import { mac } from './engine.ts';
 import css from './settings.module.css';
+import { Bone, Shape, useWait } from './skeleton.tsx';
 
 const ACCENTS = [['blue', '#7DB3FF'], ['mint', '#6FD6B0'], ['coral', '#FF9E8A'], ['white', '#EDEDEF']] as const;
 const PANELS = [['files', 'Files'], ['ai', 'Ask AI'], ['threads', 'Threads'], ['activity', 'Activity']] as const;
@@ -22,6 +23,8 @@ const STATE = { ok: ['good', 'Connected'], connecting: ['warn', 'Connecting'], d
 export function SettingsScreen({ boot, setup, nav, section }: { boot: Boot; setup: Setup; nav: Nav; section?: string | undefined }) {
   const s = boot.settings;
   const [sample, setSample] = useState<Sample>('Annotation');
+  // Until the client said hello, nobody knows what it adds.
+  const wait = useWait(boot.clientName === null && boot.client.state === 'connecting');
   const page = useRef<HTMLDivElement>(null);
   const jump = (id: string) => page.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   useEffect(() => { if (section) page.current?.querySelector(`#${section}`)?.scrollIntoView({ block: 'start' }); }, [section]);
@@ -59,7 +62,8 @@ export function SettingsScreen({ boot, setup, nav, section }: { boot: Boot; setu
           </section>
           <section id="ext">
             <h2>Extensions</h2>
-            {boot.sources.length === 0 && <p style={{ color: 'var(--mid)' }}>Your client does not add any annotations or hover cards.</p>}
+            {wait !== 'ready' && <Shape on={wait === 'shape'}>{[0, 1, 2].map((i) => <div key={i} className={css.ext}><div><b><Bone w={90} /></b><span><Bone w={260} /></span></div></div>)}</Shape>}
+            {wait === 'ready' && boot.sources.length === 0 && <p style={{ color: 'var(--mid)' }}>Your client does not add any annotations or hover cards.</p>}
             {boot.sources.map((x) => (
               <div key={x.id} className={css.ext}><div><b>{x.name}</b><span>{x.description}</span></div>
                 <button type="button" className={css.switch} role="switch" aria-checked={!s.hiddenSources.includes(x.id)} aria-label={x.name} onClick={() => flip(x.id)} /></div>

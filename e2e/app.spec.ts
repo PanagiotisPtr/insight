@@ -220,11 +220,13 @@ test.describe('a client in trouble', () => {
     await i.button('Choose a client').click();
     await p.getByRole('textbox').fill(`${process.execPath} ${fileURLToPath(new URL('../packages/conformance/test/stuck.ts', import.meta.url))}`);
     await p.keyboard.press('Enter');
-    await shows('inbox-loading', 'Getting your pull requests');
+    await expect(p.getByRole('status').filter({ hasText: /^Loading$/ })).toHaveCount(1);
+    await p.screenshot({ path: `dist/states/inbox-loading-${w}.png`, scale: 'css' });
     await expect(i.row('Never arrives')).toBeVisible({ timeout: 10_000 });
 
     await open('Never arrives');
-    await shows('review-loading', 'Getting the changes');
+    await expect(p.locator('main [data-bones]').first()).toBeVisible();
+    await p.screenshot({ path: `dist/states/review-loading-${w}.png`, scale: 'css' });
     await i.menu('Back');
     await open('Cannot be read');
     await shows('review-error', 'The changes could not be read');

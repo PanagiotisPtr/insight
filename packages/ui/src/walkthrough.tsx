@@ -8,11 +8,12 @@ import type { Nav } from './app.tsx';
 import { Back, bits, Button, Empty, Spinner } from './bits.tsx';
 import { usePatches, usePull } from './data.ts';
 import { call, mac } from './engine.ts';
-import { generate, Wait } from './inbox.tsx';
+import { generate } from './inbox.tsx';
 import { fileRef } from './md.tsx';
 import { codeStyles, diffOf } from './review/code.tsx';
 import { linesOf } from './review/lines.ts';
 import { shadows } from './review/marks.ts';
+import { CodeBones, ProseBones, useWait } from './skeleton.tsx';
 import css from './walkthrough.module.css';
 
 type Ref = { href: string; path: string; from: number; to: number };
@@ -44,6 +45,7 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
     queries: paths.map((path) => ({ queryKey: ['content', id, revision, path], enabled: !!revision && boot.capabilities.fileContent, retry: false, gcTime: 300_000, queryFn: () => call('content', { id, path, side: 'new' as const }).then((r) => r.content) })),
   });
   const settled = files.every((f) => !f.isPending || f.fetchStatus === 'idle');
+  const code = useWait(!settled);
   const stamp = files.map((f) => f.dataUpdatedAt + f.errorUpdatedAt).join(' ');
 
   const { items, added, missing } = useMemo(() => {
@@ -102,20 +104,21 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
   // The first link is open from the start, without an animation.
   const begun = useRef(false);
   useEffect(() => {
-    if (begun.current || !settled || !items.length) return;
+    if (begun.current || code !== 'ready' || !items.length) return;
     begun.current = true;
     requestAnimationFrame(() => requestAnimationFrame(() => scroll(refs[0], false)));
-  }, [settled, items, refs, scroll]);
+  }, [settled, items, refs, scroll, code]);
   const pick = (i: number) => { setPicked(i); requestAnimationFrame(() => scroll(refs[i], true)); };
 
   const state = detail?.row.walkthrough;
+  const wait = useWait(!detail);
   return (
     <div className={css.app}>
       <header className={bits.head}>
         <Back label="Back" onClick={nav.back} />
         <div className={`${css.name} ${bits.grab}`}><h1>Walkthrough</h1><div className="cut">{detail ? `${detail.pull.repo} #${detail.pull.number} by ${detail.pull.author.name}` : ''}</div></div>
       </header>
-      {!detail ? <Wait>Opening the walkthrough</Wait> : !text ? (
+      {!detail || wait !== 'ready' ? <div className={css.cols} aria-busy="true"><div className={css.doc}><h1><ProseBones on={wait === 'shape'} n={1} /></h1>{[3, 4, 2, 4].map((n, i) => <div key={i} style={{ marginBottom: 32 }}><ProseBones on={wait === 'shape'} n={n} /></div>)}</div><div className={css.code}><CodeBones on={wait === 'shape'} /></div></div> : !text ? (
         <Empty title={state === 'busy' ? 'Writing a walkthrough' : 'No walkthrough yet'}>
           {state === 'busy' ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Spinner />It appears here when it is ready.</span> : <Button onClick={() => generate(id)}>Generate walkthrough</Button>}
         </Empty>
@@ -134,7 +137,7 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
               img: ({ alt }) => <span>{alt}</span>,
             }}>{text}</Markdown>
           </main>
-          {!settled ? <div className={css.code}><Wait>Getting the code</Wait></div>
+          {code !== 'ready' ? <div className={css.code}><CodeBones on={code === 'shape'} /></div>
             : !items.length ? <div className={css.code}><Empty>{paths.length ? 'The code is not available right now.' : 'This walkthrough does not link to any code.'}</Empty></div>
               : <CodeView<undefined, undefined> ref={view} containerRef={box} className={css.code!} items={items} options={options}
                 renderCustomHeader={(item) => <div className={css.file} data-path={item.id}><span className="cut">{item.id}</span>{detail.files?.some((f) => f.path === item.id) && <button type="button" onClick={() => nav.open(id, { path: item.id, ...(now?.path === item.id && now.to ? { line: now.from } : {}) })}>Open in review</button>}</div>} />}

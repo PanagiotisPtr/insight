@@ -4,6 +4,7 @@ import type { Boot, Chip, Filter, SearchHit, SearchRequest } from '@insight/engi
 import type { Target } from './app.tsx';
 import { Avatar, Button, ChipTag, Close, Icon, Marked, useDialog, Veil, wordRanges } from './bits.tsx';
 import { call } from './engine.ts';
+import { Block, Bone, Shape, useWait } from './skeleton.tsx';
 import css from './search.module.css';
 
 const STATUS = { review: 'Needs your review', mentions: 'Mentions and replies', waiting: 'Waiting on author', done: 'Done' };
@@ -45,6 +46,7 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
   /** What is on screen belongs to what was typed. */
   const fresh = choosing || (!answer.isPlaceholderData && !answer.isPending && (key ? values !== null : pulls !== null));
 
+  const wait = useWait(!fresh && !answer.error && !items0(values, pulls));
   const update = (c: Chip[], text: string) => { setChips(c); setQ(text); setSelected(0); waiting.current = []; input.current?.focus(); };
   const drop = (c: Chip) => chips.filter((x) => x !== c);
   const items: Item[] = choosing
@@ -128,7 +130,8 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
               <div key={it.id} id={`search-${i}`} role="option" aria-selected={i === at} className={it.className} onClick={it.go} onMouseMove={(e) => { if ((e.movementX || e.movementY) && i !== at) setSelected(i); }}>{it.body}</div>
             ))}
           </div>
-          {fresh && !items.length && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : pulls?.textUnavailable ? 'Text search is catching up. Nothing found so far.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
+          {wait !== 'ready' && !items.length && <Shape on={wait === 'shape'}>{[0, 1, 2, 3, 4].map((i) => <div key={i} className={`${css.opt} ${key ? css.val : css.pr}`}>{!key && <Block w={26} h={26} round="50%" />}<span><b><Bone w={`${34 + (i * 23) % 40}%`} /></b>{!key && <small><Bone w={180} /></small>}</span></div>)}</Shape>}
+          {fresh && !items.length && wait === 'ready' && <p className={css.none} role="status">{key ? `Nothing matches “${want}”.` : choosing ? 'There is no filter with that name.' : pulls?.textUnavailable ? 'Text search is catching up. Nothing found so far.' : 'No pull requests match. Remove a filter or try other words.'}</p>}
           {answer.error && !choosing && <p className={css.none} role="alert">{answer.error.message}</p>}
         </div>
         {(items.length > 0 || canApply) && <div className={css.foot}>
@@ -140,6 +143,7 @@ export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; 
   );
 }
 
+const items0 = (values: unknown[] | null, pulls: { hits: unknown[] } | null) => (values?.length ?? pulls?.hits.length ?? 0) > 0;
 const target = (h: SearchHit): Target | undefined => (h.found?.path ? { path: h.found.path, ...(h.found.line ? { line: h.found.line } : {}), ...(h.found.side ? { side: h.found.side } : {}) } : undefined);
 function Hit({ hit: { row, found }, text }: { hit: SearchHit; text: string }) {
   return (

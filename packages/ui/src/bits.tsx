@@ -39,6 +39,7 @@ const PATHS = {
   hidden: ['0 0 14 14', 'M2 2.5h10v7H6.5L4 12V9.5H2zM1.5 1l11 11.5'],
   folder: ['0 0 14 14', 'M1.5 3h4l1.5 1.5h5.5v7h-11z'],
   file: ['0 0 14 14', 'M3 1.5h5l3 3v8H3zM8 1.5v3h3'],
+  revisions: ['0 0 14 14', 'M9 7a2 2 0 11-4 0a2 2 0 014 0zM7 5V1.5M7 9v3.5'],
   spark: ['0 0 14 14', 'M7 1.5l1.4 4.1L12.5 7 8.4 8.4 7 12.5 5.6 8.4 1.5 7l4.1-1.4z'],
   send: ['0 0 16 16', 'M8 14V3M3.5 7.5L8 3l4.5 4.5'],
   stop: ['0 0 16 16', 'M4.5 4.5h7v7h-7z'],
@@ -96,27 +97,28 @@ export function SearchButton({ onClick, className = '' }: { onClick(): void; cla
   return <button type="button" className={`${css.search} ${className}`} onClick={onClick}><Icon name="search" size={13} width={1.6} /><span>Search, or type @ to filter</span><kbd>⌘J</kbd></button>;
 }
 
-export type Choice<T extends string> = { value: T; label: string; tip: string; icon: IconName; disabled?: boolean };
+export type Choice<T extends string> = { value: T; label: string; tip: string; icon?: IconName; disabled?: boolean };
 /** A button that shows the current choice and opens a menu to change it. */
-export function ChoiceMenu<T extends string>({ label, choices, value, onPick, className, labelClass }: { label: string; choices: Choice<T>[]; value: T; onPick(v: T): void; className?: string | undefined; labelClass?: string | undefined }) {
+export function ChoiceMenu<T extends string>({ label, choices, value, onPick, className, labelClass, text, align = 'end', note }: { text?: string; align?: 'start' | 'end'; note?: string | undefined; label: string; choices: Choice<T>[]; value: T; onPick(v: T): void; className?: string | undefined; labelClass?: string | undefined }) {
   const now = choices.find((c) => c.value === value) ?? choices[0]!;
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger className={`${css.btn} ${className ?? ''}`} aria-label={`${label}: ${now.label}`} title={now.label}>
-        <Icon name={now.icon} width={1.3} /><span className={labelClass}>{now.label}</span><Icon name="down" size={9} width={1.5} className={labelClass} />
+      <Menu.Trigger className={`${css.btn} ${className ?? ''}`} aria-label={`${label}: ${text ?? now.label}`} title={now.label}>
+        {now.icon && <Icon name={now.icon} width={1.3} />}<span className={labelClass}>{text ?? now.label}</span><Icon name="down" size={9} width={1.5} className={labelClass} />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner className={css.menuTop} align="end" sideOffset={6} collisionPadding={8}>
+        <Menu.Positioner className={css.menuTop} align={align} sideOffset={6} collisionPadding={8}>
           <Menu.Popup className={css.menu}>
             <Menu.RadioGroup value={value} onValueChange={(v) => onPick(v as T)}>
               {choices.map((c) => (
                 <Menu.RadioItem key={c.value} value={c.value} className={css.item} closeOnClick disabled={c.disabled ?? false}>
-                  <Icon name={c.icon} width={1.3} />
+                  {c.icon && <Icon name={c.icon} width={1.3} />}
                   <span style={{ flex: 1, minWidth: 0, opacity: c.disabled ? .6 : 1 }}><b>{c.label}</b><small>{c.tip}</small></span>
                   <Icon name="check" size={13} width={1.8} className={`${css.tick} ${c.value === value ? '' : 'sr'}`} />
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
+            {note && <p className={css.note}>{note}</p>}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -170,6 +172,14 @@ const tick = new Set<() => void>();
 setInterval(() => { for (const t of tick) t(); }, 30_000);
 let minute = Date.now();
 setInterval(() => { minute = Date.now(); }, 30_000);
+/** "Just now" in the middle of a sentence. */
+export const agoIn = (iso: string | number) => ago(iso, true).replace(/^[JY]/, (c) => c.toLowerCase()).replace(/^(?=[A-Z])/, 'on ');
+/** Names in a sentence, with you at the end. */
+export const namesOf = (people: Person[], me: string | undefined) => {
+  const all = [...people.filter((p) => p.id !== me).map((p) => p.name), ...(people.some((p) => p.id === me) ? ['you'] : [])];
+  const text = all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] ?? '';
+  return text === 'you' ? 'You' : text;
+};
 /** Draws again as time passes. */
 export function useClock() {
   return useSyncExternalStore((f) => { tick.add(f); return () => { tick.delete(f); }; }, () => minute);

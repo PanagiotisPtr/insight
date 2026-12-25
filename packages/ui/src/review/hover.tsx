@@ -33,7 +33,7 @@ function wordAt(e: PointerEvent): Word | null {
 }
 
 /** Asks for a card after the pointer rests on a word, and takes the question back when it moves on. */
-export function useHover(enabled: boolean, pull: string, revision: string, path: string | null) {
+export function useHover(enabled: boolean, pull: string, revision: string, path: string | null, base: string | null = null) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [known, setKnown] = useState<Set<string>>(new Set());
   const cards = useRef(new Map<string, HoverCard | null>());
@@ -46,7 +46,7 @@ export function useHover(enabled: boolean, pull: string, revision: string, path:
     now.current = { key: '', timer: undefined, control: null };
   }, []);
   const hide = useCallback(() => { forget(); clearTimeout(leaving.current); setShown(null); }, [forget]);
-  useEffect(() => { cards.current.clear(); setKnown(new Set()); hide(); }, [pull, revision, path, hide]);
+  useEffect(() => { cards.current.clear(); setKnown(new Set()); hide(); }, [pull, base, revision, path, hide]);
   useEffect(() => hide, [hide]);
 
   const ask = useCallback((w: Word, wait: number) => {
@@ -66,9 +66,9 @@ export function useHover(enabled: boolean, pull: string, revision: string, path:
       const have = cards.current.get(key);
       if (have !== undefined) return show(have);
       const control = now.current.control = new AbortController();
-      call('hover', { id: pull, path, side: w.side, line: w.line, column: w.start + 1, text: w.text }, control.signal).then(show, () => {});
+      call('hover', { id: pull, path, line: w.line, column: w.start + 1, text: w.text, ...(base && w.side === 'old' ? { side: 'new', revision: base } : { side: w.side, revision }) }, control.signal).then(show, () => {});
     }, wait);
-  }, [enabled, pull, path, forget]);
+  }, [enabled, pull, base, revision, path, forget]);
   const leave = useCallback(() => {
     forget();
     clearTimeout(leaving.current);
