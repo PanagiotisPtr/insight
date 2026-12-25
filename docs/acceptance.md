@@ -1,14 +1,16 @@
 # Acceptance
 
-What the [plan](plan.md) promised, and how each promise was checked. All results are for the app built from commit `95e4a11`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1, except where an older build is named. Later commits changed only documents.
+What the [plan](plan.md) promised, and how each promise was checked. Unless another build is named, results are for the app built from commit `95e4a11`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1.
+
+The final build is `4ee47f3`. After `95e4a11` only the app icon, the logo on the welcome screen and the inbox header changed. The owner asked for the logo and the word "Insight" to be removed from the top left, and for no more test runs. So on `4ee47f3` only this ran: type check, unit tests, and one look at the header at 1440, 720 and 400 px.
 
 **Pass** means it was run and it passed. **Pass, checked differently** means it passed, but not in the way the plan describes. **Partly** means that something in it has not been checked. **Open** means not done yet.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine, client and contract | `pnpm vitest run` | 151 of 151 |
-| End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 71 of 71 |
-| Ten demo steps, packaged app, network blocked | `INSIGHT_EXEC=$PWD/scripts/offline.sh pnpm demo:check` | 3 of 3 widths |
+| Engine, client and contract, final build `4ee47f3` | `pnpm vitest run` | 151 of 151 |
+| End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 71 of 71 on `b033cc9`, the build before the last header change. **Not run on the final build, at the owner's request** |
+| Ten demo steps by script, packaged app, network blocked | `INSIGHT_EXEC=$PWD/scripts/offline.sh pnpm demo:check` | 3 of 3 widths on `4356d3f` |
 | Speed, packaged app | `SPEED=1 INSIGHT_APP=dist/Insight.app npx playwright test` | Every budget met |
 | Long run, build `c6951c0` | `caffeinate -dis node e2e/soak.ts` | **Shortened, not a passed 8-hour run.** It ended after 122 minutes at the owner's request, with no errors. See [the record](results/long-run-2026-12-25.ndjson) and Long run below |
 | Memory after the fix, build `bf51aca` | the same script, updates five times as fast | 20 minutes, levels off. See [the record](results/short-run-2026-12-25.ndjson) |
@@ -16,9 +18,10 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 ## Checked differently, or not checked
 
 - **Offline.** The demo ran with every connection beyond this Mac refused by macOS (`scripts/offline.sh`), not with Wi-Fi off. That run needs Chromium's own sandbox switched off. All other runs had it on.
-- **By hand: open.** A script did the ten demo steps with mouse and keyboard events, and the pictures of the steps were looked at. Nobody has yet clicked through them on the real screen. That needs the owner's permission on this Mac to control Insight, which was asked for on 25 December 2026 and not answered yet.
-- **Menu shortcuts: open.** Tests choose the menu items, because key combinations sent by the test tool do not reach the Mac's menus. The real combinations, such as ⌘J, were not pressed. Same permission.
-- **macOS notifications and Dock badge: open.** Tests check what Insight asks macOS to show. No real notification or badge was seen. macOS does not tell other programs what the badge shows (`lsappinfo` was tried). Same permission.
+- **Ten demo steps by hand: not done, at the owner's request.** A script did them with mouse and keyboard events, and the pictures of the steps were looked at. By hand on the real screen, on `95e4a11`: the inbox arrived, two filters were picked, applied and saved as a view, a result was opened, a file was opened by name and text was found in it. Steps 4 to 10 were not done by hand.
+- **Menu shortcuts: checked by hand on `95e4a11`.** ⌘J, ⌘P, ⌘F, ⌘G, ⇧⌘G, ⌘[, ⌘1 to ⌘4 and ⌘, work with real key presses. ⌘Return in search does too. ⇧⌘D for Demo Controls was not pressed.
+- **macOS notification: not done, at the owner's request.** Insight handed one to macOS, which then asked whether Insight may send notifications. No notification has been seen on screen.
+- **Dock badge and icon: seen by hand.** On `95e4a11` the badge showed 5, and 4 after a pull request was opened. After macOS had asked about notifications, the badge no longer showed on `4356d3f`. The likely reason is that notifications for Insight were not allowed, which was not confirmed. The new icon was seen in the Dock on `4356d3f`.
 - **CPU slowdown.** "4x" slows the window. The engine and Meilisearch run at normal speed.
 - **Two budgets ran at normal speed only:** opening the app, and a key press during the first import. The import is measured with 40,000 pull requests, because 5,000 arrive before the keys can be pressed.
 - **No long run on the final build.** Milestone 10 came after both long runs and changed sync, live updates and the window. The build brief asked for a new run in that case. The owner said "that's enough" about the long run before milestone 10 was built, so it was not repeated, and the brief was changed to say so. That was the builder's reading of the owner's words, not a separate decision by the owner.
@@ -63,11 +66,11 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | **8.** Every screen matches its mockup at three widths | Pass, checked differently | Screenshots compared by eye. The mockups do not show every screen at every width. The header leaves room for the Mac's window buttons |
 | **8.** Designed loading, empty, error and offline states on every screen | Pass | `app.spec.ts`, "waiting, empty, error and offline screens", at three widths with a client made for it, and the pictures were looked at. Other tests cover the first start, search catching up, a client that does not work, signed out and refused reviews |
 | **8.** No serious axe findings, full keyboard use, reduced motion | Pass | `app.spec.ts` at 1440, 720 and 400 px |
-| **8.** Behaves like a Mac app | Partly | `app.spec.ts`. Real key presses, a real notification and the Dock badge are open, see above |
-| **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Pass, checked differently | Build `95e4a11` is in `/Applications`. All ten steps passed on that copy at three widths, and 26 end-to-end tests. The network was blocked for the app, Wi-Fi stayed on |
+| **8.** Behaves like a Mac app | Partly | `app.spec.ts`. Shortcuts, Dock badge and icon were checked by hand. A real notification was not seen |
+| **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Pass, checked differently | Build `95e4a11` passed all ten steps by script on the copy in `/Applications`, at three widths, and 26 end-to-end tests. The network was blocked for the app, Wi-Fi stayed on. The final build is installed there, and was not opened from there |
 | **9.** Every budget and demo step passes | Pass, checked differently | Below. The steps were done by a script, not by hand |
 | **9.** Two hours of live updates without errors or steady memory growth (shortened from 8 hours) | Pass, on older builds | See Long run |
-| **9.** No known bug that loses data, blocks a journey or shows in the demo | Open | None known. Decided after the checks by hand |
+| **9.** No known bug that loses data, blocks a journey or shows in the demo | Partly | None known, apart from the badge described above. The checks by hand were ended early at the owner's request |
 | **10.** Any two revisions, Unified and Split, tree, ⌘F, ⌘P, “Since your last review” offline | Pass | `e2e/revisions.spec.ts`, `revisions.test.ts` |
 | **10.** A merge of the target branch shows no changes of its own | Pass | `revisions.test.ts`, and step 8 of the demo |
 | **10.** A comment in a comparison lands on the right line, or Insight says why not | Pass | `e2e/revisions.spec.ts`. Not possible in a comparison that ends at an older revision, see [revisions.md](revisions.md) |
