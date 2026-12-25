@@ -10,7 +10,7 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 52 of 52 |
 | Ten demo steps, packaged app, network blocked | `INSIGHT_EXEC=$PWD/scripts/offline.sh pnpm demo:check` | 3 of 3 widths |
 | Speed, packaged app | `SPEED=1 INSIGHT_APP=dist/Insight.app npx playwright test` | Every budget met |
-| 8-hour run, packaged app | `INSIGHT_APP=dist/soak-app/Insight.app caffeinate -dis node e2e/soak.ts 8` | Open: running since the night of 24 December 2026 |
+| 8-hour run, packaged app | `INSIGHT_APP=dist/soak-app/Insight.app caffeinate -dis node e2e/soak.ts 8` | Open: stopped after 19 minutes on 25 December 2026, at the owner's request, without a problem. See [the record](results/long-run-stopped-2026-12-25.ndjson) |
 
 ## Checked differently, or not checked
 
@@ -60,9 +60,9 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | **8.** Designed loading, empty, error and offline states on every screen | Pass | `app.spec.ts`, "waiting, empty, error and offline screens", at three widths with a client made for it, and the pictures were looked at. Other tests cover the first start, search catching up, a client that does not work, signed out and refused reviews |
 | **8.** No serious axe findings, full keyboard use, reduced motion | Pass | `app.spec.ts` at 1440, 720 and 400 px |
 | **8.** Behaves like a Mac app | Pass, checked differently | `app.spec.ts`. See the notes above on shortcuts and notifications |
-| **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Open | The demo passes offline from `dist`. Copying it to Applications waits for the owner |
+| **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Partly | Copied to `/Applications` on 25 December 2026. It opens from there, and 4 end-to-end tests pass on that copy. The whole demo passed offline from `dist`, on the same build |
 | **9.** Every budget and demo step passes | Pass | Below |
-| **9.** 8 hours of live updates without errors or memory growth | Open | Running |
+| **9.** 8 hours of live updates without errors or memory growth | Open | 19 minutes ran: 513 updates, 223 review rounds and 1 deliberate client crash, with no errors. Window memory went from 228 to 270 MB, and the run was too short to say whether that levels off |
 | **9.** No known bug that loses data, blocks a journey or shows in the demo | Open | None known. Decided after the 8-hour run |
 
 ## Speed
