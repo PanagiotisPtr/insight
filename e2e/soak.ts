@@ -16,7 +16,7 @@ const hours = Number(process.argv[2] ?? 8);
 const crashEvery = Number(process.argv[3] ?? 150);
 mkdirSync('dist', { recursive: true });
 rmSync('dist/soak.ndjson', { force: true });
-rmSync('dist/soak-problems.json', { force: true });
+for (const f of ['soak-problems.json', 'soak.json']) rmSync(`dist/${f}`, { force: true });
 const i = new Insight(await realpath(await mkdtemp(join(tmpdir(), 'insight-soak-'))), { MOCK_SPEED: '0.3', INSIGHT_LOG: '1' },
   // Other windows may cover this one. It has to keep drawing, as if someone were looking.
   ['--demo', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']);
