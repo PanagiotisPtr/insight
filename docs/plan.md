@@ -4,7 +4,7 @@ Copy of the approved plan, https://claude.ai/artifact/UmhJ6yYfWbQyaiawGBnbzF, fr
 
 Insight will be a complete code review app for the Mac that works fully offline, with its own SQLite database and Meilisearch index inside the app. Everything from outside arrives through a client that also runs on your Mac, using one contract modeled on LSP. Other people write the real clients, and I build a mock one so the whole app works in the demo.
 
-The build has nine milestones and starts by proving the three riskiest parts: very large diffs, fast search and the client connection. It is finished when you can complete the ten-step demo at the end of this plan and every performance budget passes.
+The build has ten milestones and starts by proving the three riskiest parts: very large diffs, fast search and the client connection. It is finished when you can complete the ten-step demo at the end of this plan and every performance budget passes.
 
 ## Who owns what
 
@@ -80,16 +80,18 @@ The capabilities are `ai`, `walkthrough.generate`, `hover`, `fileContent`, `revi
 | --- | --- | --- |
 | `sync/push` | Client to Insight | An ordered batch of changes plus a cursor. Insight replies only after saving the batch, so a slow Insight slows the client down |
 | `client/status` | Client to Insight | Working, degraded or signed out, with a message and optional link |
-| `revision/files` | Insight to client | Changed files and their patches for one revision, in pages |
+| `revision/files` | Insight to client | Changed files and their patches for one revision, or between two revisions, in pages |
 | `file/content` | Insight to client | Full file text, for expanding unchanged lines and suggesting edits |
 | `review/submit` | Insight to client | The whole review: decision, summary, comments, replies, suggestions and resolved threads |
 | `review/status` | Insight to client | What happened to a submission whose answer was lost |
 | `ai/send` | Insight to client | A conversation plus its context. Text streams back through `$/progress` |
 | `walkthrough/generate` | Insight to client | Returns markdown, with progress |
 | `hover/get` | Insight to client | A card for a position in a file, or nothing |
+| `pullRequest/refresh` | Insight to client | Fetches the newest state of one pull request, because the reviewer just opened it |
+| `revisions/summarize` | Insight to client | An AI summary of what changed between two revisions, streamed |
 | `$/cancelRequest` | Either way | Stops an answer, a generation or a stale hover |
 
-`sync/push` carries these changes: `pullRequest`, `thread`, `annotations`, `walkthrough` and `activity`, each as an update or a removal. A pull request includes its author and photo, branches, revision, requested reviewers, approvals, checks, packages, extra fields and the detail rows for the preview pane.
+`sync/push` carries these changes: `pullRequest`, `thread`, `annotations`, `walkthrough` and `activity`, each as an update or a removal. A pull request includes its author and photo, branches, list of revisions, requested reviewers, approvals, checks, packages, extra fields and the detail rows for the preview pane.
 
 A push looks like this:
 
@@ -155,6 +157,14 @@ The [approved mockups](https://claude.ai/artifact/VEBp4mvXwVvx7uKoWbvFL2) define
 - Drafts survive a reload, a crash and a new push. If their line is gone, they stay visible and are marked outdated.
 - A live update never moves the code you are reading. A bar says what arrived, and you choose when to show it.
 - A file marked viewed becomes unviewed only if its own patch changes.
+
+### Revisions and approvals
+
+- Insight keeps the list of revisions of each pull request. You can read the whole change, only what is new since your last review, or the difference between any two revisions.
+- **An approval counts only for the revision it was given on.** When a new revision arrives, the pull request is pending again, returns to Needs your review and shows who has to approve again. This applies to everyone's approvals, and to an Approve you had chosen but not submitted yet. Draft comments stay.
+- Opening a pull request shows the stored version at once and asks the client for the newest state. What arrives follows the live update rule, so the code you are reading does not move.
+- A summary of what changed between two revisions is generated when you ask for it, and is kept.
+- Screens that wait for data show a skeleton in the shape of what is coming. Data that is ready within 100 ms appears directly, without a flash.
 
 ### Search
 
@@ -241,8 +251,21 @@ Build throwaway versions of the diff view, search and client connection, and mea
 
 - [ ] Insight opens from the Applications folder on your Mac and runs the whole demo with Wi-Fi off.
 - [ ] Every budget and every step in the acceptance section below passes.
-- [ ] An 8-hour run with constant live updates shows no errors and no steady memory growth.
+- [ ] A two-hour run with constant live updates (shortened from 8 hours on December 25) shows no errors and no steady memory growth.
 - [ ] No known bug remains that loses data, blocks a journey or is visible in the demo.
+
+### 10. Revisions, refresh and loading states
+
+Added on December 25 at Panagiotis's request.
+
+- [ ] Any two revisions can be compared, in Unified and Split, with the file tree, ⌘F and ⌘P. “Since your last review” is one click away and works offline.
+- [ ] A revision that only brings in the target branch shows no changes of its own.
+- [ ] A comment written in a comparison lands on the right line of the newest revision. Where commenting is not possible, Insight says why.
+- [ ] An AI summary of any comparison streams, stops, retries, links to the code and survives a restart. A client that cannot make one gives the “Not supported” notification.
+- [ ] A new revision turns every approval back to pending, in the inbox, the open review, search and saved views, also when it arrives while the review is open, while Insight is closed or while an approval is being submitted.
+- [ ] Opening a pull request refreshes it. With a slow, failing or offline client, the stored version stays readable and Insight says how old it is.
+- [ ] Every screen has a skeleton that matches its final layout, and nothing jumps when the data arrives. Demo Controls can slow the client down, so these states can be seen.
+- [ ] Tests, conformance rules, the client guide, the Python client and the speed budgets cover all of the above.
 
 ## Final acceptance
 
@@ -259,6 +282,7 @@ These are targets to be measured, not results. The test data is 5,000 pull reque
 | Scroll any list or diff | 99% of frames within 16.7 ms at normal speed |
 | Change received from the client to visible | 250 ms |
 | Open the app | 1.5 seconds to a usable inbox |
+| Open a comparison between two revisions already loaded | 150 ms to readable code |
 
 ### The demo you will test
 
@@ -271,7 +295,7 @@ The mock client comes with realistic pull requests, scripted AI answers and a sm
 5. Generate a walkthrough and follow its links to the code.
 6. Comment, reply, suggest an edit, approve and submit. Demo Controls shows exactly what the client received.
 7. From Demo Controls, make a submission fail and see every draft still there. Retry it successfully.
-8. Push a commit, fail a check and merge a pull request. Watch the inbox, the open review and the notifications update.
+8. Push a commit to a pull request you approved, and see it go back to pending. Compare the two revisions and generate a summary of what changed. Then fail a check and merge a pull request. Watch the inbox, the open review and the notifications update.
 9. Disconnect the client, keep reading and searching, then reconnect.
 10. Clear the inbox and get the confetti. Repeat any step in a narrow window and with Wi-Fi off.
 

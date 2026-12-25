@@ -71,3 +71,25 @@ Panagiotis asked for the entire plan, and wants to hear back once everything wor
 
 - Commit and push to `main` often. No pull requests unless Panagiotis asks.
 - Keep Panagiotis's name, email and project out of anything sent to outside services.
+
+## Milestone 10: revisions, refresh and loading states
+
+Panagiotis's words, December 25: "PRs can have revisions and we need to also diff between revisions. We also need to be able to generate AI summaries of what changed between revisions. Also everything is instant now, I don't know if you have skeleton loading states but if not you should add those. Also when a PR is opened it should refresh. If a PR was approved but then a new revision was added then it should go back to pending. All of this should work well."
+
+The rules and exit criteria are in `plan.md`. This is the suggested design. Change it where the code shows a better way, and write down why.
+
+**Contract.** No client exists outside this repository yet, so change the contract directly and update the schema, guide, examples, conformance and the Python client together.
+
+- `pullRequest.revisions`: every revision, oldest first, with `id`, `number`, `createdAt`, `author` and `title` (such as the commit message). `revision` stays the newest one.
+- `revision/files` takes an optional `base` revision and then returns the patch between the two. The client leaves out what only came from the target branch. The client owns this because only the code host knows the history. Capability `compareRevisions`.
+- `revisions/summarize` with `from`, `to` and a progress token streams markdown with file links like a walkthrough. Capability `revisionSummary`.
+- `pullRequest/refresh`: the client pushes what is new through `sync/push` first and answers after that, so the order of changes stays intact.
+- `approvals` needs only `needed`. Insight counts the approvals itself, from the reviews on the newest revision, one per person, newest review wins.
+
+**Engine.** Store comparisons and summaries by pull request, from and to, with a migration that keeps existing data. Load the comparison since the last review ahead for pull requests in the inbox. Refresh on open at most once every few seconds per pull request, and do not ask twice at the same time. A new revision clears a chosen but unsent Approve and tells the reviewer. A review submitted for an old revision must never count for the new one.
+
+**Window.** A revision menu beside the View menu, in the same style: All changes, Since your last review, and a choice of any two. The header says what is being compared, and one click leads back to all changes. The summary sits above the code in a comparison, with Generate, Stop and Try again. The inbox reason says "Changed since you approved", and the preview and review show whose approval is out of date. After a push, the live update bar offers "Show what changed".
+
+**Skeletons.** Inbox rows, counts, preview, file tree, code, comments panel, AI, walkthrough, search and settings that wait for the client. Same sizes as the real content, a quiet shimmer, none with reduced motion, shown only after 100 ms and then for long enough not to flicker. Screen readers hear "Loading" once. Demo Controls gets a "Slow client" switch.
+
+**Watch out for:** drafts and threads on lines that exist in only one of the two revisions, a revision that arrives while a comparison or summary is open, files renamed between revisions, very large comparisons, force pushes that remove a revision, and a pull request with a single revision, where the menu has nothing to compare.
