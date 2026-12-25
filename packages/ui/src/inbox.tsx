@@ -95,7 +95,6 @@ export function Inbox({ boot, setup, place, setPlace, nav, busy }: { boot: Boot 
   return (
     <div className={css.app}>
       <header className={css.head}>
-        <div className={css.brand}>Insight</div>
         <SearchButton className={css.find} onClick={() => nav.openSearch(place.filter ?? undefined)} />
         <Status boot={boot} onClick={() => nav.go({ at: 'settings', section: 'client' })} />
       </header>
