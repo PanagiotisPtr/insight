@@ -34,7 +34,9 @@ function install() {
 test('every budget', async () => {
   test.setTimeout(600_000);
   const data = await realpath(await mkdtemp(join(tmpdir(), 'insight-speed-')));
-  const i = new Insight(data, { MOCK_SCALE: '5000' }, ['--demo']);
+  // 5,000 arrive in about a second, so the key presses during an import are measured with more.
+  const many = await realpath(await mkdtemp(join(tmpdir(), 'insight-speed-')));
+  let i = new Insight(many, { MOCK_SCALE: '40000' }, ['--demo']);
   let slow = 1;
   const page = () => i.page;
   const add = (what: string, budget: number, list: number[]) => {
@@ -62,17 +64,26 @@ test('every budget', async () => {
   const inbox = async () => { await i.menu('Needs Your Review'); await expect(i.row(RETRY)).toBeVisible(); };
 
   try {
-    // ---- While 5,000 pull requests come in ----
+    // ---- While pull requests come in ----
     const began = Date.now();
     await i.start();
     await setup();
     const during: number[] = [];
+    let early = false;
     await expect(page().getByRole('listitem').first()).toBeVisible({ timeout: 20_000 });
+    early = await i.button('Live updates on').count() === 0;
     for (let n = 0; n < 24; n++) during.push(await key(n % 6 < 3 ? 'j' : 'k', '!!document.querySelector("[data-row][data-on=true]")'));
     const syncing = await i.button('Live updates on').count() === 0;
     await expect(i.button('Live updates on')).toBeVisible({ timeout: 60_000 });
-    console.log(`     Import finished after ${Date.now() - began} ms from launch. Still importing when the keys were pressed: ${syncing}`);
+    console.log(`     Import finished after ${Date.now() - began} ms from launch. Still importing at the first key: ${early}, and at the last: ${syncing}`);
+    expect(early && syncing, 'the import was still running').toBe(true);
     add('Key press during the first import', 100, during);
+    await i.stop();
+    await rm(many, { recursive: true, force: true });
+    i = new Insight(data, { MOCK_SCALE: '5000' }, ['--demo']);
+    await i.start();
+    await setup();
+    await expect(i.button('Live updates on')).toBeVisible({ timeout: 60_000 });
     await i.do('huge');
     // Let the search index catch up, so that search has everything to look through.
     await expect(async () => { await i.search('idempotency'); await expect(page().getByRole('option').first()).toBeVisible({ timeout: 500 }); await page().keyboard.press('Escape'); }).toPass({ timeout: 60_000 });
@@ -188,21 +199,28 @@ test('every budget', async () => {
       // ---- Words of an AI answer, late in a long one ----
       await i.openPull(RETRY);
       await page().getByRole('textbox', { name: 'Ask about this pull request' }).fill('Explain it in detail');
-      await page().keyboard.press('Enter');
-      const talk = page().getByLabel('Conversation');
-      await expect(talk.getByRole('heading', { name: /^25\. / }).last()).toBeVisible({ timeout: 60_000 });
-      // From the moment the engine got the words to the moment they are painted.
-      t.push(...await page().evaluate(() => new Promise<number[]>((done) => {
-        const got: number[] = [];
-        const o = new MutationObserver(() => {
-          // This is the newest of the words that came together. The first of them waited up to 25 ms longer.
-          const heard = Number(document.querySelector('[data-testid=ai-sign]')!.getAttribute('data-heard')) - 25;
-          requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => { got.push(Date.now() - heard); if (got.length === 40) { o.disconnect(); done(got); } }; c.port2.postMessage(0); });
+      // From the moment the engine got the words to the moment they are painted, once 6,000 characters are there.
+      await page().getByLabel('Conversation').evaluate((talk) => {
+        const w = window as unknown as { words: Promise<number[]> };
+        w.words = new Promise((done) => {
+          const got: number[] = [];
+          const o = new MutationObserver(() => {
+            const sign = talk.querySelector('[data-testid=ai-sign]'), long = (talk.querySelector('[data-growing]')?.textContent?.length ?? 0) > 6_000;
+            if (long && !sign || got.length >= 60) { o.disconnect(); done(got); return; }
+            if (!long) return;
+            // This is the newest of the words that came together. The first of them waited up to 25 ms longer.
+            const heard = Number(sign!.getAttribute('data-heard')) - 25;
+            requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => got.push(Date.now() - heard); c.port2.postMessage(0); });
+          });
+          o.observe(talk, { subtree: true, childList: true, characterData: true });
+          setTimeout(() => { o.disconnect(); done(got); }, 40_000);
         });
-        o.observe(document.querySelector('[data-growing]')!, { subtree: true, childList: true, characterData: true });
-      })));
+      });
+      await page().keyboard.press('Enter');
+      t.push(...await page().evaluate(() => (window as unknown as { words: Promise<number[]> }).words));
+      expect(t.length).toBeGreaterThan(30);
       take('Words of a long AI answer to visible', 100);
-      await i.button('Stop', { exact: true }).click();
+      await expect(i.button('Stop', { exact: true })).toHaveCount(0, { timeout: 30_000 });
       await inbox();
 
       // ---- 3,000 files, 100,000 lines ----

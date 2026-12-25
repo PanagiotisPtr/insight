@@ -147,6 +147,13 @@ test('more lines, hover cards and links work in a comparison', async ({ insight:
   const before = await p.locator('[data-line]').count();
   await p.getByRole('button', { name: /^Show (more lines|lines)/ }).first().click();
   await expect.poll(() => p.locator('[data-line]').count()).toBeGreaterThan(before);
+  await i.openFile('limits.ts');
+  await p.waitForTimeout(400); // Colors arrive a moment after the code.
+  const w = await i.word(2, 'MAX_ATTEMPTS');
+  await p.mouse.move(w.x - 3, w.y); await p.mouse.move(w.x, w.y);
+  await expect(p.getByRole('tooltip')).toContainText('Attempts allowed');
+  await p.mouse.move(700, 20);
+  await expect(p.getByRole('tooltip')).toHaveCount(0);
   // A thread that is not in the comparison opens in the whole change.
   await i.button(/^Threads/).click();
   await p.getByLabel('Side panel').getByRole('button').filter({ hasText: 'count as permanent' }).click();
