@@ -146,6 +146,20 @@ test('every budget', async () => {
       take('Open the view menu, and Unified or Split', 100);
       for (let n = 0; n < 12; n++) { const [name, has] = n % 2 ? ['Ask AI', 'textarea,input'] : ['Threads', 'article,button']; t.push(await click(`[role=tab]:has-text("${name}"), aside button:has-text("${name}")`, `[...document.querySelectorAll('[role=tab],aside button')].some(b=>b.textContent.startsWith(${JSON.stringify(name)})&&(b.getAttribute('aria-selected')??b.getAttribute('aria-pressed'))==='true')&&!!document.querySelector(${JSON.stringify(has)})`)); }
       take('Switch side panels', 100);
+      // Both comparisons are on this Mac after the first look.
+      const code = `document.querySelector('[aria-label=Comparison]')!==null&&!!window.code()`;
+      for (let n = 0; n < 13; n++) {
+        await click('button[aria-label^="Changes: "]', `!!document.querySelector('[role=menuitemradio]')`);
+        const took = await click('[role=menuitemradio]:has-text("Two revisions")', code);
+        if (n) t.push(took);
+        await expect(page().locator('diffs-container')).toBeVisible();
+        await page().waitForTimeout(250);
+        await page().getByRole('region', { name: 'Comparison' }).getByRole('button', { name: 'All changes' }).click();
+        await expect(page().getByRole('region', { name: 'Comparison' })).toHaveCount(0);
+        await page().waitForTimeout(250);
+      }
+      take('Compare two revisions that are loaded', 150);
+      await i.openFile('retry.ts');
       for (let n = 0; n < 8; n++) {
         await i.number(17).evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await page().waitForTimeout(250);

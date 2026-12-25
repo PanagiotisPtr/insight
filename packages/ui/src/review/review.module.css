@@ -58,13 +58,13 @@
   .in.in { transform: none; visibility: visible; }
 }
 @media (max-width: 900px) {
-  .head { flex-wrap: wrap; padding-left: 12px; } :global(:root:not([data-full='true'])) .head > :first-child { margin-left: 72px; }
+  .head { flex-wrap: wrap; padding-left: 12px; } .name { flex-basis: 240px; } :global(:root:not([data-full='true'])) .head > :first-child { margin-left: 72px; }
   .brk { display: block; flex-basis: 100%; order: 2; height: 0; } .decide, .closed { order: 1; } .srch, .wk, .dd, .age, .ghost { order: 3; } .srch { max-width: none; }
   .forLeft { display: flex; }
   .left, .left:has(> .tabs) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 45; width: min(264px, 80%); transform: translateX(-102%); visibility: hidden; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility .26s; }
 }
 @media (max-width: 560px) {
-  .app { padding-bottom: 57px; } .sub, .lbl.lbl, .mini kbd { display: none; } .head { position: static; } .brk { margin: -2px 0 -8px; }
+  .app { padding-bottom: 57px; } .sub, .lbl.lbl, .mini kbd { display: none; } .head { position: static; } .head .srch { flex-basis: 150px; } .brk { margin: -2px 0 -8px; }
   .decide { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 12px; border-top: 1px solid var(--soft); background: var(--panel); } .decide > button { flex: 1; } .submit { top: auto; bottom: 62px; right: 12px; width: calc(100vw - 24px); max-width: none; }
   .wk, .dd { width: 34px; padding: 0 !important; }
 }

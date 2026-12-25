@@ -226,5 +226,21 @@ test.describe('with a slow client', () => {
     await expect(p.locator('main [data-bones]').first()).toBeVisible();
     await shot(i, 'slow-compare');
     await expect(p.locator('diffs-container')).toBeVisible({ timeout: 20_000 });
+    await i.menu('Back');
+    await i.row(RETRY).getByRole('button', { name: 'Ready' }).click();
+    await expect(p.locator('main ~ div [data-bones]').first()).toBeVisible();
+    await shot(i, 'slow-walkthrough');
+    await expect(p.locator('diffs-container').first()).toBeVisible({ timeout: 20_000 });
   });
+});
+
+test('a renamed file is compared with its old name', async ({ insight: i }) => {
+  const p = i.page;
+  await i.search('payload');
+  await p.getByRole('option').filter({ hasText: '#471' }).click();
+  await changes(i, 'Two revisions');
+  await expect(i.button('limit.ts', { exact: true })).toBeVisible();
+  await i.openFile('limit.ts');
+  await expect(p.locator('[data-line][data-line-type="change-addition"]').first()).toBeVisible();
+  await shot(i, 'renamed');
 });

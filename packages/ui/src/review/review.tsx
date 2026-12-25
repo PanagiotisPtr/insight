@@ -506,7 +506,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
           <Back label="Back to inbox" onClick={nav.back} />
           <div className={`${css.name} ${bits.grab}`}>
             <h1 className={css.title} title={pull.title}>{pull.title}</h1>
-            <div className={`${css.sub} cut`} title={`${pull.repo} #${pull.number} by ${pull.author.name}, from ${pull.sourceBranch} into ${pull.targetBranch}${status}${late && `. ${late}`}`}>{pull.repo} #{pull.number} by {pull.author.name}{late ? <>. <b>{late}</b></> : <>, from <code>{pull.sourceBranch}</code> into <code>{pull.targetBranch}</code>{status}</>}</div>
+            <div className={`${css.sub} cut`} title={`${pull.repo} #${pull.number} by ${pull.author.name}, from ${pull.sourceBranch} into ${pull.targetBranch}${status}${late && `. ${late}`}`}>{late && <><b>{late}.</b> </>}{pull.repo} #{pull.number} by {pull.author.name}{!late && <>, from <code>{pull.sourceBranch}</code> into <code>{pull.targetBranch}</code>{status}</>}</div>
           </div>
           <Age fresh={fresh.fresh} offline={boot.client.state === 'offline' || boot.client.state === 'signedOut'} again={() => void act('refresh', { id, again: true })} />
           <SearchButton className={css.srch} onClick={() => nav.openSearch()} />
