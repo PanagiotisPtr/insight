@@ -1,4 +1,4 @@
-// Constant live updates while someone keeps reviewing: INSIGHT_APP=dist/Insight.app node e2e/soak.ts [hours] [rounds between crashes of the client]
+// Constant live updates while someone keeps reviewing: INSIGHT_APP=dist/Insight.app node e2e/soak.ts [hours] [rounds between crashes of the client] [ms between updates]
 //
 // It passes when nothing failed, updates kept arriving in every minute, and memory did not leak. The data really grows
 // over the hours, so the measure is a restart: with the same data and after the same work, a fresh app may not use
@@ -14,6 +14,7 @@ import { Insight } from './app.ts';
 
 const hours = Number(process.argv[2] ?? 8);
 const crashEvery = Number(process.argv[3] ?? 150);
+const every = Number(process.argv[4] ?? 2000);
 mkdirSync('dist', { recursive: true });
 rmSync('dist/soak.ndjson', { force: true });
 for (const f of ['soak-problems.json', 'soak.json']) rmSync(`dist/${f}`, { force: true });
@@ -46,7 +47,7 @@ const news = setInterval(() => {
   const n = tried++;
   const what = n % 40 === 39 ? 'create' : n % 200 === 111 ? 'merge' : EVENTS[n % EVENTS.length]!;
   i.control.do(what).then(() => { updates++; }, (e: Error) => { refused++; if (!/not possible|already fixed|nothing|no open|merged|stopped|closed/i.test(e.message)) problems.push(`${what}: ${e.message}`); });
-}, 2000);
+}, every);
 
 const pids = () => {
   const all = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,command='], { encoding: 'utf8' }).split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter((m) => m !== null);
@@ -63,8 +64,8 @@ const pids = () => {
 let before = 0;
 const sample = async (minute = true) => {
   tell();
-  // Thirty are sent in a minute. Some of them have nothing to change.
-  if (minute && updates - before < 15) problems.push(`${new Date().toISOString()} only ${updates - before} updates in a minute`);
+  // Some of them have nothing to change, so half is enough.
+  if (minute && updates - before < 30_000 / every) problems.push(`${new Date().toISOString()} only ${updates - before} updates in a minute`);
   before = updates;
   await cdp.send('HeapProfiler.collectGarbage');
   const { metrics } = await cdp.send('Performance.getMetrics');

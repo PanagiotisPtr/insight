@@ -6,6 +6,7 @@ import { ciNote, RETRY, TEST, type World } from './world.ts';
 
 export type FailMode = 'reject' | 'partial' | 'lose';
 const RELAY = 'acme/relay#482';
+const REWORDED = /\/\/ Reworded in .*\n/;
 const now = () => new Date().toISOString();
 
 /** Everything that can happen outside Insight. Each method is one button in Demo Controls. */
@@ -52,8 +53,10 @@ export class Director {
       const revision = this.count('r');
       const files = this.world.files(RELAY, p.revision);
       if (!files || files === 'huge') return;
-      const next = files.map((f) => f.path === RETRY ? { ...f, new: f.new!.replace('// Decides what happens', `// Reworded in ${revision}.\n// Decides what happens`) } : f);
-      this.pushed(p, revision, next, 'Reworded a comment.');
+      // One comment is reworded again and again, so the file stays the same length however long the demo runs.
+      const again = files.some((f) => f.path === RETRY && REWORDED.test(f.new!));
+      const next = files.map((f) => f.path === RETRY ? { ...f, new: f.new!.replace(REWORDED, '').replace('// Decides what happens', `// Reworded in ${revision}.\n// Decides what happens`) } : f);
+      this.pushed(p, revision, next, 'Reworded a comment.', again ? 0 : 1);
       return;
     }
     this.pushed(p, 'r2', backoff('Math.min(base + jitter(250), MAX_DELAY)', false).map((f) =>
@@ -61,7 +64,7 @@ export class Director {
     'Moved jitter inside the limit and took 429 out of the permanent errors.');
   }
 
-  private pushed(p: PullRequest, revision: string, files: ReturnType<typeof backoff>, text: string) {
+  private pushed(p: PullRequest, revision: string, files: ReturnType<typeof backoff>, text: string, down = 1) {
     const c = files.map(toChange);
     this.world.commit({
       code: { pull: p.id, revision, files },
@@ -70,8 +73,8 @@ export class Director {
           revision, additions: c.reduce((n, x) => n + x.additions, 0), deletions: c.reduce((n, x) => n + x.deletions, 0),
           checks: { passed: 42, failed: 0, total: 42 }, details: p.details.map((d) => d.label === 'CI' ? { label: 'CI', value: 'All 42 checks passed', tone: 'good' } : d),
         }),
-        // The line below the new comment moved down by one.
-        ...[...this.world.threads.values()].filter((t) => t.pullRequest === p.id && t.path === RETRY && t.line !== null).map((t): ChangeInput => ({ type: 'thread.set', thread: { ...t, line: t.line! + 1 } })),
+        // The lines below a new comment move down by one.
+        ...(down ? [...this.world.threads.values()] : []).filter((t) => t.pullRequest === p.id && t.path === RETRY && t.line !== null).map((t): ChangeInput => ({ type: 'thread.set', thread: { ...t, line: t.line! + down } })),
         { type: 'annotations.set', pullRequest: p.id, revision, source: 'ai', items: [] },
         { type: 'annotations.set', pullRequest: p.id, revision, source: 'ci', items: [] },
         this.note(p.id, p.author.name, text, p.author, { path: RETRY }),
@@ -93,9 +96,12 @@ export class Director {
     const t = mine.at(-1);
     if (!t) throw new Error('You have no comments to reply to yet.');
     const parent = t.comments.filter((c) => c.author.id === sam.id).at(-1)!;
+    // Every change carries the whole thread, so only the newest replies stay. Otherwise a long demo writes gigabytes.
+    const asked = t.comments.indexOf(parent) + 1;
+    const kept = [...t.comments.slice(0, asked), ...t.comments.slice(asked).slice(-19)];
     const p = this.pull(t.pullRequest);
     const body = ['Makes sense, I’ll change that.', 'Good point. Is a follow-up pull request fine for you?', 'Done in the next push.', 'I tried that first, but it made the tests much slower.'][this.world.seq % 4]!;
-    this.world.commit({ changes: [this.set(p, {}), { type: 'thread.set', thread: { ...t, comments: [...t.comments, { id: this.count('c'), author: p.author, body, createdAt: now(), parentId: parent.id }] } },
+    this.world.commit({ changes: [this.set(p, {}), { type: 'thread.set', thread: { ...t, comments: [...kept, { id: this.count('c'), author: p.author, body, createdAt: now(), parentId: parent.id }] } },
       this.note(p.id, p.author.name, 'Replied to you.', p.author, t.path ? { path: t.path, ...(t.line ? { line: t.line } : {}) } : undefined)] });
   }
 
