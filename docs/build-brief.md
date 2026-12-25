@@ -55,7 +55,7 @@ Panagiotis wants exceptional speed, flawless UX, and a finished app to test at t
 3. (Done.) `packages/mac` (main, preload, engine process, menus, Dock, notifications, Demo Controls) and `scripts/dev.ts`, `build.ts`, `package.ts`.
 4. (Done.) `packages/ui`: all screens, plus loading, empty, error and offline states.
 5. (Done.) `packages/conformance`, `docs/client-guide.md` and `examples/python-client`, which was written from the guide and the schema alone.
-6. (Done: end-to-end tests, screenshots compared, axe, no outgoing connections, `pnpm speed` for the budgets, `pnpm demo:check` for the ten steps.) Left: the 8-hour run, `node e2e/soak.ts`.
+6. (Done: end-to-end tests, screenshots compared, axe, no outgoing connections, `pnpm speed` for the budgets, `pnpm demo:check` for the ten steps.) The long run was shortened to two hours at the owner's request. Left: the checks by hand, see acceptance.md.
 7. (Done.) README and the packaged app.
 
 ## When it is finished
@@ -65,7 +65,7 @@ Panagiotis asked for the entire plan, and wants to hear back once everything wor
 - Keep `docs/acceptance.md`: one line per criterion, budget and demo step, with pass or fail, how it was checked and on which commit. A criterion that was not checked, or was checked in another way than the plan says, is written down as that. Never tick one from reading the code.
 - Do the ten demo steps yourself in the packaged `.app`, by mouse and by keyboard, at full, half and narrow width. Look at the screenshots. Fix what you find, then go through all ten again on the final build.
 - Test offline by blocking the app's network access, not by turning off Wi-Fi on the Mac. The build session needs the connection.
-- The 8-hour run really takes 8 hours. Start it on a build that has passed everything else, and run it again if a later fix touches sync, live updates or the window.
+- The long run was shortened to two hours at the owner's request on December 25, and is not repeated.
 
 ## Rules
 

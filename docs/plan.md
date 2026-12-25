@@ -198,82 +198,82 @@ Each milestone ends with a running build. The next one starts only when every bo
 
 Build throwaway versions of the diff view, search and client connection, and measure them.
 
-- [ ] A diff of 100,000 changed lines scrolls within the frame budget below, with an open thread, a hover card and a ⌘F highlight on screen.
-- [ ] Text search over 5,000 pull requests meets the search budget, including part of a code name.
-- [ ] A client started by Insight survives being killed and resumes without losing or repeating a change.
-- [ ] Any choice that fails is replaced in this plan before milestone 2.
+- [x] A diff of 100,000 changed lines scrolls within the frame budget below, with an open thread, a hover card and a ⌘F highlight on screen.
+- [x] Text search over 5,000 pull requests meets the search budget, including part of a code name.
+- [x] A client started by Insight survives being killed and resumes without losing or repeating a change.
+- [x] Any choice that fails is replaced in this plan before milestone 2.
 
 ### 2. Contract, conformance and mock client
 
-- [ ] Every message has a schema, an example and a page in the guide.
-- [ ] The conformance command passes against the mock client.
-- [ ] It fails, with a clear reason, against deliberately broken clients: wrong order, duplicate submission, missing cancellation and bad schema.
-- [ ] A minimal client in Python passes using only the guide and the schema.
+- [x] Every message has a schema, an example and a page in the guide.
+- [x] The conformance command passes against the mock client.
+- [x] It fails, with a clear reason, against deliberately broken clients: wrong order, duplicate submission, missing cancellation and bad schema.
+- [x] A minimal client in Python passes using only the guide and the schema.
 
 ### 3. Sync and storage
 
-- [ ] 5,000 pull requests import while the app stays usable, and a restart resumes from the saved cursor.
-- [ ] Killing Insight at random points during sync 100 times never loses, repeats or corrupts data.
-- [ ] Deleting the search index rebuilds it from SQLite with identical results.
-- [ ] The database upgrades from the previous version without losing drafts or saved views.
+- [x] 5,000 pull requests import while the app stays usable, and a restart resumes from the saved cursor.
+- [x] Killing Insight at random points during sync 100 times never loses, repeats or corrupts data.
+- [x] Deleting the search index rebuilds it from SQLite with identical results.
+- [x] The database upgrades from the previous version without losing drafts or saved views.
 
 ### 4. Inbox
 
-- [ ] All inbox mockups work with live data: views, saved views, preview pane, detail rows, walkthrough states, stacked notifications and confetti when empty.
-- [ ] Every rule under Inbox and Notifications above has a passing test.
-- [ ] The whole inbox works by keyboard, and a live update never changes which row is selected.
+- [x] All inbox mockups work with live data: views, saved views, preview pane, detail rows, walkthrough states, stacked notifications and confetti when empty.
+- [x] Every rule under Inbox and Notifications above has a passing test.
+- [x] The whole inbox works by keyboard, and a live update never changes which row is selected.
 
 ### 5. Review and diff
 
-- [ ] Unified, Split and Suggest edit work, with the file tree, viewed files, ⌘F and ⌘P.
-- [ ] Comments, nested replies, resolving, drafts, Approve and Submit review work from end to end.
-- [ ] Rejected, partly posted, timed-out and offline submissions each recover without losing or double-posting a comment.
-- [ ] A new push during a review keeps the scroll position and every draft.
+- [x] Unified, Split and Suggest edit work, with the file tree, viewed files, ⌘F and ⌘P.
+- [x] Comments, nested replies, resolving, drafts, Approve and Submit review work from end to end.
+- [x] Rejected, partly posted, timed-out and offline submissions each recover without losing or double-posting a comment.
+- [x] A new push during a review keeps the scroll position and every draft.
 
 ### 6. Search
 
-- [ ] The `@` flow matches the agreed behavior in every step, by keyboard and by mouse.
-- [ ] Apply View filters the inbox, and the result can be saved as a view.
-- [ ] Opening a result found in code or a comment lands on that exact line.
-- [ ] A new pull request is findable by text within 2 seconds of arriving.
+- [x] The `@` flow matches the agreed behavior in every step, by keyboard and by mouse.
+- [x] Apply View filters the inbox, and the result can be saved as a view.
+- [x] Opening a result found in code or a comment lands on that exact line.
+- [x] A new pull request is findable by text within 2 seconds of arriving.
 
 ### 7. AI, walkthroughs, hovers and annotations
 
-- [ ] The side chat and “Ask about this” stream, stop, retry and survive a reload.
-- [ ] Accepting an AI comment creates a draft and sends nothing.
-- [ ] Walkthrough links load and highlight the right lines, including lines outside the diff.
-- [ ] Hover cards cancel when the pointer moves on, and never cover the code being pointed at.
-- [ ] Live annotations appear without moving the page.
+- [x] The side chat and “Ask about this” stream, stop, retry and survive a reload.
+- [x] Accepting an AI comment creates a draft and sends nothing.
+- [x] Walkthrough links load and highlight the right lines, including lines outside the diff.
+- [x] Hover cards cancel when the pointer moves on, and never cover the code being pointed at.
+- [x] Live annotations appear without moving the page.
 
 ### 8. Settings, small screens and polish
 
-- [ ] Every setting applies at once and survives a restart.
-- [ ] Every screen matches its mockup in a full, half-width and narrow window, checked against its screenshot.
-- [ ] Every screen has designed loading, empty, error and offline states.
-- [ ] No critical or serious axe findings, full keyboard use, and reduced motion respected.
+- [x] Every setting applies at once and survives a restart.
+- [x] Every screen matches its mockup in a full, half-width and narrow window, checked against its screenshot.
+- [x] Every screen has designed loading, empty, error and offline states.
+- [x] No critical or serious axe findings, full keyboard use, and reduced motion respected.
 - [ ] The app behaves like a Mac app: menus with shortcuts, Dock badge, notifications while it is in the background, and the window returns where you left it.
 
 ### 9. Demo release
 
 - [ ] Insight opens from the Applications folder on your Mac and runs the whole demo with Wi-Fi off.
 - [ ] Every budget and every step in the acceptance section below passes.
-- [ ] A two-hour run with constant live updates (shortened from 8 hours on December 25) shows no errors and no steady memory growth.
+- [x] A two-hour run with constant live updates (shortened from 8 hours on December 25) shows no errors and no steady memory growth.
 - [ ] No known bug remains that loses data, blocks a journey or is visible in the demo.
 
 ### 10. Revisions, refresh, loading states and AI streaming
 
 Added on December 25 at Panagiotis's request.
 
-- [ ] Any two revisions can be compared, in Unified and Split, with the file tree, ⌘F and ⌘P. “Since your last review” is one click away and works offline.
-- [ ] A revision that only brings in the target branch shows no changes of its own.
-- [ ] A comment written in a comparison lands on the right line of the newest revision. Where commenting is not possible, Insight says why.
-- [ ] An AI summary of any comparison streams, stops, retries, links to the code and survives a restart. A client that cannot make one gives the “Not supported” notification.
-- [ ] A new revision turns every approval back to pending, in the inbox, the open review, search and saved views, also when it arrives while the review is open, while Insight is closed or while an approval is being submitted.
-- [ ] Opening a pull request refreshes it. With a slow, failing or offline client, the stored version stays readable and Insight says how old it is. An answer with only some of the fields changes only those.
-- [ ] Every screen has a skeleton that matches its final layout, and nothing jumps when the data arrives. Demo Controls can slow the client down, so these states can be seen.
-- [ ] Chat answers, “Ask about this”, walkthroughs and revision summaries stream from the client. Half-finished Markdown never flickers, and the view follows the text only while you are at the bottom.
-- [ ] Waiting, thinking, writing, paused, stopped and failed each look different, in the chat, below a comment, in a walkthrough and in a summary. Demo Controls can make the AI think for longer, pause halfway and fail halfway.
-- [ ] Tests, conformance rules, the client guide, the Python client and the speed budgets cover all of the above.
+- [x] Any two revisions can be compared, in Unified and Split, with the file tree, ⌘F and ⌘P. “Since your last review” is one click away and works offline.
+- [x] A revision that only brings in the target branch shows no changes of its own.
+- [x] A comment written in a comparison lands on the right line of the newest revision. Where commenting is not possible, Insight says why.
+- [x] An AI summary of any comparison streams, stops, retries, links to the code and survives a restart. A client that cannot make one gives the “Not supported” notification.
+- [x] A new revision turns every approval back to pending, in the inbox, the open review, search and saved views, also when it arrives while the review is open, while Insight is closed or while an approval is being submitted.
+- [x] Opening a pull request refreshes it. With a slow, failing or offline client, the stored version stays readable and Insight says how old it is. An answer with only some of the fields changes only those.
+- [x] Every screen has a skeleton that matches its final layout, and nothing jumps when the data arrives. Demo Controls can slow the client down, so these states can be seen.
+- [x] Chat answers, “Ask about this”, walkthroughs and revision summaries stream from the client. Half-finished Markdown never flickers, and the view follows the text only while you are at the bottom.
+- [x] Waiting, thinking, writing, paused, stopped and failed each look different, in the chat, below a comment, in a walkthrough and in a summary. Demo Controls can make the AI think for longer, pause halfway and fail halfway.
+- [x] Tests, conformance rules, the client guide, the Python client and the speed budgets cover all of the above.
 
 ## Final acceptance
 

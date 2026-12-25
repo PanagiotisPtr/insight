@@ -1,26 +1,29 @@
 # Acceptance
 
-What the [plan](plan.md) promised, and how each promise was checked. All results are for the app built from commit `c6951c0`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1. Later commits changed only test scripts and documents.
+What the [plan](plan.md) promised, and how each promise was checked. All results are for the app built from commit `95e4a11`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1, except where an older build is named. Later commits changed only documents.
 
 **Pass** means it was run and it passed. **Pass, checked differently** means it passed, but not in the way the plan describes. **Partly** means that something in it has not been checked. **Open** means not done yet.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine, client and contract | `pnpm vitest run` | 95 of 95 |
-| End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 52 of 52 |
+| Engine, client and contract | `pnpm vitest run` | 151 of 151 |
+| End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 71 of 71 |
 | Ten demo steps, packaged app, network blocked | `INSIGHT_EXEC=$PWD/scripts/offline.sh pnpm demo:check` | 3 of 3 widths |
 | Speed, packaged app | `SPEED=1 INSIGHT_APP=dist/Insight.app npx playwright test` | Every budget met |
-| 8-hour run, packaged app | `INSIGHT_APP=dist/soak-app/Insight.app caffeinate -dis node e2e/soak.ts 8` | Open: stopped after 19 minutes on 25 December 2026, at the owner's request, without a problem. See [the record](results/long-run-stopped-2026-12-25.ndjson) |
+| Long run, build `c6951c0` | `caffeinate -dis node e2e/soak.ts` | **Shortened, not a passed 8-hour run.** It ended after 122 minutes at the owner's request, with no errors. See [the record](results/long-run-2026-12-25.ndjson) and Long run below |
+| Memory after the fix, build `bf51aca` | the same script, updates five times as fast | 20 minutes, levels off. See [the record](results/short-run-2026-12-25.ndjson) |
 
 ## Checked differently, or not checked
 
 - **Offline.** The demo ran with every connection beyond this Mac refused by macOS (`scripts/offline.sh`), not with Wi-Fi off. That run needs Chromium's own sandbox switched off. All other runs had it on.
-- **By hand.** A script did the ten demo steps with mouse and keyboard events, and the pictures of every step were looked at. Nobody has yet clicked through them on the real screen.
-- **Menu shortcuts.** Tests choose the menu items, because key combinations sent by the test tool do not reach the Mac's menus. The real combinations, such as ⌘J, were not pressed.
-- **macOS notifications and Dock badge.** Tests check what Insight asks macOS to show. No real notification was seen.
+- **By hand: open.** A script did the ten demo steps with mouse and keyboard events, and the pictures of the steps were looked at. Nobody has yet clicked through them on the real screen. That needs the owner's permission on this Mac to control Insight, which was asked for on 25 December 2026 and not answered yet.
+- **Menu shortcuts: open.** Tests choose the menu items, because key combinations sent by the test tool do not reach the Mac's menus. The real combinations, such as ⌘J, were not pressed. Same permission.
+- **macOS notifications and Dock badge: open.** Tests check what Insight asks macOS to show. No real notification or badge was seen. Same permission.
 - **CPU slowdown.** "4x" slows the window. The engine and Meilisearch run at normal speed.
-- **Two budgets ran at normal speed only:** opening the app, and a key press during the first import.
-- **One unexplained error.** The first start of the 8-hour run counted one problem in its first seconds. The run was stopped, and the text of the problem had not been saved. It did not come back in 6 short runs, 113 launches and a second start that ran for 7 minutes. That one was stopped to fix three small flaws found by other checks. The script now saves problems within a minute.
+- **Two budgets ran at normal speed only:** opening the app, and a key press during the first import. The import is measured with 40,000 pull requests, because 5,000 arrive before the keys can be pressed.
+- **No long run on the final build.** Milestone 10 came after both long runs and changed sync, live updates and the window. The owner had said that two hours were enough, so they were not repeated.
+- **AI answers come from the demo client.** They are scripted. No real AI service was used.
+- **One unexplained error.** The first start of the long run, on 24 December 2026, counted one problem in its first seconds. The run was stopped, and the text of the problem had not been saved. It did not come back in 6 short runs, 113 launches or any later start, the two long runs included. It is still unexplained. The script now saves problems within a minute.
 - **One test depends on a quiet Mac.** "5,000 pull requests import and a restart resumes" once took 256 ms where 250 is allowed, while the end-to-end tests ran at the same time. It passes alone.
 
 ## Milestones
@@ -33,12 +36,12 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | **1.** A choice that fails is replaced in the plan | Pass | `spikes/README.md` has the measurements |
 | **2.** Every message has a schema, an example and a page in the guide | Pass | `guide.test.ts` |
 | **2.** Conformance passes against the mock client | Pass | `conformance.test.ts` |
-| **2.** It fails with a clear reason against broken clients | Pass | 17 kinds of broken client, including the four in the plan |
-| **2.** A Python client passes using only the guide and schema | Pass | Written by a separate agent that was given only those two. 15 rules pass, 6 are for features it does not offer |
+| **2.** It fails with a clear reason against broken clients | Pass | 27 kinds of broken client, including the four in the plan |
+| **2.** A Python client passes using only the guide and schema | Pass | First written by a separate agent that was given only those two. The parts for milestone 10 were added later, by the builder of Insight. 21 rules pass, 4 are for features it does not offer |
 | **3.** 5,000 pull requests import while the app stays usable, and a restart resumes | Pass | `sync.test.ts`, and the speed run presses keys during the import |
 | **3.** Killing Insight 100 times during sync loses, repeats or corrupts nothing | Pass | `kill.test.ts` |
 | **3.** A deleted search index is rebuilt with identical results | Pass | `search.test.ts` |
-| **3.** A database upgrade keeps drafts and saved views | Pass, checked differently | `db.test.ts` upgrades a real database to a made-up next version, because there is no older version yet |
+| **3.** A database upgrade keeps drafts and saved views | Pass | `db.test.ts` and `revisions.test.ts`, drafts included. Also a copy of a real database from the first version, with 139 pull requests, 726 threads and 2 saved views: every count stayed the same. That copy held no drafts |
 | **4.** All inbox mockups work with live data | Pass | `inbox.spec.ts`, and screenshots compared with the designs |
 | **4.** Every Inbox and Notifications rule has a test | Pass | `inbox.test.ts`, `sync.test.ts`, `chat.test.ts`, `review.test.ts`, `inbox.spec.ts` |
 | **4.** Works by keyboard, and live updates never change the selected row | Pass | `inbox.spec.ts` |
@@ -59,11 +62,21 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 | **8.** Every screen matches its mockup at three widths | Pass, checked differently | Screenshots compared by eye. The mockups do not show every screen at every width. The header leaves room for the Mac's window buttons |
 | **8.** Designed loading, empty, error and offline states on every screen | Pass | `app.spec.ts`, "waiting, empty, error and offline screens", at three widths with a client made for it, and the pictures were looked at. Other tests cover the first start, search catching up, a client that does not work, signed out and refused reviews |
 | **8.** No serious axe findings, full keyboard use, reduced motion | Pass | `app.spec.ts` at 1440, 720 and 400 px |
-| **8.** Behaves like a Mac app | Pass, checked differently | `app.spec.ts`. See the notes above on shortcuts and notifications |
-| **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Partly | Copied to `/Applications` on 25 December 2026. It opens from there, and 4 end-to-end tests pass on that copy. The whole demo passed offline from `dist`, on the same build |
-| **9.** Every budget and demo step passes | Pass | Below |
-| **9.** 8 hours of live updates without errors or memory growth | Open | 19 minutes ran: 513 updates, 223 review rounds and 1 deliberate client crash, with no errors. Window memory went from 228 to 270 MB, and the run was too short to say whether that levels off |
-| **9.** No known bug that loses data, blocks a journey or shows in the demo | Open | None known. Decided after the 8-hour run |
+| **8.** Behaves like a Mac app | Partly | `app.spec.ts`. Real key presses, a real notification and the Dock badge are open, see above |
+| **9.** Opens from the Applications folder and runs the demo with Wi-Fi off | Pass, checked differently | Build `95e4a11` is in `/Applications`. All ten steps passed on that copy at three widths, and 26 end-to-end tests. The network was blocked for the app, Wi-Fi stayed on |
+| **9.** Every budget and demo step passes | Pass, checked differently | Below. The steps were done by a script, not by hand |
+| **9.** Two hours of live updates without errors or steady memory growth (shortened from 8 hours) | Pass, on older builds | See Long run |
+| **9.** No known bug that loses data, blocks a journey or shows in the demo | Open | None known. Decided after the checks by hand |
+| **10.** Any two revisions, Unified and Split, tree, ⌘F, ⌘P, “Since your last review” offline | Pass | `e2e/revisions.spec.ts`, `revisions.test.ts` |
+| **10.** A merge of the target branch shows no changes of its own | Pass | `revisions.test.ts`, and step 8 of the demo |
+| **10.** A comment in a comparison lands on the right line, or Insight says why not | Pass | `e2e/revisions.spec.ts`. Not possible in a comparison that ends at an older revision, see [revisions.md](revisions.md) |
+| **10.** Summaries stream, stop, retry, link to code and survive a restart. “Not supported” otherwise | Pass | `e2e/revisions.spec.ts`, `e2e/stream.spec.ts`, `revisions.test.ts` |
+| **10.** A new revision turns approvals back to pending everywhere, in every situation | Pass | `revisions.test.ts`, `e2e/revisions.spec.ts` |
+| **10.** Opening refreshes, as a patch. Slow, failing and offline clients leave the stored version readable | Pass | `revisions.test.ts`, `e2e/revisions.spec.ts` |
+| **10.** Skeletons match the final layout and nothing jumps | Pass | The slow client test in `e2e/revisions.spec.ts` measures the parts of the review. The other screens were looked at in pictures |
+| **10.** Every AI answer streams, Markdown never flickers, the view follows only at the bottom | Pass | `e2e/stream.spec.ts` looks at every frame, `blocks.test.ts` |
+| **10.** Waiting, thinking, writing, paused, stopped and failed look different everywhere | Pass | `e2e/stream.spec.ts`, and pictures of each |
+| **10.** Tests, conformance, guide, Python client and budgets cover it | Pass | The suites above |
 
 ## Speed
 
@@ -71,42 +84,46 @@ What the [plan](plan.md) promised, and how each promise was checked. All results
 
 | Action | CPU | Budget | Median | 95th percentile | Samples |
 | --- | --- | --- | --- | --- | --- |
-| Key press during the first import | 1x | 100 ms | 6 ms | 11 ms | 24 |
-| Open the app to a usable inbox | 1x | 1500 ms | 289 ms | 312 ms | 7 |
-| Move through the inbox | 4x | 100 ms | 9 ms | 15 ms | 24 |
-| Switch views, one with 3,000 or so | 4x | 100 ms | 23 ms | 29 ms | 20 |
-| Open search | 4x | 100 ms | 9 ms | 14 ms | 8 |
-| Search key press to results | 4x | 100 ms | 24 ms | 35 ms | 38 |
-| Open a synced pull request to readable code | 4x | 150 ms | 39 ms | 86 ms | 20 |
-| Mark a file viewed | 4x | 100 ms | 8 ms | 10 ms | 20 |
-| Go to the next file | 4x | 100 ms | 31 ms | 41 ms | 20 |
-| Open the view menu, and Unified or Split | 4x | 100 ms | 40 ms | 72 ms | 24 |
-| Switch side panels | 4x | 100 ms | 9 ms | 12 ms | 12 |
-| Open a comment box | 4x | 100 ms | 25 ms | 31 ms | 8 |
-| Find in a file while typing | 4x | 100 ms | 14 ms | 30 ms | 20 |
-| Change at the client to visible | 4x | 250 ms | 47 ms | 55 ms | 12 |
-| Open the 100,000-line pull request | 4x | 500 ms | 76 ms | 78 ms | 10 |
-| Large: go to the next file | 4x | 100 ms | 29 ms | 50 ms | 40 |
-| Large: mark a file viewed | 4x | 100 ms | 21 ms | 26 ms | 40 |
-| Large: find in the long file while typing | 4x | 100 ms | 20 ms | 48 ms | 42 |
-| Large: find in all files while typing | 4x | 100 ms | 20 ms | 58 ms | 42 |
-| Move through the inbox | 1x | 100 ms | 7 ms | 9 ms | 24 |
-| Switch views, one with 3,000 or so | 1x | 100 ms | 5 ms | 6 ms | 20 |
-| Open search | 1x | 100 ms | 4 ms | 5 ms | 8 |
-| Search key press to results | 1x | 100 ms | 15 ms | 16 ms | 38 |
-| Open a synced pull request to readable code | 1x | 150 ms | 10 ms | 17 ms | 20 |
-| Mark a file viewed | 1x | 100 ms | 7 ms | 8 ms | 20 |
+| Key press during the first import | 1x | 100 ms | 6 ms | 9 ms | 24 |
+| Open the app to a usable inbox | 1x | 1500 ms | 301 ms | 333 ms | 7 |
+| Move through the inbox | 4x | 100 ms | 12 ms | 18 ms | 24 |
+| Switch views, one with 3,000 or so | 4x | 100 ms | 28 ms | 33 ms | 20 |
+| Open search | 4x | 100 ms | 10 ms | 17 ms | 8 |
+| Search key press to results | 4x | 100 ms | 24 ms | 45 ms | 38 |
+| Open a synced pull request to readable code | 4x | 150 ms | 55 ms | 102 ms | 20 |
+| Mark a file viewed | 4x | 100 ms | 8 ms | 11 ms | 20 |
+| Go to the next file | 4x | 100 ms | 48 ms | 57 ms | 20 |
+| Open the view menu, and Unified or Split | 4x | 100 ms | 57 ms | 85 ms | 24 |
+| Switch side panels | 4x | 100 ms | 12 ms | 16 ms | 12 |
+| Compare two revisions that are loaded | 4x | 150 ms | 32 ms | 39 ms | 12 |
+| Open a comment box | 4x | 100 ms | 25 ms | 34 ms | 8 |
+| Find in a file while typing | 4x | 100 ms | 15 ms | 38 ms | 20 |
+| Change at the client to visible | 4x | 250 ms | 48 ms | 53 ms | 12 |
+| Words of a long AI answer to visible | 4x | 100 ms | 40 ms | 54 ms | 44 |
+| Open the 100,000-line pull request | 4x | 500 ms | 81 ms | 126 ms | 10 |
+| Large: go to the next file | 4x | 100 ms | 30 ms | 52 ms | 40 |
+| Large: mark a file viewed | 4x | 100 ms | 22 ms | 29 ms | 40 |
+| Large: find in the long file while typing | 4x | 100 ms | 25 ms | 59 ms | 42 |
+| Large: find in all files while typing | 4x | 100 ms | 21 ms | 58 ms | 42 |
+| Move through the inbox | 1x | 100 ms | 7 ms | 7 ms | 24 |
+| Switch views, one with 3,000 or so | 1x | 100 ms | 6 ms | 12 ms | 20 |
+| Open search | 1x | 100 ms | 3 ms | 6 ms | 8 |
+| Search key press to results | 1x | 100 ms | 15 ms | 17 ms | 38 |
+| Open a synced pull request to readable code | 1x | 150 ms | 12 ms | 37 ms | 20 |
+| Mark a file viewed | 1x | 100 ms | 7 ms | 9 ms | 20 |
 | Go to the next file | 1x | 100 ms | 12 ms | 14 ms | 20 |
-| Open the view menu, and Unified or Split | 1x | 100 ms | 12 ms | 49 ms | 24 |
-| Switch side panels | 1x | 100 ms | 5 ms | 9 ms | 12 |
-| Open a comment box | 1x | 100 ms | 16 ms | 18 ms | 8 |
-| Find in a file while typing | 1x | 100 ms | 6 ms | 12 ms | 20 |
-| Change at the client to visible | 1x | 250 ms | 50 ms | 52 ms | 12 |
-| Open the 100,000-line pull request | 1x | 500 ms | 27 ms | 29 ms | 10 |
-| Large: go to the next file | 1x | 100 ms | 18 ms | 20 ms | 40 |
-| Large: mark a file viewed | 1x | 100 ms | 7 ms | 9 ms | 40 |
-| Large: find in the long file while typing | 1x | 100 ms | 8 ms | 16 ms | 42 |
-| Large: find in all files while typing | 1x | 100 ms | 9 ms | 17 ms | 42 |
+| Open the view menu, and Unified or Split | 1x | 100 ms | 14 ms | 49 ms | 24 |
+| Switch side panels | 1x | 100 ms | 7 ms | 32 ms | 12 |
+| Compare two revisions that are loaded | 1x | 150 ms | 12 ms | 13 ms | 12 |
+| Open a comment box | 1x | 100 ms | 18 ms | 21 ms | 8 |
+| Find in a file while typing | 1x | 100 ms | 7 ms | 12 ms | 20 |
+| Change at the client to visible | 1x | 250 ms | 50 ms | 53 ms | 12 |
+| Words of a long AI answer to visible | 1x | 100 ms | 35 ms | 43 ms | 44 |
+| Open the 100,000-line pull request | 1x | 500 ms | 22 ms | 30 ms | 10 |
+| Large: go to the next file | 1x | 100 ms | 15 ms | 16 ms | 40 |
+| Large: mark a file viewed | 1x | 100 ms | 6 ms | 9 ms | 40 |
+| Large: find in the long file while typing | 1x | 100 ms | 7 ms | 15 ms | 42 |
+| Large: find in all files while typing | 1x | 100 ms | 8 ms | 15 ms | 42 |
 
 ### Scrolling
 
@@ -114,10 +131,16 @@ At normal speed on a 120 Hz screen.
 
 | Surface | Budget | Frames within 16.7 ms | Frames |
 | --- | --- | --- | --- |
-| a long inbox | 99% | 100% | 601 |
-| a diff with threads | 99% | 99.83% | 596 |
+| a long inbox | 99% | 100% | 598 |
+| a diff with threads | 99% | 99.83% | 597 |
 | the 100,000-line diff: thread, hover card, find | 99% | 100% | 601 |
-| 3,000 files in the tree | 99% | 100% | 600 |
+| 3,000 files in the tree | 99% | 100% | 599 |
+
+## Long run
+
+The longest run used build `c6951c0` for 122 minutes: 3,272 updates, 380 refused as expected, 1,426 review rounds, 9 deliberate client crashes with recovery, no errors. The window's memory for scripts rose from 13 to 22 MB and its total stayed between 227 and 312 MB. Two causes were found: the diff library keeps a limited number of files, and the demo client's own data file grew without limit. The second was a bug and is fixed. Slow frames were not recorded.
+
+After the fix, build `bf51aca` ran for 20 minutes with updates five times as fast: 2,687 updates, 3 crashes with recovery, no errors. Script memory was 15.9 MB after 11 minutes and 16.4 MB at the end, and 12.9 MB after a fresh start. The window's total ended at 240 MB, below its peak of 280 MB.
 
 ## The ten demo steps
 
@@ -132,6 +155,6 @@ Every step passed at 1440, 720 and 400 px, with the network blocked, in `e2e/dem
 | 5. Generate a walkthrough and follow its links | Pass |
 | 6. Comment, reply, suggest, approve, submit, and see what the client received | Pass |
 | 7. A refused submission keeps every draft and then goes through | Pass |
-| 8. Push, failed check and merge update everything | Pass |
+| 8. Push takes the approval back, compare and summarize, failed check and merge update everything | Pass |
 | 9. Disconnect, read and search, reconnect | Pass |
 | 10. Clear the inbox, confetti | Pass |
