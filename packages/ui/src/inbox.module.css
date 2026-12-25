@@ -2,8 +2,8 @@
 .head { display: flex; align-items: center; gap: 12px; height: 51px; padding: 8px 12px 8px 84px; border-bottom: 1px solid var(--soft); -webkit-app-region: drag; }
 .head > button, .status { -webkit-app-region: no-drag; }
 :global(:root[data-full='true']) .head { padding-left: 16px; }
-.brand { display: flex; align-items: center; gap: 9px; width: 136px; font-weight: 600; font-size: 14px; }
-:global(:root[data-full='true']) .brand { width: 204px; }
+.brand { width: 136px; padding-left: 8px; font-weight: 600; font-size: 14px; }
+:global(:root[data-full='true']) .brand { width: 204px; padding-left: 0; }
 .find { flex: 0 1 480px !important; height: 34px !important; max-width: 480px !important; }
 .status { margin-left: auto; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; border-radius: 6px; color: var(--mid); white-space: nowrap; }
 .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--addink); }
