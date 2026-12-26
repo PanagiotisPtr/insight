@@ -289,15 +289,15 @@ Added on December 25 at Panagiotis's request.
 
 Added on December 26, from Panagiotis's 14 points.
 
-- [ ] All files of a pull request are one page to scroll, and find covers all of them.
-- [ ] Submitting a review leads back to the dashboard.
-- [ ] Three statuses, worked out by Insight.
-- [ ] The dashboard is a sortable table, also when it is empty.
-- [ ] Back goes one level up everywhere, with a path at the top and ⌘←.
-- [ ] Any revision can be opened as it was then, and any two can be compared.
-- [ ] Every border can be dragged and stays where it was put.
-- [ ] Settings are separate pages with their own dropdowns and spacing, and without “Build your own”.
-- [ ] Every screen is looked at in a wide, a half-width and a narrow window.
+- [x] All files of a pull request are one page to scroll, and find covers all of them.
+- [x] Submitting a review leads back to the dashboard.
+- [x] Three statuses, worked out by Insight.
+- [x] The dashboard is a sortable table, also when it is empty.
+- [x] Back goes one level up everywhere, with a path at the top and ⌘←.
+- [x] Any revision can be opened as it was then, and any two can be compared.
+- [x] Every border can be dragged and stays where it was put.
+- [x] Settings are separate pages with their own dropdowns and spacing, and without “Build your own”.
+- [x] Every screen is looked at in a wide, a half-width and a narrow window.
 
 ## Final acceptance
 

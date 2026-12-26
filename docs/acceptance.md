@@ -2,13 +2,17 @@
 
 What the [plan](plan.md) promised, and how each promise was checked. Unless another build is named, results are for the app built from commit `95e4a11`, run as the packaged `dist/Insight.app` on an Apple M4 with macOS 27.2.1.
 
-The final build is `4ee47f3`. After `95e4a11` only the app icon, the logo on the welcome screen and the inbox header changed. The owner asked for the logo and the word "Insight" to be removed from the top left, and for no more test runs. So on `4ee47f3` only this ran: type check, unit tests, and one look at the header at 1440, 720 and 400 px.
+Milestone 11 came after that. Its build is `d2b37fa`. On it ran: type check, 162 of 162 unit tests, 82 of 82 end-to-end tests and the ten demo steps at three widths. The end-to-end tests and the demo ran on Linux with a virtual screen and the unpackaged app, because the owner did not want test windows on the Mac. The speed table and the long run below are older, and were not repeated.
+
+The last build before milestone 11 is `4ee47f3`. After `95e4a11` only the app icon, the logo on the welcome screen and the inbox header changed. The owner asked for the logo and the word "Insight" to be removed from the top left, and for no more test runs. So on `4ee47f3` only this ran: type check, unit tests, and one look at the header at 1440, 720 and 400 px.
 
 **Pass** means it was run and it passed. **Pass, checked differently** means it passed, but not in the way the plan describes. **Partly** means that something in it has not been checked. **Open** means not done yet.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine, client and contract, final build `4ee47f3` | `pnpm vitest run` | 151 of 151 |
+| Engine, client and contract, build `d2b37fa` | `pnpm vitest run` | 162 of 162 |
+| End-to-end, build `d2b37fa`, unpackaged, on Linux | `npx playwright test` | 82 of 82 |
+| Ten demo steps by script, build `d2b37fa`, unpackaged, on Linux | `DEMO=1 npx playwright test` | 3 of 3 widths |
 | End-to-end, packaged app | `INSIGHT_APP=dist/Insight.app npx playwright test` | 71 of 71 on `b033cc9`, the build before the last header change. **Not run on the final build, at the owner's request** |
 | Ten demo steps by script, packaged app, network blocked | `INSIGHT_EXEC=$PWD/scripts/offline.sh pnpm demo:check` | 3 of 3 widths on `4356d3f` |
 | Speed, packaged app | `SPEED=1 INSIGHT_APP=dist/Insight.app npx playwright test` | Every budget met |
