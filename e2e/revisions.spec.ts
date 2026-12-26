@@ -34,7 +34,7 @@ test('any two revisions, with tree, find, open by name, split and the way back',
   await p.keyboard.press('Escape');
   await i.find('const');
   await expect(p.getByRole('search')).toContainText(/1 of \d/);
-  await i.button('Done').click();
+  await p.keyboard.press('Escape');
 
   // What only came in from main is nothing the author changed. The older end comes first, so the other end follows.
   await i.button(/^From: /).click();
@@ -64,14 +64,16 @@ test('an approval ends with the next push, in every place, and the push can be r
   const p = i.page;
   await i.openPull(RETRY, 'retry.ts');
   await i.submit({ approve: true });
+  await i.sent(RETRY, 'retry.ts');
   await expect(i.button('Approved', { exact: true })).toBeVisible();
   await i.do('push');
   await expect(i.button('Approve again')).toBeVisible();
-  await expect(p.getByRole('banner')).toContainText('You approved an earlier revision');
+  await expect(p.getByRole('region', { name: 'Pull request' })).toContainText('You approved an earlier revision');
   await expect(i.button('Show what changed')).toBeVisible();
   await shot(i, 'pushed');
-  await i.menu('Back');
-  await expect(i.row(RETRY)).toContainText('Changed since you approved');
+  // New changes need another look, whoever approved the old ones.
+  await i.menu('Needs Your Review');
+  await expect(i.row(RETRY)).toBeVisible();
   await i.row(RETRY).hover();
   await expect(p.getByRole('region', { name: 'Approvals' })).toContainText('YouApproved an earlier revision');
   await shot(i, 'inbox');
@@ -125,12 +127,12 @@ test('a comment written in a comparison lands on its line of the newest revision
   await i.do('push');
   await i.button('Show what changed').click();
   await i.openFile('retry.ts');
-  const added = p.locator('[data-line][data-line-type="change-addition"]').first();
+  const added = i.file().locator('[data-line][data-line-type="change-addition"]').first();
   const [line, text] = [Number(await added.getAttribute('data-line')), await added.textContent()];
   await i.comment(line, 'On an added line');
   // Only the first revisions had this line, and main never did.
-  const removed = p.locator('[data-line][data-line-type="change-deletion"]').first();
-  await p.locator(`[data-column-number="${await removed.getAttribute('data-line')}"][data-line-type="change-deletion"]`).first().click();
+  const removed = i.file().locator('[data-line][data-line-type="change-deletion"]').first();
+  await i.file().locator(`[data-column-number="${await removed.getAttribute('data-line')}"][data-line-type="change-deletion"]`).first().click();
   await expect(p.getByText('You cannot comment on this line')).toBeVisible();
   await expect(p.getByLabel('Comment on this line').and(p.locator('textarea'))).toHaveCount(0);
   await shot(i, 'comment');
@@ -138,6 +140,7 @@ test('a comment written in a comparison lands on its line of the newest revision
   await expect(drafts(i).filter({ hasText: 'On an added line' })).toBeVisible();
   expect(await i.line(line).textContent()).toBe(text);
   await i.submit();
+  await i.sent(RETRY, 'retry.ts');
   await expect(p.getByRole('article', { name: 'Thread by Sam Reyes' }).or(p.getByRole('article', { name: /^Thread by/ })).filter({ hasText: 'On an added line' })).toBeVisible();
 });
 
@@ -147,7 +150,7 @@ test('more lines, hover cards and links work in a comparison', async ({ insight:
   await changes(i, 'Two revisions');
   await i.openFile('retry.test.ts');
   const before = await p.locator('[data-line]').count();
-  await p.getByRole('button', { name: /^Show (more lines|lines)/ }).first().click();
+  await i.file().getByRole('button', { name: /^Show (more lines|lines)/ }).first().click();
   await expect.poll(() => p.locator('[data-line]').count()).toBeGreaterThan(before);
   await i.openFile('limits.ts');
   await p.waitForTimeout(400); // Colors arrive a moment after the code.
@@ -224,7 +227,7 @@ test.describe('with a slow client', () => {
     await expect(p.getByRole('status').filter({ hasText: /^Loading$/ })).toHaveCount(0);
     await shot(i, 'slow-inbox-done');
     await i.openPull(RETRY);
-    await expect(p.locator('main [data-bones]').first()).toBeVisible();
+    await expect(p.locator('main [data-bones]:visible').first()).toBeVisible();
     await shot(i, 'slow-review');
     const parts = ['header', 'aside:first-of-type', 'main', 'aside:last-of-type'];
     const before = await places(i, parts);
@@ -232,12 +235,11 @@ test.describe('with a slow client', () => {
     expect(await places(i, parts)).toEqual(before);
     await shot(i, 'slow-review-done');
     await changes(i, 'Two revisions');
-    await expect(p.locator('main [data-bones]').first()).toBeVisible();
+    await expect(p.locator('main [data-bones]:visible').first()).toBeVisible();
     await shot(i, 'slow-compare');
     await expect(p.locator('diffs-container').first()).toBeVisible({ timeout: 20_000 });
-    await i.menu('Back');
-    await i.row(RETRY).getByRole('button', { name: 'Ready' }).click();
-    await expect(p.locator('main ~ div [data-bones]').first()).toBeVisible();
+    await i.tab('Walkthrough').click();
+    await expect(p.locator('[data-bones]:visible').first()).toBeVisible();
     await shot(i, 'slow-walkthrough');
     await expect(p.locator('diffs-container').first()).toBeVisible({ timeout: 20_000 });
   });

@@ -419,7 +419,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
       e.preventDefault();
       hover.hide();
       const at = cursor ? nextLine(cursor.at, by) : diff.current?.top() ?? nextLine(null, 1);
-      if (at) { setCursor({ at: { path: at.path, side: at.side, line: at.line }, word: -1 }); keepVisible(diff.current, at, pane.current); }
+      if (at) { top.pin(at.path); setCursor({ at: { path: at.path, side: at.side, line: at.line }, word: -1 }); keepVisible(diff.current, at, pane.current); }
     } else if (page) {
       e.preventDefault();
       const el = diff.current?.scroller();

@@ -47,6 +47,9 @@ export function useFind({ files, patchOf, linesFor, reading, go }: {
     const i = last(found.starts, n);
     return i < 0 ? undefined : matchesIn(found.paths[i]!).get(n - found.starts[i]!);
   }, [found, matchesIn]);
+  // Two quick presses can come before React has drawn the first.
+  const place = useRef(0);
+  const move = (n: number) => { place.current = n; setAt(n); };
   const now = Math.min(at, Math.max(0, found.total - 1));
   const current = useMemo(() => (found.total ? get(now) : undefined), [found, get, now]);
 
@@ -63,15 +66,15 @@ export function useFind({ files, patchOf, linesFor, reading, go }: {
       if (i >= 0) n = found.starts[i]! + (found.paths[i] === start.path ? matchesIn(start.path).from(lineAt(linesFor(start.path), start)) : 0);
       if (n >= found.total) n = 0;
     }
-    setAt(n);
+    move(n);
     const m = get(n);
     if (m) { from.current = m; go(m); }
   }, [on, exact]);
   const next = (by: 1 | -1) => {
     if (!open) return show();
     if (!found.total) return;
-    const n = (now + by + found.total) % found.total;
-    setAt(n);
+    const n = (Math.min(place.current, found.total - 1) + by + found.total) % found.total;
+    move(n);
     const m = get(n);
     if (m) { from.current = m; go(m); }
   };

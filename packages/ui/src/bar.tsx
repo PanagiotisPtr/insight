@@ -42,7 +42,7 @@ export function PullBar({ nav, id, tab, detail, note, actions, children }: { nav
   return (
     <>
       <Bar nav={nav} path={[pull ? { label: pull.title, note: `${pull.repo} #${pull.number}` } : { label: '' }]}>{actions}</Bar>
-      <div className={css.tools}>
+      <div className={css.tools} role="region" aria-label="Pull request">
         <div className={css.tabs} role="tablist" aria-label="Pull request">
           <button type="button" role="tab" aria-selected={tab === 'review'} onClick={() => { if (tab !== 'review') nav.open(id); }}>Review</button>
           <button type="button" role="tab" aria-selected={tab === 'walkthrough'} title={walk === 'busy' ? 'Being written now' : walk === 'ready' ? undefined : 'There is none yet. You can have it written.'} onClick={() => { if (tab !== 'walkthrough') nav.go({ at: 'walkthrough', id }); }}>Walkthrough{walk === 'busy' && <Spinner size={12} />}</button>

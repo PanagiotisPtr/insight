@@ -100,8 +100,15 @@ export class Insight {
     return this.file().locator(side === 'new' ? `[data-line="${n}"]:not([data-line-type="change-deletion"])` : `[data-line="${n}"][data-line-type="change-deletion"]`).first();
   }
   number(n: number): Locator { return this.file().locator(`[data-column-number="${n}"]:not([data-line-type="change-deletion"])`).first(); }
-  async comment(n: number, text: string) {
+  /** Clear of the header that sticks above it, where a person would have it too. */
+  async pressNumber(n: number) {
+    await this.number(n).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    // The code does not listen to the pointer while it scrolls, and just after.
+    await this.page.waitForTimeout(250);
     await this.number(n).click();
+  }
+  async comment(n: number, text: string) {
+    await this.pressNumber(n);
     await this.page.getByLabel('Comment on this line').and(this.page.locator('textarea')).fill(text);
     await this.page.keyboard.press('Meta+Enter');
     await expect(this.page.getByRole('article', { name: 'Your draft' }).filter({ hasText: text })).toBeVisible();
@@ -125,6 +132,12 @@ export class Insight {
   /** Picks from the menu in the header of a file. */
   async more(name: string, what: string) { await this.file(name).getByRole('button', { name: /^More for/ }).click(); await this.page.getByRole('menuitem', { name: what }).click(); }
   async comments(name: 'All comments' | 'Unresolved' | 'No comments') { await this.button(/^Comments: /).click(); await this.page.getByRole('menuitemradio', { name }).click(); }
+  /** An accepted review goes back to the dashboard. This opens the pull request again, and maybe a file in it. */
+  async sent(title: string, file?: string, timeout = 5000) {
+    await expect(this.page.getByRole('table')).toBeVisible({ timeout });
+    await this.menu('Waiting for Author');
+    await this.openPull(title, file);
+  }
   async submit(o: { approve?: boolean; summary?: string } = {}) {
     if (o.approve) await this.button('Approve', { exact: true }).click();
     await this.button(/^Submit review/).click();

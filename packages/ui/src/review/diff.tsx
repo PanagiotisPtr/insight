@@ -144,7 +144,7 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
   }, [rendered]);
   useImperativeHandle(ref, () => ({
     reveal(at, how = 'smooth') {
-      top.loose();
+      top.pin(at.path);
       view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'center', behavior: how === 'smooth' ? 'smooth-auto' : 'instant' });
     },
     showFile(path) {

@@ -118,12 +118,6 @@ test('comment, reply, resolve, accept, suggest, approve and submit', async ({ in
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'after the log line' })).toBeVisible();
 });
 
-/** An accepted review goes back to the dashboard. This opens the pull request again. */
-const sent = async (i: Insight, timeout = 5000) => {
-  await expect(i.page.getByRole('table')).toBeVisible({ timeout });
-  await i.menu('Waiting for Author');
-  await i.openPull(RETRY, 'retry.ts');
-};
 test('a rejected review keeps every draft and can be sent again', async ({ insight: i }) => {
   await i.openPull(RETRY, 'retry.ts');
   await i.comment(17, 'First');
@@ -134,7 +128,7 @@ test('a rejected review keeps every draft and can be sent again', async ({ insig
   await expect(drafts(i)).toHaveCount(2);
   await panel.getByRole('button', { name: 'Submit again' }).click();
   await expect(panel).toHaveCount(0);
-  await sent(i);
+  await i.sent(RETRY, 'retry.ts');
   await expect(drafts(i)).toHaveCount(0);
   expect((await i.do('look')).received).toMatchObject({ summary: 'Please look.' });
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'First' })).toHaveCount(1);
@@ -150,7 +144,7 @@ test('a partly posted review keeps only what failed', async ({ insight: i }) => 
   await expect(drafts(i)).toHaveCount(1);
   await expect(drafts(i)).toContainText('did not accept this comment');
   await panel.getByRole('button', { name: 'Submit again' }).click();
-  await sent(i);
+  await i.sent(RETRY, 'retry.ts');
   await expect(drafts(i)).toHaveCount(0);
   for (const t of ['First', 'Second']) await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: t })).toHaveCount(1);
 });
@@ -160,7 +154,7 @@ test('a lost answer is looked up, never posted twice', async ({ insight: i }) =>
   await i.comment(17, 'Only once');
   await i.do('failNext', 'lose');
   await i.submit();
-  await sent(i, 15_000);
+  await i.sent(RETRY, 'retry.ts', 15_000);
   await expect(drafts(i)).toHaveCount(0);
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'Only once' })).toHaveCount(1);
 });
@@ -277,13 +271,13 @@ test('the diff works by keyboard alone', async ({ insight: i }) => {
 
 test('unfinished text survives leaving and a crash of the client', async ({ insight: i }) => {
   await i.openPull(RETRY, 'retry.ts');
-  await i.number(17).click();
+  await i.pressNumber(17);
   await expect(i.page.locator('textarea[aria-label="Comment on this line"]')).toBeFocused();
   await i.page.keyboard.type('Half a thought');
   await i.do('crash').catch(() => {});
   await i.menu('Back');
   await i.openPull(RETRY, 'retry.ts');
-  await i.number(17).click();
+  await i.pressNumber(17);
   await expect(i.page.locator('textarea[aria-label="Comment on this line"]')).toHaveValue('Half a thought');
   await i.do('look');
 });

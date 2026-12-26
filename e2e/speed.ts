@@ -56,7 +56,7 @@ test('every budget', async () => {
     return timed('click', done, () => page().mouse.click(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2));
   };
   const setup = async () => {
-    await i.app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) { w.setAlwaysOnTop(true); w.moveTop(); } });
+    await i.app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) { if (w.isVisible()) { w.setAlwaysOnTop(true); w.moveTop(); } } });
     await page().evaluate(install);
     const cdp = await page().context().newCDPSession(page());
     return async (rate: number) => { slow = rate; await cdp.send('Emulation.setCPUThrottlingRate', { rate }); };
@@ -146,7 +146,7 @@ test('every budget', async () => {
       await i.openPull(RETRY, 'retry.ts');
       for (let n = 0; n < 20; n++) t.push(await key('v', `document.querySelector('input[aria-label="Viewed retry.ts"]').checked===${n % 2 === 0}`));
       take('Mark a file viewed', 100);
-      for (let n = 0; n < 20; n++) t.push(await key(n % 2 ? '[' : ']', `document.querySelector('main [role=region]').getAttribute('aria-label').includes(${JSON.stringify(n % 2 ? 'delivery/retry.ts' : 'delivery/worker.ts')})&&!!window.code()&&[...document.querySelectorAll('diffs-container')].some(h=>h.shadowRoot.textContent.includes(${JSON.stringify(n % 2 ? 'nextDelay' : 'isPermanent')}))`));
+      for (let n = 0; n < 20; n++) t.push(await key(n % 2 ? '[' : ']', `document.querySelector('nav[aria-label="Changed files"] [aria-current=true]')?.title===${JSON.stringify(n % 2 ? 'src/delivery/retry.ts' : 'src/delivery/worker.ts')}&&!!window.code()&&[...document.querySelectorAll('diffs-container')].some(h=>h.shadowRoot.textContent.includes(${JSON.stringify(n % 2 ? 'nextDelay' : 'isPermanent')}))`));
       take('Go to the next file', 100);
       for (let n = 0; n < 12; n++) {
         const to = n % 2 ? 'Unified' : 'Split';
@@ -182,7 +182,7 @@ test('every budget', async () => {
       take('Open a comment box', 100);
       await i.find('');
       for (const q of ['delivery', 'attempt', 'const']) { await page().getByRole('textbox', { name: 'Find' }).fill(''); let typed = ''; for (const c of q) { typed += c; t.push(await key(c, `document.querySelector('input[aria-label=Find]').value===${JSON.stringify(typed)}&&/ of |No match/.test(document.querySelector('[role=search] [role=status]').textContent)`)); } }
-      take('Find in a file while typing', 100);
+      take('Find while typing', 100);
       await page().keyboard.press('Escape');
 
       // ---- Changes from the client ----
@@ -231,17 +231,13 @@ test('every budget', async () => {
         if (n < 9) { await i.menu('Back'); await expect(i.row(HUGE)).toBeVisible(); await page().waitForTimeout(100); }
       }
       take('Open the 100,000-line pull request', 500);
-      for (let n = 0; n < 40; n++) { const now = await page().evaluate(() => document.querySelector('main [role=region]')!.getAttribute('aria-label')); t.push(await key(n % 2 ? '[' : ']', `document.querySelector('main [role=region]').getAttribute('aria-label')!==${JSON.stringify(now)}&&!!window.code()`)); await page().waitForTimeout(80); }
+      for (let n = 0; n < 40; n++) { const now = await page().evaluate(() => document.querySelector<HTMLElement>('nav[aria-label="Changed files"] [aria-current=true]')?.title); t.push(await key(n % 2 ? '[' : ']', `document.querySelector('nav[aria-label="Changed files"] [aria-current=true]')?.title!==${JSON.stringify(now)}&&!!window.code()`)); await page().waitForTimeout(80); }
       take('Large: go to the next file', 100);
       for (let n = 0; n < 40; n++) t.push(await key('v', `/${n % 2 ? '0' : '1'} of 3,?000 viewed/.test(document.body.textContent)`));
       take('Large: mark a file viewed', 100);
       await i.find('');
-      for (const all of [false, true]) {
-        if (all) await i.button('All files').click();
-        for (const q of ['region', 'row 12', 'table', 'export const', 'string', 'eu-west']) { await page().getByRole('textbox', { name: 'Find' }).fill(''); await page().waitForTimeout(200); let typed = ''; for (const c of q) { typed += c; t.push(await key(c, `document.querySelector('input[aria-label=Find]').value===${JSON.stringify(typed)}&&/ of |No match|in other/.test(document.querySelector('[role=search] [role=status]').textContent)`)); } }
-        take(all ? 'Large: find in all files while typing' : 'Large: find in the long file while typing', 100);
-      }
-      await i.button('This file').click();
+        for (const q of ['region', 'row 12', 'table', 'export const', 'string', 'eu-west']) { await page().getByRole('textbox', { name: 'Find' }).fill(''); await page().waitForTimeout(200); let typed = ''; for (const c of q) { typed += c; t.push(await key(c, `document.querySelector('input[aria-label=Find]').value===${JSON.stringify(typed)}&&/ of |No match/.test(document.querySelector('[role=search] [role=status]').textContent)`)); } }
+      take('Large: find in all files while typing', 100);
       await page().keyboard.press('Escape');
       await inbox();
     }
