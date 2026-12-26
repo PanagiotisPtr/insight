@@ -251,6 +251,19 @@ test('the comments menu, thread list and activity', async ({ insight: i }) => {
   await expect(i.line(15)).toBeInViewport();
 });
 
+test('a press still counts when the code moves a little during it', async ({ insight: i }) => {
+  await i.openPull(RETRY, 'retry.ts');
+  await i.number(27).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await i.page.waitForTimeout(400);
+  const box = (await i.number(27).boundingBox())!;
+  await i.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await i.page.mouse.down();
+  await i.page.getByRole('region', { name: /^Changes in/ }).evaluate((el) => { el.querySelector('div')!.scrollTop += 2; });
+  await i.page.waitForTimeout(60);
+  await i.page.mouse.up();
+  await expect(i.page.getByLabel('Comment on this line').and(i.page.locator('textarea'))).toBeVisible();
+});
+
 test('the diff works by keyboard alone', async ({ insight: i }) => {
   await i.openPull(RETRY, 'retry.ts');
   await i.page.getByRole('region', { name: /^Changes in/ }).focus();
