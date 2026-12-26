@@ -107,3 +107,53 @@ The rules and exit criteria are in `plan.md`. This is the suggested design. Chan
 - The mock client streams in pieces of uneven size with a visible thinking phase and statuses. Demo Controls gets "Think longer", "Pause halfway" and "Fail halfway".
 
 **Watch out for:** drafts and threads on lines that exist in only one of the two revisions, a revision that arrives while a comparison or summary is open, files renamed between revisions, very large comparisons, force pushes that remove a revision, and a pull request with a single revision, where the menu has nothing to compare.
+
+## Milestone 11: polish round after the first real use
+
+Panagiotis used the app and wrote this on December 26:
+
+> 1. on the review page I expect to see all files the one below another, I shouldn't have to click on each file I should be able to just scroll
+> 2. Search on the same page should also be across all files
+> 3. On "Submit Review" I should be redirected back to the main view
+> 4. empty state page looks very empty and weird. Just make it a normal table and keep it empty
+> 5. I want shortcuts that make sense to go back to the dashboard or go back in general, maybe cmd+back_arrow
+> 6. There shouldn't be 4 status for PRs. There are 3: 1\ "Needs you review", 2\ "Waiting for author", 3\ "Merged". If the user's review has been submitted on the latest revision then it automatically goes to "Waiting for author". If it gets the rest of approvals and gets merged it goes to "Merged". Regardless of wether or not a PR has been approved, a new Revision moves the PR back to "Needs your review" - I hope this makes sense
+> 7. For revisions, it's not good. I expect the dropdown to be options, Revision 1, Revision 2, etc. I may want to see a specific revision with everything as it was then, not just the diff between revision.
+> 8. By the way, I found why navigation is bad. Is because it goes back and forth when I click the back arrow. Like Walkthrough -> Review and then back goes to Walkthrough whereas normally if I open a review back gets me to dashboard. I want consistent good navigation with navbars/breadcrumbs.
+> 9. Tables should be sortable, the tables you use on the dashboard are honestly very bad.
+> 10. Every border should be resizable. Not just columns in tables but also the side bar (with Open Review / Walkthrough)
+> 11. On the settings page the side panel is not rendered properly at the end
+> 12. At the "Client" settings there's no margin at the bottom and looks terrible
+> 13. dropdowns Left/Right have no margin at the arrow and look bad.
+> 14. Build you own completely missing from the settings idk what this is supposed to be.
+>
+> I expect a beautiful CX/UX experience at the level of Vercel / Linear please fix everything and anything else you notice. Your goal to build an extremely polished product
+
+Where this differs from an older section, an older design or a mockup, this wins.
+
+### Decisions
+
+**Places.** The app has a dashboard, and two things below it: a pull request and settings. A pull request has two tabs, Review and Walkthrough. Changing tabs is not a step. Back always goes one level up, so from a pull request to the dashboard as you left it, and never to the other tab. The bar at the top says where you are: `Needs your review / Retry webhook deliveries with backoff`, and every part of it is a link. ⌘← and ⌘[ go back, and so does the side button of a mouse. ⌘← keeps its normal meaning in a text field. ⌘1 to ⌘3 open the three lists.
+
+**Three statuses,** worked out and never set by hand:
+
+| Status | When |
+| --- | --- |
+| Needs your review | You or your team are asked to review, or you reviewed an earlier revision |
+| Waiting for author | You submitted a review on the newest revision, whatever it said |
+| Merged | It is merged, and you were part of it |
+
+A new revision moves it back to Needs your review, also when you had approved. "Mentions and replies", "Done" and "Mark as done" are gone. A mention or a reply shows as the reason in the table and as a notification. A pull request where you are only mentioned counts as needing you until you answer. One that is closed without merging leaves the lists, and search still finds it.
+
+**Tables.** One line per pull request, a header you can click to sort and borders you can drag. An empty list is the same table with no rows and one quiet line of text.
+
+**Review.** All files in one scroll, with the file's name staying at the top while you read it. The tree follows what is on screen, and a click scrolls there.
+
+**Revisions.** The menu lists Revision 3, Revision 2 and Revision 1. Picking one shows the pull request as it was then. Comparing two is a second choice in the same menu.
+
+**Sizes.** Every border between two areas can be dragged, with `Resizer` in `packages/ui/src/resize.tsx`. Sizes stay after a restart, and a double-click resets one.
+
+### Tests
+
+Panagiotis asked for fewer test runs, and test windows on their screen are in the way. On the Mac, run unit tests freely, and run anything with a window hidden. The full on-screen suite runs in the cloud, off screen.
+

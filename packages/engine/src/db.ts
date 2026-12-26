@@ -79,6 +79,10 @@ export const MIGRATIONS = [
   -- Rows from before know nothing about revisions, so ask for everything once more and sort it again.
   DELETE FROM meta WHERE key = 'cursor';
   INSERT INTO meta SELECT 'sort_again', '1' WHERE EXISTS (SELECT 1 FROM pulls);
+  `,  `
+  -- A pull request is in one of three places: needs your review, waiting for author or merged. Nobody marks it done by hand any more.
+  UPDATE inbox SET done = NULL;
+  INSERT OR REPLACE INTO meta SELECT 'sort_again', '1' WHERE EXISTS (SELECT 1 FROM pulls);
   `,
 ];
 

@@ -1,0 +1,14 @@
+/* A thin line with a wide grip around it. The line lights up a moment after the pointer arrives, so that passing over it does nothing. */
+.grip { position: absolute; z-index: 20; touch-action: none; outline: 0; -webkit-app-region: no-drag; }
+.grip[data-edge='left'], .grip[data-edge='right'] { top: 0; bottom: 0; width: 9px; cursor: col-resize; }
+.grip[data-edge='left'] { left: -5px; } .grip[data-edge='right'] { right: -5px; }
+.grip[data-edge='top'] { left: 0; right: 0; top: -5px; height: 9px; cursor: row-resize; }
+.grip::after { content: ''; position: absolute; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.grip[data-edge='left']::after, .grip[data-edge='right']::after { top: 0; bottom: 0; left: 4px; width: 1px; }
+.grip[data-edge='top']::after { left: 0; right: 0; top: 4px; height: 1px; }
+.grip:hover::after { opacity: .8; transition-delay: .12s; }
+.grip:active::after, .grip:focus-visible::after { opacity: 1; transition-delay: 0s; }
+:global(:root[data-sizing='col']) { cursor: col-resize; } :global(:root[data-sizing='row']) { cursor: row-resize; }
+/* Nothing else reacts to the pointer during a drag. */
+:global(:root[data-sizing]) * { cursor: inherit !important; } :global(:root[data-sizing]) :global([data-row]) { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .grip::after { transition: none; } }
