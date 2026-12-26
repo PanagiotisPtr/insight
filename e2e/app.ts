@@ -89,13 +89,17 @@ export class Insight {
   async openFile(name: string) {
     await this.button(name, { exact: true }).click();
     await expect(this.button(name, { exact: true })).toHaveAttribute('aria-current', 'true');
-    await expect(this.page.locator('diffs-container')).toBeVisible();
+    this.at = name;
+    await expect(this.file()).toBeVisible();
   }
+  /** The file that lines are looked for in: the one opened last. */
+  at = '';
+  file(name = this.at): Locator { return this.page.locator('diffs-container').filter({ has: this.page.locator(name ? `[data-file$="/${name}"], [data-file="${name}"]` : '[data-file]') }).first(); }
   /** One line of code. */
   line(n: number, side: 'new' | 'old' = 'new'): Locator {
-    return this.page.locator(side === 'new' ? `[data-line="${n}"]:not([data-line-type="change-deletion"])` : `[data-line="${n}"][data-line-type="change-deletion"]`).first();
+    return this.file().locator(side === 'new' ? `[data-line="${n}"]:not([data-line-type="change-deletion"])` : `[data-line="${n}"][data-line-type="change-deletion"]`).first();
   }
-  number(n: number): Locator { return this.page.locator(`[data-column-number="${n}"]:not([data-line-type="change-deletion"])`).first(); }
+  number(n: number): Locator { return this.file().locator(`[data-column-number="${n}"]:not([data-line-type="change-deletion"])`).first(); }
   async comment(n: number, text: string) {
     await this.number(n).click();
     await this.page.getByLabel('Comment on this line').and(this.page.locator('textarea')).fill(text);
@@ -117,7 +121,9 @@ export class Insight {
       throw new Error(`No ${word} on that line`);
     }, word);
   }
-  async view(name: 'Unified' | 'Split' | 'Suggest edit') { await this.button(/^View: /).click(); await this.page.getByRole('menuitemradio', { name }).click(); }
+  async view(name: 'Unified' | 'Split') { await this.button(/^View: /).click(); await this.page.getByRole('menuitemradio', { name }).click(); }
+  /** Picks from the menu in the header of a file. */
+  async more(name: string, what: string) { await this.file(name).getByRole('button', { name: /^More for/ }).click(); await this.page.getByRole('menuitem', { name: what }).click(); }
   async comments(name: 'All comments' | 'Unresolved' | 'No comments') { await this.button(/^Comments: /).click(); await this.page.getByRole('menuitemradio', { name }).click(); }
   async submit(o: { approve?: boolean; summary?: string } = {}) {
     if (o.approve) await this.button('Approve', { exact: true }).click();

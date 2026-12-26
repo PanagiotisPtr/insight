@@ -18,7 +18,7 @@
 .tabs { display: flex; flex: none; padding: 0 8px; border-bottom: 1px solid var(--line); } .tabs button { flex: 1 1 auto; height: 40px; padding: 0 8px; text-align: center; font-weight: 500; color: var(--mid); } .tabs button:hover { color: var(--ink); } .tabs button[aria-pressed='true'] { color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); } .bottom .tabs button { flex: 0 0 auto; padding: 0 14px; }
 
 .tree { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.treeTop { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px 5px 18px; color: var(--mid); } .treeTop button, .mini { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 7px; border-radius: 6px; color: var(--mid); } .treeTop button:hover, .mini:hover { background: var(--line); color: var(--ink); }
+.treeTop { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px 5px 18px; color: var(--mid); } .treeTop > div { display: flex; margin-right: -3px; } .treeTop button, .mini { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 7px; border-radius: 6px; color: var(--mid); } .treeTop button:hover, .mini:hover { background: var(--line); color: var(--ink); }
 .treeList { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 4px; }
 .node { position: absolute; left: 0; right: 0; top: 0; height: 28px; display: flex; align-items: center; border-radius: 6px; } .node:hover { background: var(--soft); } .node[data-on='true'] { background: var(--line); }
 .node > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 6px; font-weight: 500; border-radius: 6px; } .node > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .node > button > svg:nth-child(2) { color: var(--mid); }
@@ -27,21 +27,20 @@
 .badge { flex: none; min-width: 18px; padding: 0 4px; border-radius: 4px; text-align: center; font-size: 11.5px; font-weight: 500; line-height: 16px; background: var(--hl); color: var(--hlink); } .badge[data-kind='matches'] { background: var(--bluesoft); color: var(--accent); }
 
 .diff { flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); overflow: clip; }
-.bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 41px; padding: 0 12px 0 18px; border-bottom: 1px solid var(--soft); } .path { flex: 1; font: 500 12.5px var(--mono); } .barEnd { flex: none; display: flex; align-items: center; gap: 10px; }
-.size { font: 500 12px var(--mono); } .size b { font-weight: 500; color: var(--addink); } .size i { font-style: normal; color: var(--delink); }
+/* Only narrow windows need this: the panels are drawers there. */
+.bar { flex: none; display: none; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border-bottom: 1px solid var(--soft); }
+.over { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tgl { align-items: center; gap: 7px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); font-weight: 500; } .tgl:hover { background: var(--line); }
-.find { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 44px; padding: 6px 12px 6px 18px; border-bottom: 1px solid var(--soft); background: var(--panel); }
-.findBox { flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 10px; border: 1px solid var(--accent); border-radius: 7px; background: var(--ground); color: var(--mid); } .findBox input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 400 13px var(--mono); } .findBox button { height: 24px; padding: 0 6px; border-radius: 5px; font-size: 12.5px; font-weight: 500; } .findBox button[aria-pressed='true'] { background: var(--bluesoft); color: var(--accent); }
-.found { min-width: 62px; text-align: right; color: var(--mid); font-variant-numeric: tabular-nums; white-space: nowrap; } .arrow { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; } .arrow:hover, .doneBtn:hover { background: var(--line); } .find [role='group'] button { padding: 0 9px; font-size: 12.5px; } .doneBtn { height: 28px; padding: 0 8px; border-radius: 6px; color: var(--mid); font-weight: 500; }
-.newsBar { flex: none; display: flex; border-bottom: 1px solid var(--soft); background: var(--bluesoft); }
-.news { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 6px 18px; } .news + .news { flex: none; padding-left: 0; } .news b { font-weight: 600; } .news > span:last-child { flex: none; color: var(--accent); font-weight: 500; } .news:hover > span:last-child { text-decoration: underline; }
-.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; } .pane:focus-visible { outline-offset: -2px; } .outside { flex: 0 1 auto; max-height: 45%; overflow-y: auto; border-bottom: 1px solid var(--soft); padding-bottom: 4px; }
-/* Even a short file can scroll as far as the bar is high. */
-.code::after { content: ''; display: block; height: var(--room, 0); }
-.code { flex: 1; min-height: 0; overflow: auto; outline: 0; } .plain { padding: 24px 18px; color: var(--mid); }
+.find { position: absolute; z-index: 20; top: 48px; right: 18px; display: flex; align-items: center; gap: 2px; width: min(400px, calc(100% - 24px)); height: 40px; padding: 0 6px 0 12px; border-radius: 9px; background: var(--raise); box-shadow: var(--pop); color: var(--mid); animation: drop .12s ease-out; } .find > svg { margin-right: 8px; }
+.find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: 400 13px var(--mono); }
+.find button { flex: none; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 6px; font-size: 12.5px; font-weight: 500; } .find button:hover:not(:disabled) { background: var(--line); color: var(--ink); } .find button:disabled { opacity: .4; } .find .case[aria-pressed='true'] { background: var(--bluesoft); color: var(--accent); } .find i { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.found { padding: 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.newsBar { position: absolute; z-index: 19; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; max-width: calc(100% - 24px); border-radius: 10px; background: var(--raise); box-shadow: var(--pop); white-space: nowrap; animation: rise .18s cubic-bezier(.2, .8, .2, 1); }
+.news { min-width: 0; display: flex; align-items: center; gap: 14px; height: 38px; padding: 0 14px; border-radius: 10px; } .news + .news { flex: none; border-left: 1px solid var(--line); border-radius: 0 10px 10px 0; } .news b { font-weight: 600; } .news > span:first-child:not(:last-child) { overflow: hidden; text-overflow: ellipsis; } .news > span:last-child { flex: none; color: var(--accent); font-weight: 500; } .news:hover > span:last-child { text-decoration: underline; }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } } @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; } .pane:focus-visible { outline-offset: -2px; }
+.code { flex: 1; min-height: 0; overflow: auto; outline: 0; }
 .plus { display: grid; place-items: center; width: 18px; height: 18px; margin-top: calc((var(--lh) - 18px) / 2); border-radius: 4px; background: var(--accent); color: var(--onink); }
-.suggest { flex: 1; min-height: 0; display: flex; flex-direction: column; } .editor { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: auto; padding: 12px 0; font: 400 var(--code)/var(--lh) var(--mono); } .editor > div { flex: none; width: 56px; padding-right: 14px; text-align: right; white-space: pre; color: var(--mid); } .editor textarea { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; resize: none; background: transparent; font: inherit; overflow-y: hidden; white-space: pre; tab-size: 4; }
-.editFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--soft); } .editFoot span { flex: 1 1 200px; color: var(--mid); }
 
 .compare { flex: none; border-bottom: 1px solid var(--soft); background: var(--panel); } .compareTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 44px; padding: 6px 12px 6px 18px; }
 .pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--mid); } .pick.pick { height: 28px; padding: 0 9px; color: var(--ink); } .compareEnd { display: flex; gap: 8px; } .compareEnd button { height: 28px; }
@@ -51,7 +50,7 @@
 @keyframes fade { from { opacity: 0; } }
 @media (max-width: 1280px) { .tight .lbl { display: none; } .tight.tight { width: 32px; padding: 0; } }
 @media (max-width: 1100px) {
-  .forRight { display: flex; } .scrim { display: block; position: absolute; inset: 0; z-index: 44; background: rgba(0, 0, 0, .55); cursor: default; animation: fade .2s; }
+  .bar, .forRight { display: flex; } .scrim { display: block; position: absolute; inset: 0; z-index: 44; background: rgba(0, 0, 0, .55); cursor: default; animation: fade .2s; }
   .right { position: absolute; right: 0; top: 0; bottom: 0; z-index: 45; width: min(372px, 90%); transform: translateX(102%); visibility: hidden; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility .26s; }
   .in.in { transform: none; visibility: visible; }
 }
@@ -60,8 +59,8 @@
   .left, .left:has(> .tabs) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 45; width: min(264px, 80%); transform: translateX(-102%); visibility: hidden; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility .26s; }
 }
 @media (max-width: 560px) {
-  .app { padding-bottom: 57px; } .lbl.lbl, .mini kbd { display: none; }
+  .app { padding-bottom: 57px; } .lbl.lbl { display: none; }
   .decide { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 12px; border-top: 1px solid var(--soft); background: var(--panel); } .decide > button { flex: 1; } .submit { top: auto; bottom: 62px; right: 12px; width: calc(100vw - 24px); max-width: none; }
   .dd { width: 34px; padding: 0 !important; }
 }
-@media (prefers-reduced-motion: reduce) { .left, .right { transition: none !important; } .scrim { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .left, .right { transition: none !important; } .scrim, .find, .newsBar { animation: none !important; } }

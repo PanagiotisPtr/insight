@@ -4,21 +4,21 @@ import type { Patches } from '../data.ts';
 
 /** What is on screen. It only changes when the reader does something, never because an update came in. */
 export type View = { detail: PullDetail; patches: Patches; patchOf: Map<string, string | null> };
-export type News = { who: string; what: string; action: string; push: boolean; first: { side: 'old' | 'new'; line: number } | null };
-type Base = { path: string | null; detail: PullDetail; patches: Patches; patchOf: View['patchOf']; submission: string };
+export type News = { who: string; what: string; action: string; push: boolean; first: { path: string; side: 'old' | 'new'; line: number } | null };
+type Base = { detail: PullDetail; patches: Patches; patchOf: View['patchOf']; submission: string };
 
 const noteKey = (a: SourceAnnotation) => `${a.source}\n${a.id}\n${a.revision}`;
 const talk = (t: Thread) => `${t.resolved} ${t.line} ${t.comments.map((c) => `${c.id} ${c.body}`).join('\n')}`;
 const sent = (d: PullDetail) => `${d.submission?.id} ${d.submission?.state}`;
 
-export function useHeld(detail: PullDetail | undefined, patches: Patches | undefined, path: string | null, settings: Settings, names: (source: string) => string) {
+export function useHeld(detail: PullDetail | undefined, patches: Patches | undefined, onScreen: (path: string) => boolean, settings: Settings, names: (source: string) => string) {
   const [base, setBase] = useState<Base | null>(null);
   const ready = detail?.files && patches && patches.revision === detail.pull.revision;
-  const take = (): Base => ({ path, detail: detail!, patches: patches!, submission: sent(detail!), patchOf: base?.patches === patches ? base!.patchOf : new Map(patches!.files.map((f) => [f.path, f.patch])) });
+  const take = (): Base => ({ detail: detail!, patches: patches!, submission: sent(detail!), patchOf: base?.patches === patches ? base!.patchOf : new Map(patches!.files.map((f) => [f.path, f.patch])) });
 
   let now = base;
-  // Another file, or your own review: nothing you are reading can move.
-  if (ready && (!base || base.path !== path || (base.submission !== sent(detail) && base.detail.pull.revision === detail.pull.revision))) setBase(now = take());
+  // Your own review: nothing comes as a surprise.
+  if (ready && (!base || (base.submission !== sent(detail) && base.detail.pull.revision === detail.pull.revision))) setBase(now = take());
   if (!detail || !now) return { view: null, news: null, show: () => {} };
 
   const show = () => { if (ready) setBase(take()); };
@@ -32,27 +32,35 @@ export function useHeld(detail: PullDetail | undefined, patches: Patches | undef
     return { view, news, show };
   }
 
+  // What lands in a file that is not on screen moves nothing you are reading, so it is simply there.
+  const waits = new Map<string, boolean>();
+  const wait = (path: string) => { let w = waits.get(path); if (w === undefined) waits.set(path, w = onScreen(path)); return w; };
+  let quiet = false;
   const added: { who: string; kind: 'note' | 'talk'; at: News['first'] }[] = [];
   const knownNotes = new Set(now.detail.annotations.map(noteKey));
   const annotations = detail.annotations.filter((a) => {
-    if (a.path !== now.path || knownNotes.has(noteKey(a)) || settings.hiddenSources.includes(a.source)) return true;
-    added.push({ who: names(a.source), kind: 'note', at: { side: a.side, line: a.endLine } });
+    if (knownNotes.has(noteKey(a)) || settings.hiddenSources.includes(a.source)) return true;
+    if (!wait(a.path)) return quiet = true;
+    added.push({ who: names(a.source), kind: 'note', at: { path: a.path, side: a.side, line: a.endLine } });
     return false;
   });
   const knownTalk = new Map(now.detail.threads.map((t) => [t.id, t]));
   const threads = detail.threads.flatMap((t) => {
     const old = knownTalk.get(t.id);
-    if (t.path !== now.path || (old && talk(old) === talk(t))) return [t];
+    if (old && talk(old) === talk(t)) return [t];
+    if (!t.path || !wait(t.path)) { quiet = true; return [t]; }
     const last = t.comments.at(-1)!;
-    added.push({ who: old && old.comments.length === t.comments.length ? 'Someone' : last.author.name, kind: 'talk', at: t.line ? { side: t.side, line: t.line } : null });
+    added.push({ who: old && old.comments.length === t.comments.length ? 'Someone' : last.author.name, kind: 'talk', at: t.line ? { path: t.path, side: t.side, line: t.line } : null });
     return old ? [old] : [];
   });
   const view: View = { detail: { ...detail, annotations, threads }, patches: now.patches, patchOf: now.patchOf };
+  // What was let through stays, also when its file comes on screen later.
+  if (quiet) setBase({ ...now, detail: view.detail });
   if (!added.length) return { view, news: null, show };
   const who = [...new Set(added.map((a) => a.who))];
   const notes = added.every((a) => a.kind === 'note');
   const one = added.length === 1;
-  const what = who.length > 1 ? `${added.length} updates to this file`
-    : notes ? `just added ${one ? '1 annotation' : `${added.length} annotations`} to this file` : 'just commented on this file';
+  const what = who.length > 1 ? `${added.length} updates`
+    : notes ? `just added ${one ? '1 annotation' : `${added.length} annotations`}` : one ? 'just commented' : `just added ${added.length} comments`;
   return { view, news: { who: who.length > 1 ? '' : who[0]!, what, action: one ? 'Show it' : 'Show them', push: false, first: added[0]!.at } satisfies News, show };
 }

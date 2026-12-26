@@ -6,12 +6,12 @@ export type Spot = { side: Side; line: number };
 export type Match = Spot & { path: string; start: number; end: number };
 
 const kept = new Map<string, Line[]>();
-/** The lines of a patch. The last few files stay parsed. */
+/** The lines of a patch. The last few hundred files stay parsed. */
 export function linesOf(patch: string): Line[] {
   const have = kept.get(patch);
   if (have) return have;
   const lines = [...patchLines(patch)];
-  if (kept.size > 40) kept.delete(kept.keys().next().value!);
+  if (kept.size > 400) kept.delete(kept.keys().next().value!);
   kept.set(patch, lines);
   return lines;
 }
@@ -37,6 +37,16 @@ export function wholeLines(patch: string, after: string): Line[] {
   }
   fill(text.length + 1);
   return out;
+}
+
+/** The same change with every line of the file in it. */
+export function wholePatch(patch: string, after: string): string {
+  const lines = wholeLines(patch, after);
+  let removed = 0;
+  let added = 0;
+  const body = lines.map((l) => { if (l.kind === '+') added++; else if (l.kind === '-') removed++; return l.kind + l.text; }).join('\n');
+  const same = lines.length - removed - added;
+  return `@@ -${same + removed ? 1 : 0},${same + removed} +${same + added ? 1 : 0},${same + added} @@\n${body}\n`;
 }
 
 /** The old text, worked out from the new one. The old side of a comparison is not a file that anyone could send. */
@@ -159,6 +169,12 @@ function lineText(lines: Line[]) {
   }
   return t;
 }
+/** Where the last number up to `max` is in a sorted list, or -1. */
+export function last(list: ArrayLike<number>, max: number) {
+  let [lo, hi] = [-1, list.length - 1];
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (list[mid]! <= max) lo = mid; else hi = mid - 1; }
+  return lo;
+}
 /** Every place some text appears in a file, in order. Only positions are kept, since there can be a hundred thousand. */
 export class Matches {
   readonly length: number;
@@ -182,10 +198,14 @@ export class Matches {
     const at = this.at[n];
     if (at === undefined) return undefined;
     const { starts } = lineText(this.lines);
-    let [lo, hi] = [0, starts.length - 1];
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid]! <= at) lo = mid; else hi = mid - 1; }
-    const start = at - starts[lo]!;
-    return { path: this.path, ...spotOf(this.lines[lo]!), start, end: start + this.size };
+    const line = last(starts, at);
+    const start = at - starts[line]!;
+    return { path: this.path, ...spotOf(this.lines[line]!), start, end: start + this.size };
+  }
+  /** The first match on this line or after it, or the length when there is none. `line` counts the lines on screen from zero. */
+  from(line: number): number {
+    const at = lineText(this.lines).starts[line];
+    return at === undefined ? 0 : last(this.at, at - 1) + 1;
   }
 }
 /** The same search in one line, for drawing. */

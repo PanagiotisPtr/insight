@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { countIn, findInLine, hasSpot, linesOf, Matches, oldText, sameRemoved, spotOf } from '../src/review/lines.ts';
+import { countIn, findInLine, hasSpot, linesOf, Matches, oldText, sameRemoved, spotOf, wholePatch } from '../src/review/lines.ts';
 
 const patch = '@@ -1,4 +1,5 @@ function header()\n const a = 1;\n-+plus and - minus\n+İstanbul aa AAA\n+\n const b = a;\n tail a\n\\ No newline at end of file\n';
 const lines = linesOf(patch);
@@ -55,4 +55,24 @@ test('a removed line is found in another change by its place, never by a lucky m
   // The second one of a block stays the second one.
   const two = linesOf('@@ -5,4 +5,2 @@\n a\n-}\n-}\n b\n');
   expect(sameRemoved(two, two, 7)).toBe(7);
+});
+
+test('a whole file is the same change with every line around it', () => {
+  const part = '@@ -3,3 +3,4 @@\n c\n-d\n+D\n+D2\n e\n';
+  const after = 'a\nb\nc\nD\nD2\ne\nf\n';
+  const all = linesOf(wholePatch(part, after));
+  expect(all.map((l) => `${l.kind}${l.text}`)).toEqual([' a', ' b', ' c', '-d', '+D', '+D2', ' e', ' f']);
+  expect(wholePatch(part, after)).toMatch(/^@@ -1,6 \+1,7 @@\n/);
+  // Every place that was there is still the same place.
+  for (const l of linesOf(part)) expect(all.some((x) => x.old === l.old && x.new === l.new && x.text === l.text)).toBe(true);
+});
+
+test('finds the first match from a line on', () => {
+  const m = new Matches('x', lines, 'a', false);
+  const all = Array.from({ length: m.length }, (_, i) => m.get(i)!);
+  const at = (n: number) => lines.findIndex((l) => { const s = spotOf(l); return s.side === all[n]!.side && s.line === all[n]!.line; });
+  for (let line = 0; line < lines.length; line++) {
+    const want = all.findIndex((_, i) => at(i) >= line);
+    expect(m.from(line)).toBe(want < 0 ? m.length : want);
+  }
 });

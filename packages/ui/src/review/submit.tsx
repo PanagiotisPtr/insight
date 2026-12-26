@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Boot, PullDetail } from '@insight/engine';
+import type { Nav } from '../app.tsx';
 import { Button, Close, namesOf, Icon, Segments, Spinner } from '../bits.tsx';
 import { act, actNow } from '../data.ts';
 import css from './review.module.css';
@@ -7,7 +8,7 @@ import { useText } from './text.ts';
 
 export const myReview = (d: PullDetail, me: string | undefined) => d.pull.reviews.findLast((r) => r.person.id === me);
 
-export function Decide({ id, shown, detail, boot, open, setOpen }: { id: string; /** The revision on screen. */ shown: string; detail: PullDetail; boot: Boot; open: boolean; setOpen(o: boolean): void }) {
+export function Decide({ nav, id, shown, detail, boot, open, setOpen }: { nav: Nav; id: string; /** The revision on screen. */ shown: string; detail: PullDetail; boot: Boot; open: boolean; setOpen(o: boolean): void }) {
   const { review, drafts, pull, submission, approvals } = detail;
   const box = useRef<HTMLDivElement>(null);
   const me = boot.reviewer?.id;
@@ -34,7 +35,11 @@ export function Decide({ id, shown, detail, boot, open, setOpen }: { id: string;
     const was = last.current;
     last.current = submission;
     if (!submission || (was?.id === submission.id && was.state === submission.state)) return;
-    if (submission.state === 'accepted') { setSummary(''); setOpen(false); }
+    if (submission.state !== 'accepted') return;
+    setSummary('');
+    setOpen(false);
+    // This one is finished, so on to the next.
+    nav.go({ at: 'inbox' });
   }, [submission]);
 
   const n = drafts.length;

@@ -7,9 +7,9 @@ const news = (i: Insight, text: string | RegExp) => i.page.getByRole('main').get
 /** The code that is at the top of the pane, and where. */
 const top = (i: Insight) => i.page.evaluate(() => {
   const pane = document.querySelector('main [role=region]')!.getBoundingClientRect();
-  for (const l of document.querySelector('diffs-container')!.shadowRoot!.querySelectorAll('[data-line]')) {
+  for (const l of [...document.querySelectorAll('diffs-container')].flatMap((h) => [...h.shadowRoot!.querySelectorAll('[data-line]')])) {
     const r = l.getBoundingClientRect();
-    if (r.bottom > pane.top + 1) return { text: l.textContent, y: Math.round(r.top) };
+    if (r.bottom > pane.top + 41) return { text: l.textContent, y: Math.round(r.top) };
   }
   return null;
 });
@@ -18,7 +18,7 @@ test('unified, split, tree, viewed files, find and open by name', async ({ insig
   await i.openPull(RETRY, 'retry.ts');
   await expect(i.line(14)).toContainText('attempt > MAX_ATTEMPTS');
   await i.view('Split');
-  await expect(i.page.locator('[data-deletions]')).toBeVisible();
+  await expect(i.page.locator('[data-deletions]').first()).toBeVisible();
   await i.menu('Unified');
   await expect(i.page.locator('[data-deletions]')).toHaveCount(0);
 
@@ -26,28 +26,37 @@ test('unified, split, tree, viewed files, find and open by name', async ({ insig
   const seen = box();
   await seen.check();
   await expect(i.page.getByText('1 of 4 viewed')).toBeVisible();
+  // The file folds, and the next one comes up.
+  await expect(i.file('retry.ts').getByRole('button', { name: 'src/delivery/retry.ts' }).first()).toHaveAttribute('aria-expanded', 'false');
+  await expect(i.button('worker.ts', { exact: true })).toHaveAttribute('aria-current', 'true');
   await i.page.getByRole('region', { name: /^Changes in/ }).focus();
+  await i.page.keyboard.press('[');
   await i.page.keyboard.press('v');
   await expect(seen).not.toBeChecked();
   await i.page.keyboard.press('v');
+  await expect(seen).toBeChecked();
 
   await i.find('delivery');
   const count = i.page.getByRole('search').getByRole('status');
-  await expect(count).toHaveText('1 of 20');
+  const find = i.page.getByRole('textbox', { name: 'Find' });
+  const current = (file: string) => expect(i.button(file, { exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(count).toHaveText('21 of 28');
+  await i.page.keyboard.press('Shift+Enter');
+  await expect(count).toHaveText('20 of 28');
+  await expect(i.file('retry.ts').getByRole('button', { name: 'src/delivery/retry.ts' }).first()).toHaveAttribute('aria-expanded', 'true');
+  await current('retry.ts');
   await i.page.keyboard.press('Enter');
-  await expect(count).toHaveText('2 of 20');
-  await i.page.keyboard.press('Shift+Enter'); await i.page.keyboard.press('Shift+Enter');
-  await expect(count).toHaveText('20 of 20');
-  await i.button('All files').click();
-  await expect(count).toHaveText('1 of 28');
   await i.menu('Find Previous');
-  await expect(i.button('worker.ts', { exact: true })).toHaveAttribute('aria-current', 'true');
-  await expect(count).toHaveText('28 of 28');
+  await i.menu('Find Next');
+  await expect(count).toHaveText('21 of 28');
+  await expect(i.page.getByTitle('8 matches')).toBeVisible();
+  for (let n = 0; n < 8; n++) await i.page.keyboard.press('Enter');
+  await expect(count).toHaveText('1 of 28');
   await i.button('Match case').click();
   await expect(count).not.toHaveText(/of 28/);
-  await i.page.getByRole('textbox', { name: 'Find' }).fill('zzz');
+  await find.fill('zzz');
   await expect(count).toHaveText('No matches');
-  await i.page.keyboard.press('Escape');
+  await find.press('Escape');
   await expect(i.page.getByRole('search')).toHaveCount(0);
 
   await i.menu('Open File…');
@@ -81,33 +90,40 @@ test('comment, reply, resolve, accept, suggest, approve and submit', async ({ in
   expect((await i.do('look')).received, 'nothing is sent before Submit review').toBeNull();
 
   await i.openFile('worker.ts');
-  await i.view('Suggest edit');
+  await i.more('worker.ts', 'Suggest an edit');
   const edit = i.page.getByLabel('Edit src/delivery/worker.ts');
   const text = await edit.inputValue();
   await edit.fill(text.replace(/\n$/, '\n// The end.\n'));
-  await i.button('Add as draft suggestion').click();
-  await expect(i.page.getByText('Saved as a draft')).toBeVisible();
-  await i.view('Unified');
+  await i.button('Add suggestion').click();
+  await expect(edit).toHaveCount(0);
+  await expect(drafts(i).filter({ hasText: '// The end.' })).toBeInViewport();
   await expect(i.button(/^Submit review/)).toHaveText('Submit review5');
 
   await i.submit({ approve: true, summary: 'Nice work.' });
-  await expect(i.page.getByText(/You approved just now/)).toBeVisible();
-  await expect(i.page.getByRole('region', { name: 'Notifications' }).getByText('Approved')).toBeVisible();
+  // Finished, so back to the dashboard, where it now waits for its author.
+  const toast = i.page.getByRole('region', { name: 'Notifications' });
+  await expect(toast.getByText('Review submitted')).toBeVisible();
+  await expect(toast.getByText(RETRY)).toBeVisible();
+  await expect(i.page.getByRole('table', { name: 'Needs your review' })).toBeVisible();
+  await expect(i.row(RETRY)).toHaveCount(0);
   const { received } = await i.do('look');
   expect(received).toMatchObject({ decision: 'approve', summary: 'Nice work.' });
   expect(received!.items.map((x) => x.type).sort()).toEqual(['comment', 'comment', 'comment', 'reply', 'resolve']);
   const fix = received!.items.find((x) => x.type === 'comment' && x.path.endsWith('worker.ts'));
   expect(fix).toMatchObject({ suggestion: { text: expect.stringContaining('// The end.') } });
+  await i.menu('Waiting for Author');
+  await i.openPull(RETRY, 'retry.ts');
   await expect(drafts(i)).toHaveCount(0);
   await expect(i.button(/^Submit review/)).toHaveText('Submit review');
-  await i.openFile('retry.ts');
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'after the log line' })).toBeVisible();
-  await i.menu('Back');
-  await expect(i.row(RETRY)).toHaveCount(0);
-  await i.button(/^Waiting for author/).click();
-  await expect(i.row(RETRY)).toBeVisible();
 });
 
+/** An accepted review goes back to the dashboard. This opens the pull request again. */
+const sent = async (i: Insight, timeout = 5000) => {
+  await expect(i.page.getByRole('table')).toBeVisible({ timeout });
+  await i.menu('Waiting for Author');
+  await i.openPull(RETRY, 'retry.ts');
+};
 test('a rejected review keeps every draft and can be sent again', async ({ insight: i }) => {
   await i.openPull(RETRY, 'retry.ts');
   await i.comment(17, 'First');
@@ -118,6 +134,7 @@ test('a rejected review keeps every draft and can be sent again', async ({ insig
   await expect(drafts(i)).toHaveCount(2);
   await panel.getByRole('button', { name: 'Submit again' }).click();
   await expect(panel).toHaveCount(0);
+  await sent(i);
   await expect(drafts(i)).toHaveCount(0);
   expect((await i.do('look')).received).toMatchObject({ summary: 'Please look.' });
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'First' })).toHaveCount(1);
@@ -133,6 +150,7 @@ test('a partly posted review keeps only what failed', async ({ insight: i }) => 
   await expect(drafts(i)).toHaveCount(1);
   await expect(drafts(i)).toContainText('did not accept this comment');
   await panel.getByRole('button', { name: 'Submit again' }).click();
+  await sent(i);
   await expect(drafts(i)).toHaveCount(0);
   for (const t of ['First', 'Second']) await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: t })).toHaveCount(1);
 });
@@ -142,9 +160,9 @@ test('a lost answer is looked up, never posted twice', async ({ insight: i }) =>
   await i.comment(17, 'Only once');
   await i.do('failNext', 'lose');
   await i.submit();
-  await expect(drafts(i)).toHaveCount(0, { timeout: 15_000 });
+  await sent(i, 15_000);
+  await expect(drafts(i)).toHaveCount(0);
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'Only once' })).toHaveCount(1);
-  await expect(i.page.getByText(/You commented/)).toBeVisible();
 });
 
 test('signed out: reading, search and drafts work, sending waits', async ({ insight: i }) => {
@@ -201,7 +219,7 @@ test('an annotation arrives without moving the page', async ({ insight: i }) => 
   await i.page.waitForTimeout(300);
   const at = await i.line(14).evaluate((l) => l.getBoundingClientRect().top);
   await i.do('annotate');
-  await expect(news(i, 'CI just added 1 annotation to this file')).toBeVisible();
+  await expect(news(i, 'CI just added 1 annotation')).toBeVisible();
   await expect(i.page.getByRole('article', { name: 'ci annotation' })).toHaveCount(0);
   await i.page.waitForTimeout(200);
   const y = await i.line(14).evaluate((l) => l.getBoundingClientRect().top);
@@ -298,7 +316,7 @@ test('typing a long line in Suggest edit does not slide the page sideways', asyn
   await i.row(RETRY).getByRole('link').click();
   await i.button('Files', { exact: true }).click();
   await i.openFile('limits.ts');
-  await i.view('Suggest edit');
+  await i.more('limits.ts', 'Suggest an edit');
   await i.page.getByLabel('Edit src/config/limits.ts').click();
   await i.page.keyboard.press('Meta+ArrowUp');
   await i.page.keyboard.press('End');

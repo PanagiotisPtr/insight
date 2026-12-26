@@ -2,7 +2,8 @@
 export type Mark = { start: number; end: number; name: MarkName };
 export type MarkName = 'note' | 'known' | 'word' | 'match' | 'current';
 /** What to color in one line. Asked only for the lines on screen. */
-export type Marks = ((spot: { side: 'old' | 'new'; line: number }, text: string) => Mark[]) | null;
+export type LineMarks = ((spot: { side: 'old' | 'new'; line: number }, text: string) => Mark[]) | null;
+export type Marks = ((path: string) => LineMarks) | null;
 const ORDER: MarkName[] = ['known', 'note', 'word', 'match', 'current'];
 
 /** Styles inside the diff's own shadow root. */
@@ -35,15 +36,14 @@ export function spotOfLine(line: Element): { side: 'old' | 'new'; line: number }
 }
 
 /** Call after every draw. Only lines on screen exist, so this stays small. */
-export function paint(box: Element, marks: Marks) {
+export function paint(files: [Element, LineMarks][]) {
   const sets = new Map<MarkName, Range[]>(ORDER.map((n) => [n, []]));
-  if (marks) {
-    for (const root of shadows(box)) {
-      for (const line of root.querySelectorAll('[data-line]')) {
-        for (const m of marks(spotOfLine(line), (line.textContent ?? '').replace(/\n$/, ''))) {
-          const r = rangeIn(line, m.start, m.end);
-          if (r) sets.get(m.name)!.push(r);
-        }
+  for (const [host, marks] of files) {
+    if (!marks || !host.shadowRoot) continue;
+    for (const line of host.shadowRoot.querySelectorAll('[data-line]')) {
+      for (const m of marks(spotOfLine(line), (line.textContent ?? '').replace(/\n$/, ''))) {
+        const r = rangeIn(line, m.start, m.end);
+        if (r) sets.get(m.name)!.push(r);
       }
     }
   }

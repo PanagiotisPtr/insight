@@ -1,46 +1,55 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as Key, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import type { Boot, Comparison, DraftData, Fresh, PanelPlace, Suggestion } from '@insight/engine';
+import type { Boot, Comparison, DraftData, FileInfo, Fresh, PanelPlace, Suggestion } from '@insight/engine';
 import type { Nav, ReviewCommand, Target } from '../app.tsx';
 import { PullBar } from '../bar.tsx';
-import { agoIn, Button, ChoiceMenu, dialogOpen, Empty, Icon, Segments, namesOf, Spinner, typing, useClock, type Choice } from '../bits.tsx';
+import { agoIn, Button, ChoiceMenu, dialogOpen, Empty, Icon, namesOf, Spinner, typing, useClock, type Choice } from '../bits.tsx';
 import { act, actNow, useComparison, usePatches, usePull, type Pair } from '../data.ts';
 import { call } from '../engine.ts';
 import type { FileRef } from '../md.tsx';
 import { CodeBones, TreeBones, useWait } from '../skeleton.tsx';
 import { notify } from '../toasts.tsx';
 import { CompareBar, RevisionMenu } from './compare.tsx';
-import { Diff, step, type DiffHandle } from './diff.tsx';
+import { Diff, HEAD, step, type DiffHandle, type Entry, type Place } from './diff.tsx';
+import { FileHead } from './filehead.tsx';
+import files_ from './files.module.css';
+import { FindBar, useFind } from './find.tsx';
 import { useHeld } from './hold.ts';
 import { HoverPop, useHover, wordsOf } from './hover.tsx';
-import { countIn, findInLine, forgetTexts, hasSpot, linesOf, Matches, oldText, sameLine, sameRemoved, spotKey, textAt, warmTexts, wholeLines, type Line, type Match, type Spot } from './lines.ts';
+import { findInLine, hasSpot, linesOf, oldText, sameLine, sameRemoved, spotKey, textAt, wholePatch, type Line, type Spot } from './lines.ts';
 import type { Mark, Marks } from './marks.ts';
-import { dropDraft, isResolved, newDraft, NotesAt, RoomContext, type CommentDraft, type Placed, type Room } from './notes.tsx';
+import { dropDraft, newDraft, NotesAt, RoomContext, type CommentDraft, type Room } from './notes.tsx';
 import { OpenFile } from './openfile.tsx';
 import { ActivityPanel, AskPanel, ThreadsPanel } from './panels.tsx';
+import { byLine, isResolved, placeNotes } from './place.ts';
 import css from './review.module.css';
 import { Decide, myReview } from './submit.tsx';
-import { Suggest } from './suggest.tsx';
+import { forgetEdit, setBusy, Suggest, suggestionsFrom } from './suggest.tsx';
+import { Top } from './top.ts';
 import { sortFiles, Tree } from './tree.tsx';
 import { PANELS, ReviewShape, type PanelId } from './waiting.tsx';
 
-type Mode = 'unified' | 'split' | 'edit';
+type Mode = 'unified' | 'split';
 type Show = 'all' | 'unresolved' | 'none';
 type Whole = { before: string | null; after: string | null };
-type Find = { q: string; exact: boolean; all: boolean; at: number };
 const NO_LINES: Line[] = [];
+const NOTHING = { threads: [], annotations: [], drafts: [] };
 const isSuggestion = (d: { type: string }): d is CommentDraft & { suggestion: Suggestion } => { const c = d as CommentDraft; return c.type === 'comment' && !!c.suggestion && !c.origin && !c.body; };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const having = <T,>(s: Set<T>, x: T, on = true) => { if (s.has(x) === on) return s; const n = new Set(s); if (on) n.add(x); else n.delete(x); return n; };
+/** Files folded or opened by hand, for as long as the app runs. */
+const folding = new Map<string, Map<string, boolean>>();
 
 export function Review({ id, target, visit, boot, nav, run }: { id: string; target: Target | undefined; visit: number; boot: Boot; nav: Nav; run: RefObject<((c: ReviewCommand) => void) | null> }) {
   useClock();
   const latest = usePull(id);
   const patchQuery = usePatches(id);
   const { settings } = boot;
-  const [path, setPath] = useState<string | null>(target?.path ?? null);
+  const [top] = useState(() => new Top());
+  const diff = useRef<DiffHandle>(null);
   const sourceName = useCallback((s: string) => boot.sources.find((x) => x.id === s)?.name ?? s, [boot.sources]);
   const [pair, setPair] = useState<Pair | null>(null);
-  const { view, news, show: showNews } = useHeld(latest.data, patchQuery.data, path, settings, sourceName);
+  const { view, news, show: showNews } = useHeld(latest.data, patchQuery.data, (p) => diff.current?.onScreen(p) ?? false, settings, sourceName);
 
   // A force push can remove a revision that is being compared.
   const known = latest.data?.pull.revisions;
@@ -58,9 +67,6 @@ export function Review({ id, target, visit, boot, nav, run }: { id: string; targ
     const viewed = new Set(all?.flatMap((f) => (f.viewed ? [f.path] : [])));
     return sortFiles((comparison?.files ?? []).map((f) => ({ ...f, viewed: viewed.has(f.path) })));
   }, [all, pair, lost, comparison?.files]);
-  const file = files.find((f) => f.path === path) ?? null;
-  // Opens on the first file you have not seen yet.
-  useEffect(() => { if (files.length && !file) setPath((files.find((f) => !f.viewed) ?? files[0]!).path); }, [files, file]);
   useEffect(() => { if (latest.data?.row.unread) void act('seen', { id }); }, [id, latest.data?.row.unread, latest.data?.pull.updatedAt]);
 
   // Shows what is stored right away, and asks the client what is new.
@@ -80,13 +86,13 @@ export function Review({ id, target, visit, boot, nav, run }: { id: string; targ
       </div>
     );
   }
-  return <Open pair={lost ? null : pair} setPair={setPair} comparison={comparison} compareError={pair && compared.error} retryCompare={() => void compared.refetch()} id={id} target={target} visit={visit} boot={boot} nav={nav} run={run} view={view} news={news} showNews={showNews} files={files} path={file?.path ?? null} setPath={setPath} fresh={latest.data} freshPatches={patchQuery.data} />;
+  return <Open pair={lost ? null : pair} setPair={setPair} comparison={comparison} compareError={pair && compared.error} retryCompare={() => void compared.refetch()} id={id} target={target} visit={visit} boot={boot} nav={nav} run={run} view={view} news={news} showNews={showNews} files={files} top={top} diff={diff} fresh={latest.data} freshPatches={patchQuery.data} />;
 }
 
-function Open({ pair, setPair, comparison, compareError, retryCompare, id, target, visit, boot, nav, run, view, news, showNews, files, path, setPath, fresh, freshPatches }: {
+function Open({ pair, setPair, comparison, compareError, retryCompare, id, target, visit, boot, nav, run, view, news, showNews, files, top, diff, fresh, freshPatches }: {
   pair: Pair | null; setPair(p: Pair | null): void; comparison: Comparison | undefined; compareError: Error | null; retryCompare(): void;
   id: string; target: Target | undefined; visit: number; boot: Boot; nav: Nav; run: RefObject<((c: ReviewCommand) => void) | null>;
-  view: NonNullable<ReturnType<typeof useHeld>['view']>; news: ReturnType<typeof useHeld>['news']; showNews(): void; files: ReturnType<typeof sortFiles>; path: string | null; setPath(p: string): void;
+  view: NonNullable<ReturnType<typeof useHeld>['view']>; news: ReturnType<typeof useHeld>['news']; showNews(): void; files: FileInfo[]; top: Top; diff: RefObject<DiffHandle | null>;
   fresh: NonNullable<ReturnType<typeof usePull>['data']>; freshPatches: ReturnType<typeof usePatches>['data'];
 }) {
   const { detail, patchOf: allPatches } = view;
@@ -95,19 +101,14 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   const { pull } = detail;
   const revision = pair?.revision ?? pull.revision;
   /** Tells the whole change and every comparison apart. */
-  const scope = pair ? `${pair.base}..${pair.revision}` : revision;
+  const scope = pair ? `${pair.base}..${pair.revision}` : 'all';
   /** Notes belong to the newest revision, so they only fit next to that code. */
   const newest = revision === pull.revision;
+  const canComment = pull.state === 'open' && newest;
   const comparing = useWait(pair !== null && !comparison && !compareError);
   const me = boot.reviewer ?? { id: '', name: 'You' };
-  const file = files.find((f) => f.path === path) ?? null;
-  const patch = path ? patchOf.get(path) ?? null : null;
 
-  const [edit, setEdit] = useState(false);
-  const mode: Mode = edit ? 'edit' : settings.diffStyle;
   const [show, setShow] = useState<Show>('all');
-  const [find, setFind] = useState<Find | null>(null);
-  const [lastFind, setLastFind] = useState({ q: '', exact: false, all: false });
   const [opening, setOpening] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
@@ -116,22 +117,41 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   const [replyTo, setReplyTo] = useState<Room['replyTo']>(null);
   const [compose, setCompose] = useState<Room['compose']>(null);
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
-  const [glow, setGlow] = useState<{ from: Spot; to: number; stay?: boolean } | null>(null);
+  const [glow, setGlow] = useState<{ path: string; from: Spot; to: number } | null>(null);
   const [here, setHere] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<{ at: Place; word: number } | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const wide = useWide();
+
+  // ---- What each file shows ----
+
+  const [folds, setFolds] = useState(() => folding.get(id) ?? new Map<string, boolean>());
+  useEffect(() => { folding.set(id, folds); }, [id, folds]);
+  const isFolded = (f: FileInfo) => folds.get(f.path) ?? f.viewed;
+  const fold = useCallback((p: string, on: boolean) => setFolds((m) => (m.get(p) === on ? m : new Map(m).set(p, on))), []);
+  /** The text of whole files, once something needed it. */
   const [whole, setWhole] = useState<Map<string, Whole>>(new Map());
   /** Files that show every line, not just the changed parts. */
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  const [cursor, setCursor] = useState<{ spot: Spot; word: number } | null>(null);
-  const diff = useRef<DiffHandle>(null);
-  const pane = useRef<HTMLDivElement>(null);
-  const findBox = useRef<HTMLInputElement>(null);
-  const root = useRef<HTMLDivElement>(null);
-  const wide = useWide();
+  /** Deleted files whose old code you asked for. */
+  const [asked, setAsked] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<Set<string>>(new Set());
+  const [failed, setFailed] = useState<Map<string, string>>(new Map());
+  const key = useCallback((p: string) => `${scope} ${revision} ${p}`, [scope, revision]);
+  const editId = (p: string) => `${id} ${revision} ${p}`;
 
-  const wholeKey = `${scope} ${path}`;
-  const contents = path ? whole.get(wholeKey) ?? null : null;
-  const full = opened.has(wholeKey) ? contents : null;
-  const lines = useMemo(() => (patch === null ? NO_LINES : full?.after ? wholeLines(patch, full.after) : linesOf(patch)), [patch, full]);
+  const wholes = useRef(new Map<string, { patch: string; after: string; text: string }>());
+  /** The patch on screen. An opened file has every line in it. */
+  const patchFor = useCallback((p: string): string | null => {
+    const patch = patchOf.get(p) ?? null;
+    const after = opened.has(key(p)) ? whole.get(key(p))?.after : null;
+    if (patch === null || after == null) return patch;
+    let w = wholes.current.get(p);
+    if (w?.patch !== patch || w.after !== after) wholes.current.set(p, w = { patch, after, text: wholePatch(patch, after) });
+    return w.text;
+  }, [patchOf, opened, whole, key]);
+  const linesFor = useCallback((p: string) => { const patch = patchFor(p); return patch === null ? NO_LINES : linesOf(patch); }, [patchFor]);
+
   /** Gets the whole file, for lines the change does not include. */
   const load = useCallback(async (p: string): Promise<Whole> => {
     const f = files.find((x) => x.path === p);
@@ -144,17 +164,19 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     const [before, after] = await Promise.all([f?.status === 'added' ? null : get('old', p), f?.status === 'deleted' ? null : get('new', p)]);
     return { before, after };
   }, [files, id, pair, revision, patchOf]);
-  const fetchWhole = useCallback(async (p: string) => {
-    const w = await load(p);
-    setWhole((m) => new Map(m).set(`${scope} ${p}`, w));
-  }, [load, scope]);
-  const expand = useCallback(async (p: string) => { await fetchWhole(p); setOpened((s) => new Set(s).add(`${scope} ${p}`)); }, [fetchWhole, scope]);
+  const fetchWhole = useCallback(async (p: string) => { const w = await load(p); setWhole((m) => new Map(m).set(key(p), w)); }, [load, key]);
+  const expand = useCallback(async (p: string) => { await fetchWhole(p); setOpened((s) => having(s, key(p))); }, [fetchWhole, key]);
+  const toggleWhole = (p: string) => {
+    if (opened.has(key(p))) return setOpened((s) => having(s, key(p), false));
+    fold(p, false);
+    expand(p).catch((e) => notify({ tone: 'bad', title: 'The file could not be loaded', text: errorText(e) }));
+  };
 
   // ---- Going to a place ----
 
-  /** Where to scroll as soon as that file is on screen. */
-  const [goal, setGoal] = useState<{ path: string; spot: Spot; to: number; soft: boolean; n: number } | null>(null);
-  const count = useRef(0);
+  /** Where to scroll as soon as that place is there. */
+  const [goal, setGoal] = useState<{ path: string; spot: Spot | null; glow: number | null; how: 'smooth' | 'instant' } | null>(null);
+  const unveil = useCallback((p: string) => { fold(p, false); setAsked((s) => having(s, p)); setEditing((s) => having(s, p, false)); }, [fold]);
   const goTo = useCallback((p: string, spot: Spot | null, to?: number, inComparison = false) => {
     const have = files.some((f) => f.path === p);
     // Places outside of a comparison are in the whole change.
@@ -162,136 +184,97 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     if (leave) setPair(null);
     else if (!have) { notify({ tone: 'info', title: 'Not in this pull request', text: `${p} is not one of the changed files.` }); return; }
     setDrawer(null);
-    setEdit(false);
     setCompose(null);
-    const same = p === path;
-    if (!same) setPath(p);
-    setGoal(spot && { path: p, spot, to: Math.max(to ?? spot.line, spot.line), soft: same, n: ++count.current });
-  }, [files, path, setPath, pair, newest, detail.files, setPair]);
+    setCursor(null);
+    if (spot) unveil(p); else fold(p, false);
+    setGoal({ path: p, spot, glow: spot && Math.max(to ?? spot.line, spot.line), how: leave ? 'instant' : 'smooth' });
+  }, [files, pair, newest, detail.files, setPair, unveil, fold]);
   const goRef = useCallback((r: FileRef) => goTo(r.path, r.from ? { side: 'new', line: r.from } : null, r.to), [goTo]);
+  useLayoutEffect(() => {
+    if (!goal || comparing !== 'ready' || !diff.current || !files.some((f) => f.path === goal.path)) return;
+    const { path, spot, how } = goal;
+    const patch = patchFor(path);
+    if (!spot || patch === null) { diff.current.showFile(path); setGoal(null); return; }
+    if (hasSpot(linesFor(path), spot)) {
+      diff.current.reveal({ path, ...spot }, how);
+      if (goal.glow !== null) setGlow({ path, from: spot, to: goal.glow });
+      setGoal(null);
+    } else if (!opened.has(key(path)) && capabilities.fileContent) {
+      expand(path).catch((e) => { setGoal((g) => (g === goal ? null : g)); notify({ tone: 'bad', title: 'That line could not be shown', text: errorText(e) }); });
+    } else { diff.current.showFile(path); setGoal(null); }
+  }, [goal, comparing, files, patchFor, linesFor, opened, key, capabilities.fileContent, expand]);
   useEffect(() => {
-    if (!goal || goal.path !== path || !file || comparing !== 'ready') return;
-    if (!hasSpot(lines, goal.spot) && !full && capabilities.fileContent && patch !== null) {
-      const { n } = goal;
-      expand(goal.path).catch((e) => { setGoal((g) => (g?.n === n ? null : g)); notify({ tone: 'bad', title: 'That line could not be shown', text: errorText(e) }); });
-      return;
-    }
-    if (hasSpot(lines, goal.spot)) {
-      const { spot, to, soft } = goal;
-      requestAnimationFrame(() => requestAnimationFrame(() => diff.current?.reveal(spot, soft ? 'smooth' : 'instant')));
-      setGlow({ from: spot, to });
-    }
-    setGoal(null);
-  }, [goal, path, file, lines, full, patch, capabilities.fileContent, expand, comparing]);
-  useEffect(() => {
-    if (!glow || glow.stay) return;
+    if (!glow) return;
     const t = setTimeout(() => setGlow(null), 1800);
     return () => clearTimeout(t);
   }, [glow]);
   useEffect(() => { if (target) goTo(target.path, target.line ? { side: target.side ?? 'new', line: target.line } : null); }, [visit]);
-  useEffect(() => { setCursor(null); setReplyTo(null); setCompose((c) => (c?.path === path ? c : null)); }, [path]);
-  useEffect(() => { setCursor(null); setCompose(null); }, [scope]);
+  useEffect(() => { setCursor(null); setCompose(null); setReplyTo(null); }, [scope, revision]);
 
   // ---- Updates that wait ----
 
   const stale = fresh.pull.revision !== pull.revision;
-  const anchor = useRef<{ side: Spot['side']; line: number; text: string; y: number } | null>(null);
-  // The bar takes its room from the code that has scrolled past, so the lines on screen stay where they are.
-  const bar = useRef<HTMLDivElement>(null);
-  const told = news !== null && !edit;
-  useLayoutEffect(() => {
-    const code = diff.current?.scroller();
-    const h = bar.current?.offsetHeight;
-    if (!code || !h) return;
-    const content = code.firstElementChild as HTMLElement | null;
-    const below = content ? content.offsetTop + content.offsetHeight - code.offsetTop - code.scrollTop - code.clientHeight : h;
-    if (below < h) code.style.setProperty('--room', `${h - below + 8}px`);
-    code.scrollTop += h;
-    return () => { code.scrollTop -= h; code.style.removeProperty('--room'); };
-  }, [told, path]);
+  const anchor = useRef<(Place & { text: string; offset: number }) | null>(null);
   /** Every choice shows the newest state of the pull request. */
-  const compare = (p: Pair | null) => { setEdit(false); setGoal(null); if (stale) showNews(); setPair(p); };
+  const compare = (p: Pair | null) => { setGoal(null); if (stale) showNews(); setPair(p); };
   /** What the bar can show: the whole change again, or only what the push changed. */
   const pushed: Pair | null = news?.push && capabilities.compareRevisions && fresh.pull.revisions.some((r) => r.id === detail.pull.revision) ? { base: detail.pull.revision, revision: fresh.pull.revision } : null;
   const reveal = () => {
-    if (news?.push && pair) return compare(newest ? { base: pair.base, revision: fresh.pull.revision } : pair);
     if (news?.push) {
-      const top = diff.current?.top();
-      const text = top ? textAt(lines, top) : undefined;
-      const from = diff.current?.scroller()?.getBoundingClientRect().top;
-      if (top && from !== undefined && text !== undefined) anchor.current = { side: top.side, line: top.line, y: from + top.offset, text };
+      const at = diff.current?.top();
+      const text = at ? textAt(linesFor(at.path), at) : undefined;
+      if (at && text !== undefined) anchor.current = { ...at, text };
+      // A file with new code is not one you have folded away.
+      const next = new Map(freshPatches?.files.map((f) => [f.path, f.patch]));
+      setFolds((m) => new Map([...m].filter(([p]) => next.get(p) === allPatches.get(p))));
+      if (pair) return compare(newest ? { base: pair.base, revision: fresh.pull.revision } : pair);
     }
     if (show === 'none' && !news?.push) setShow('unresolved');
     const first = news?.first;
     showNews();
-    if (first && path) requestAnimationFrame(() => {
-      const el = diff.current?.lineElement(first);
+    if (first) requestAnimationFrame(() => {
+      const y = diff.current?.lineElement(first)?.getBoundingClientRect().top;
       const box = pane.current?.getBoundingClientRect();
-      const y = el?.getBoundingClientRect().top;
-      if (!box || y === undefined || y < box.top || y > box.bottom - 120) diff.current?.reveal(first);
+      if (!box || y === undefined || y < box.top + HEAD || y > box.bottom - 120) diff.current?.reveal(first);
     });
   };
   useLayoutEffect(() => {
     const a = anchor.current;
     anchor.current = null;
     if (!a) return;
-    const line = sameLine(lines, a.side, a.text, a.line);
-    const back = () => {
-      const from = diff.current?.scroller()?.getBoundingClientRect().top;
-      if (line !== null && from !== undefined) diff.current?.restore({ side: a.side, line, offset: a.y - from });
-    };
-    back();
-    requestAnimationFrame(back);
-  }, [scope]);
+    const line = sameLine(linesFor(a.path), a.side, a.text, a.line);
+    if (line !== null) diff.current?.restore({ ...a, line });
+  }, [scope, revision]);
 
   // ---- Notes ----
 
-  const hiddenSources = settings.hiddenSources;
-  const placed = useMemo(() => {
-    const at = new Map<string, { spot: Spot; at: Placed }>();
-    const outside: { spot: Spot; at: Placed }[] = [];
-    if (show === 'none' || !path || !newest) return { at, outside };
-    const wholePatch = pair && linesOf(allPatches.get(path) ?? '');
-    const put = (where: Spot, add: (p: Placed) => void, onScreen = false) => {
-      // Removed lines are counted from another start in a comparison.
-      const line = wholePatch && where.side === 'old' && !onScreen ? sameRemoved(wholePatch, lines, where.line) : where.line;
-      if (line === null) return;
-      const spot = { side: where.side, line };
-      const key = spotKey(spot);
-      let e = at.get(key);
-      if (!e) at.set(key, e = { spot, at: { threads: [], annotations: [], drafts: [] } });
-      add(e.at);
-    };
-    for (const t of detail.threads) if (t.path === path && !(show === 'unresolved' && isResolved(detail, t) && !unfolded.has(t.id))) put({ side: t.side, line: t.line ?? 0 }, (p) => p.threads.push(t));
-    for (const a of detail.annotations) if (a.path === path && !hiddenSources.includes(a.source)) put({ side: a.side, line: a.endLine }, (p) => p.annotations.push(a));
-    for (const d of detail.drafts) {
-      if (d.type !== 'comment' || d.path !== path) continue;
-      // Drafts already moved to their place in the new version, but the old one is still on screen.
-      const held = stale && d.line && d.lineText !== undefined ? sameLine(lines, d.side, d.lineText, d.line) : null;
-      put({ side: d.side, line: held ?? (d.outdated ? 0 : d.line ?? 0) }, (p) => p.drafts.push(d), held !== null);
-    }
-    for (const [key, e] of [...at]) if (!hasSpot(lines, e.spot)) { at.delete(key); if (!pair) outside.push(e); }
-    return { at, outside: outside.sort((a, b) => a.spot.line - b.spot.line) };
-  }, [detail, path, show, hiddenSources, lines, stale, unfolded, pair, newest, allPatches]);
-  const composing = compose && compose.path === path ? compose : null;
-  const spots = useMemo(() => {
-    const all = new Map([...placed.at].map(([k, e]) => [k, e.spot]));
-    if (composing) all.set(spotKey(composing), { side: composing.side, line: composing.line });
-    return [...all.values()].sort((a, b) => a.line - b.line);
-  }, [placed, composing]);
+  const { hiddenSources } = settings;
+  const notes = useMemo(() => (show === 'none' || !newest ? null : placeNotes({ detail, unresolved: show === 'unresolved', unfolded, hidden: hiddenSources, linesFor, whole: pair && allPatches, compared: pair !== null, stale })),
+    [detail, show, hiddenSources, linesFor, stale, unfolded, pair, newest, allPatches]);
+  const entries = useMemo(() => files.map((file): Entry => {
+    const p = file.path;
+    const n = notes?.get(p);
+    const edit = editing.has(p);
+    const lead = edit || !!n?.outside.length;
+    const patch = edit || (file.status === 'deleted' && !asked.has(p) && !n) ? null : patchFor(p);
+    const spots = n?.spots ?? [];
+    const own = compose?.path === p && !spots.some((s) => spotKey(s) === spotKey(compose)) ? [...spots, { side: compose.side, line: compose.line }].sort(byLine) : spots;
+    return { file, patch, whole: file.status === 'added' || file.status === 'deleted' || opened.has(key(p)), folded: !edit && isFolded(file), lead, notes: own };
+  }), [files, notes, patchFor, compose, folds, editing, asked, opened, key]);
 
   /** The place of a line of this screen in the whole change, which is where comments go. */
-  const placeOf = useCallback((p: string, s: Spot): Spot | null => {
-    if (!pair || s.side === 'new') return s;
-    const kept = lines.find((l) => l.old === s.line && l.new !== null);
+  const wholePlace = useCallback((at: Place): Spot | null => {
+    if (!pair || at.side === 'new') return at;
+    const lines = linesFor(at.path);
+    const kept = lines.find((l) => l.old === at.line && l.new !== null);
     if (kept) return { side: 'new', line: kept.new! };
-    const line = sameRemoved(lines, linesOf(allPatches.get(p) ?? ''), s.line);
+    const line = sameRemoved(lines, linesOf(allPatches.get(at.path) ?? ''), at.line);
     return line === null ? null : { side: 'old', line };
-  }, [pair, lines, allPatches]);
+  }, [pair, linesFor, allPatches]);
   const addComment = useCallback(async (c: Extract<DraftData, { type: 'comment' }>) => {
-    const text = c.line === null ? undefined : textAt(linesOf((c.origin ? allPatches : patchOf).get(c.path) ?? ''), { side: c.side, line: c.line }) ?? (c.path === path && !(c.origin && c.side === 'old') ? textAt(lines, { side: c.side, line: c.line }) : undefined);
+    const text = c.line === null ? undefined : textAt(linesOf((c.origin ? allPatches : patchOf).get(c.path) ?? ''), { side: c.side, line: c.line }) ?? (c.origin && c.side === 'old' ? undefined : textAt(linesFor(c.path), { side: c.side, line: c.line }));
     // An annotation knows its place already. Your own words are on a line of this screen.
-    const place = c.line === null || c.origin ? null : placeOf(c.path, { side: c.side, line: c.line });
+    const place = c.line === null || c.origin ? null : wholePlace({ path: c.path, side: c.side, line: c.line });
     if (place) c = { ...c, side: place.side, line: place.line };
     let { line } = c;
     let { suggestion } = c;
@@ -304,143 +287,151 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     }
     if (show === 'none') setShow('unresolved');
     return newDraft(id, { ...c, line, ...(suggestion ? { suggestion } : {}), ...(text !== undefined ? { lineText: text } : {}) });
-  }, [id, lines, patchOf, allPatches, path, stale, freshPatches, show, placeOf]);
+  }, [id, linesFor, patchOf, allPatches, stale, freshPatches, show, wholePlace]);
 
   const room: Room = {
     id, boot, detail, me, openChat, setOpenChat, replyTo, setReplyTo, unfolded, compose, setCompose, addComment, go: goRef, now: Date.now(),
-    unfold: (t, open) => setUnfolded((s) => { const n = new Set(s); if (open) n.add(t); else n.delete(t); return n; }),
+    unfold: (t, open) => setUnfolded((s) => having(s, t, open)),
   };
-  const canComment = pull.state === 'open' && newest;
-  const startComment = useCallback((s: Spot) => {
+  const startComment = useCallback((at: Place) => {
     hover.hide();
-    const place = placeOf(path!, s);
+    const place = wholePlace(at);
     if (!place) { notify({ tone: 'info', title: 'You cannot comment on this line', text: `It was only in an earlier revision and never in ${pull.targetBranch}. Comment on a line next to it instead.` }); return; }
     setReplyTo(null);
-    setCompose({ ...(place.side === 'new' ? place : s), path: path! });
-  }, [path, placeOf, pull.targetBranch]);
+    setCompose({ ...(place.side === 'new' ? place : at), path: at.path });
+  }, [wholePlace, pull.targetBranch]);
+
+  // ---- Suggesting an edit ----
+
+  const startEdit = (p: string) => {
+    fold(p, false);
+    setCompose(null);
+    setEditing((s) => having(s, p));
+    setFailed((m) => { const n = new Map(m); n.delete(p); return n; });
+    setGoal({ path: p, spot: null, glow: null, how: 'instant' });
+    // Its text makes the file as long as it is, and only then can it reach the top.
+    if (!whole.has(key(p))) fetchWhole(p).then(() => setGoal({ path: p, spot: null, glow: null, how: 'instant' }), (e) => setFailed((m) => new Map(m).set(p, errorText(e))));
+  };
+  const stopEdit = (p: string) => setEditing((s) => having(s, p, false));
+  const savedEdits = (p: string) => detail.drafts.filter((d): d is CommentDraft & { suggestion: Suggestion } => isSuggestion(d) && d.path === p);
+  const saveEdit = async (p: string, text: string) => {
+    const original = whole.get(key(p))?.after;
+    if (original == null) return;
+    setBusy(editId(p), true);
+    const list = suggestionsFrom(original, text);
+    let ok = true;
+    for (const d of savedEdits(p)) ok &&= await dropDraft(id, d.id);
+    for (const s of list) ok &&= await addComment({ type: 'comment', path: p, side: 'new', line: s.endLine, body: '', suggestion: s });
+    if (!ok) return setBusy(editId(p), false);
+    forgetEdit(editId(p));
+    stopEdit(p);
+    const first = list[0];
+    if (first) goTo(p, { side: 'new', line: first.startLine }, first.endLine);
+  };
 
   // ---- Find ----
 
-  const q = find?.q ?? '';
-  const matches = useMemo(() => new Matches(path ?? '', lines, q, find?.exact ?? false), [q, find?.exact, lines, path]);
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    if (!q) return m;
-    for (const f of files) { const p = patchOf.get(f.path); const n = f.path === path ? matches.length : p ? countIn(p, q, find!.exact) : 0; if (n) m.set(f.path, n); }
-    return m;
-  }, [q, find?.exact, files, patchOf, matches, path]);
-  const before = useMemo(() => { let n = 0; for (const f of files) { if (f.path === path) break; n += counts.get(f.path) ?? 0; } return n; }, [counts, files, path]);
-  // Read every file before the first key press, and let go of the text afterwards.
-  const finding = find !== null;
-  useEffect(() => (finding ? warmTexts([...patchOf.values()].filter((p) => p !== null)) : forgetTexts()), [finding, patchOf]);
-  const total = find?.all ? [...counts.values()].reduce((a, b) => a + b, 0) : matches.length;
-  const current: Match | undefined = matches.get(Math.min(find?.at ?? 0, matches.length - 1));
-  const jump = useRef<'first' | 'last' | null>(null);
-  const seek = useCallback((m: Match | undefined, soft = true) => { if (m) diff.current?.reveal(m, soft ? 'smooth' : 'instant'); }, []);
-  // The first match of a new search, or of the file that find moved on to.
-  useEffect(() => {
-    if (!find || !q) return;
-    const last = jump.current === 'last';
-    const moved = jump.current !== null;
-    jump.current = null;
-    const at = last ? matches.length - 1 : 0;
-    setFind((f) => f && { ...f, at });
-    const go = () => seek(matches.get(at), !moved);
-    if (moved) requestAnimationFrame(() => requestAnimationFrame(go)); else go();
-  }, [q, find?.exact, find?.all, path]);
-  const next = useCallback((by: 1 | -1) => {
-    if (!find) return;
-    const at = Math.min(find.at, Math.max(0, matches.length - 1)) + by;
-    if (at >= 0 && at < matches.length) { setFind({ ...find, at }); seek(matches.get(at)); return; }
-    if (find.all && counts.size > (matches.length ? 1 : 0)) {
-      const i = files.findIndex((f) => f.path === path);
-      for (let k = 1; k <= files.length; k++) {
-        const f = files[(i + by * k + files.length * 2) % files.length]!;
-        if (counts.has(f.path) && f.path !== path) { jump.current = by > 0 ? 'first' : 'last'; setPath(f.path); return; }
-      }
-    }
-    if (!matches.length) return;
-    const round = (at + matches.length) % matches.length;
-    setFind({ ...find, at: round });
-    seek(matches.get(round));
-  }, [find, matches, counts, files, path, seek, setPath]);
-  const openFind = () => {
-    // On screen before the next key press, so that nothing you type gets lost.
-    flushSync(() => { setEdit(false); setFind((f) => f ?? { ...lastFind, at: 0 }); });
-    findBox.current?.focus();
-    findBox.current?.select();
-  };
-  const closeFind = () => { if (find) setLastFind({ q: find.q, exact: find.exact, all: find.all }); setFind(null); pane.current?.focus({ preventScroll: true }); };
+  const find = useFind({ files, patchOf: patchFor, linesFor, reading: () => diff.current?.top() ?? null, go: (m) => { unveil(m.path); setGoal({ path: m.path, spot: { side: m.side, line: m.line }, glow: null, how: 'smooth' }); } });
+  const { q, exact, current } = find;
+  const closeFind = () => { find.close(); pane.current?.focus({ preventScroll: true }); };
 
   // ---- Hover ----
 
-  const hover = useHover(capabilities.hover && boot.client.state !== 'offline' && (!stale || pair !== null), id, revision, path, pair?.base);
+  const hover = useHover(capabilities.hover && boot.client.state !== 'offline' && (!stale || pair !== null), id, revision, pair?.base);
   const marks = useMemo((): Marks => {
     const m = new Map<string, Mark[]>();
-    const put = (s: Spot, mark: Mark) => { const k = spotKey(s); const l = m.get(k); if (l) l.push(mark); else m.set(k, [mark]); };
+    const put = (path: string, s: Spot, mark: Mark) => { const k = `${path}\n${spotKey(s)}`; const l = m.get(k); if (l) l.push(mark); else m.set(k, [mark]); };
     if (show !== 'none' && newest) {
       for (const a of detail.annotations) {
-        if (a.path !== path || hiddenSources.includes(a.source) || a.startColumn === undefined || a.endColumn === undefined || a.stale) continue;
+        if (hiddenSources.includes(a.source) || a.startColumn === undefined || a.endColumn === undefined || a.stale) continue;
         if (pair && a.side === 'old') continue;
-        for (let n = a.startLine; n <= a.endLine; n++) put({ side: a.side, line: n }, { start: n === a.startLine ? a.startColumn - 1 : 0, end: n === a.endLine ? a.endColumn - 1 : (textAt(lines, { side: a.side, line: n }) ?? '').length, name: 'note' });
+        for (let n = a.startLine; n <= a.endLine; n++) put(a.path, { side: a.side, line: n }, { start: n === a.startLine ? a.startColumn - 1 : 0, end: n === a.endLine ? a.endColumn - 1 : Infinity, name: 'note' });
       }
     }
-    if (hover.shown) { const w = hover.shown.word; put(w, { start: w.start, end: w.end, name: 'word' }); }
-    const words = hover.known.size ? new RegExp(`(?<![\\p{L}\\p{N}_$])(?:${[...hover.known].map((w) => w.replace(/\$/g, '\\$')).join('|')})(?![\\p{L}\\p{N}_$])`, 'gu') : null;
-    if (!m.size && !words && !q) return null;
-    return (spot, text) => [
-      ...(words ? [...text.matchAll(words)].map((x): Mark => ({ start: x.index, end: x.index + x[0].length, name: 'known' })) : []),
-      ...(m.get(spotKey(spot)) ?? []),
-      ...(q ? findInLine(text, q, find!.exact).map(([start, end]): Mark => ({ start, end, name: current && current.side === spot.side && current.line === spot.line && current.start === start ? 'current' : 'match' })) : []),
-    ];
-  }, [detail.annotations, path, lines, show, hiddenSources, hover.known, hover.shown, q, find?.exact, pair, newest, current?.side, current?.line, current?.start]);
+    if (hover.shown) { const w = hover.shown.word; put(w.path, w, { start: w.start, end: w.end, name: 'word' }); }
+    if (!m.size && !hover.known.size && !q) return null;
+    return (path) => {
+      const known = hover.known.get(path);
+      const words = known ? new RegExp(`(?<![\\p{L}\\p{N}_$])(?:${[...known].map((w) => w.replace(/\$/g, '\\$')).join('|')})(?![\\p{L}\\p{N}_$])`, 'gu') : null;
+      const now = current?.path === path ? current : null;
+      return (spot, text) => [
+        ...(words ? [...text.matchAll(words)].map((x): Mark => ({ start: x.index, end: x.index + x[0].length, name: 'known' })) : []),
+        ...(m.get(`${path}\n${spotKey(spot)}`) ?? []).map((k) => (k.end > text.length ? { ...k, end: text.length } : k)),
+        ...(q ? findInLine(text, q, exact).map(([start, end]): Mark => ({ start, end, name: now && now.side === spot.side && now.line === spot.line && now.start === start ? 'current' : 'match' })) : []),
+      ];
+    };
+  }, [detail.annotations, show, hiddenSources, hover.known, hover.shown, q, exact, pair, newest, current]);
 
   // ---- Commands and keys ----
 
-  const setStyle = (diffStyle: 'unified' | 'split') => { setEdit(false); if (settings.diffStyle !== diffStyle) void act('setSettings', { diffStyle }); };
+  const setStyle = (diffStyle: Mode) => { if (settings.diffStyle !== diffStyle) void act('setSettings', { diffStyle }); };
   run.current = (c) => {
     if (c === 'file') flushSync(() => setOpening(true));
-    else if (c === 'find') openFind();
-    else if (c === 'findNext') { if (find) next(1); else openFind(); }
-    else if (c === 'findPrevious') { if (find) next(-1); else openFind(); }
+    else if (c === 'find') find.show();
+    else if (c === 'findNext') find.next(1);
+    else if (c === 'findPrevious') find.next(-1);
     else setStyle(c);
   };
   useEffect(() => () => { run.current = null; }, [run]);
-  const pickFile = useCallback((p: string) => { setDrawer(null); setPath(p); setEdit(false); }, [setPath]);
+  const pickFile = useCallback((p: string) => goTo(p, null), [goTo]);
   /** Only the newest code of a file in the whole change can be ticked. */
   const tickable = useMemo(() => (pair ? new Set(newest ? detail.files?.map((f) => f.path) : []) : null), [pair, newest, detail.files]);
   const setViewed = useCallback((p: string, viewed: boolean) => {
     if (tickable && !tickable.has(p)) return;
     if (viewed && stale && freshPatches?.files.find((f) => f.path === p)?.patch !== allPatches.get(p)) return notify({ tone: 'warn', title: 'That file just changed', text: 'Show the new changes before you mark it as viewed.' });
     void actNow(id, (d) => ({ ...d, files: d.files && d.files.map((f) => (f.path === p ? { ...f, viewed } : f)) }), 'setViewed', { id, path: p, viewed });
-  }, [id, stale, freshPatches, allPatches, tickable]);
+    fold(p, viewed);
+    if (!viewed || top.path !== p) return;
+    // The next file you have not seen comes up in its place.
+    const at = files.findIndex((f) => f.path === p);
+    const next = files.find((f, i) => i > at && !f.viewed) ?? files[at + 1];
+    if (next) setGoal({ path: next.path, spot: null, glow: null, how: 'instant' });
+  }, [id, stale, freshPatches, allPatches, tickable, files, top, fold]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || dialogOpen() || e.defaultPrevented) return;
-      if (e.key === ']' || e.key === '[') { const i = files.findIndex((f) => f.path === path) + (e.key === ']' ? 1 : -1); if (files[i]) pickFile(files[i].path); }
-      else if (e.key === 'v' && file) setViewed(file.path, !file.viewed);
-      else if (e.key === 'Escape') { if (hover.shown) hover.hide(); else if (drawer) setDrawer(null); else if (find) closeFind(); }
+      const at = files.findIndex((f) => f.path === top.path);
+      if (e.key === ']' || e.key === '[') { const f = files[at + (e.key === ']' ? 1 : -1)]; if (f) { setCursor(null); diff.current?.showFile(f.path); } }
+      else if (e.key === 'v' && files[at]) setViewed(files[at].path, !files[at].viewed);
+      else if (e.key === 'Escape') { if (hover.shown) hover.hide(); else if (drawer) setDrawer(null); else if (find.open) closeFind(); }
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   });
+  /** The next line for the cursor, also in the next file. */
+  const nextLine = (from: Place | null, by: number): Place | null => {
+    if (from) { const s = step(linesFor(from.path), from, by); if (s) return { path: from.path, ...s }; }
+    let i = from ? entries.findIndex((e) => e.file.path === from.path) + by : 0;
+    for (; entries[i]; i += by) {
+      const { file, folded, patch } = entries[i]!;
+      const lines = folded || patch === null ? NO_LINES : linesFor(file.path);
+      const l = by < 0 ? lines.at(-1) : lines[0];
+      if (l) return { path: file.path, ...(l.new === null ? { side: 'old', line: l.old! } : { side: 'new', line: l.new }) };
+    }
+    return from;
+  };
   /** Arrow keys walk through the lines and words, and C comments. */
   const onPaneKey = (e: Key) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || (e.target as HTMLElement).closest('button, a, article')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || (e.target as HTMLElement).closest('button, a, article, input')) return;
     const by = e.key === 'ArrowDown' || e.key === 'j' ? 1 : e.key === 'ArrowUp' || e.key === 'k' ? -1 : 0;
+    const page = e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey) ? 1 : e.key === 'PageUp' || e.key === ' ' ? -1 : 0;
     if (by) {
       e.preventDefault();
-      const top = cursor?.spot ?? diff.current?.top() ?? null;
-      const spot = step(lines, top && { side: top.side, line: top.line }, cursor ? by : 0);
       hover.hide();
-      if (spot) { setCursor({ spot, word: -1 }); keepVisible(diff.current, spot, pane.current); }
+      const at = cursor ? nextLine(cursor.at, by) : diff.current?.top() ?? nextLine(null, 1);
+      if (at) { setCursor({ at: { path: at.path, side: at.side, line: at.line }, word: -1 }); keepVisible(diff.current, at, pane.current); }
+    } else if (page) {
+      e.preventDefault();
+      const el = diff.current?.scroller();
+      top.loose();
+      el?.scrollBy({ top: page * (el.clientHeight - HEAD * 2) });
     } else if (cursor && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault();
-      const el = diff.current?.lineElement(cursor.spot);
-      const words = el ? wordsOf(el) : [];
+      const el = diff.current?.lineElement(cursor.at);
+      const words = el ? wordsOf(el, cursor.at.path) : [];
       const word = Math.max(0, Math.min(words.length - 1, cursor.word + (e.key === 'ArrowRight' ? 1 : -1)));
       if (words[word]) { setCursor({ ...cursor, word }); hover.ask(words[word], 0); }
-    } else if (cursor && canComment && (e.key === 'c' || e.key === 'Enter')) { e.preventDefault(); startComment(cursor.spot); }
+    } else if (cursor && canComment && (e.key === 'c' || e.key === 'Enter')) { e.preventDefault(); startComment(cursor.at); }
   };
 
   // ---- Panels ----
@@ -452,13 +443,26 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     for (const a of detail.annotations) if (!hiddenSources.includes(a.source) && !accepted.has(`${a.source}\n${a.id}`)) m.set(a.path, (m.get(a.path) ?? 0) + 1);
     return m;
   }, [detail.annotations, detail.drafts, hiddenSources, newest]);
+  /** What people wrote in each file, with the place of the first of it. */
+  const talk = useMemo(() => {
+    const m = new Map<string, { n: number; first: Spot | null }>();
+    const put = (path: string | null, side: Spot['side'], line: number | null) => {
+      if (!path) return;
+      const t = m.get(path) ?? { n: 0, first: null };
+      m.set(path, { n: t.n + 1, first: line !== null && (!t.first || line < t.first.line) ? { side, line } : t.first });
+    };
+    if (!newest) return m;
+    for (const t of detail.threads) put(t.path, t.side, t.line);
+    for (const d of detail.drafts) if (d.type === 'comment') put(d.path, d.side, d.outdated ? null : d.line);
+    return m;
+  }, [detail.threads, detail.drafts, newest]);
   const order = useMemo(() => new Map(files.map((f, i) => [f.path, i])), [files]);
   const openThreads = detail.threads.filter((t) => !isResolved(detail, t)).length;
   const label = (p: PanelId) => ({ files: 'Files', ai: 'Ask AI', threads: openThreads ? `Threads ${openThreads}` : 'Threads', activity: 'Activity' })[p];
   const inPlace = (place: PanelPlace) => PANELS.filter((p) => settings.panels[p] === place);
   const body = (p: PanelId): ReactNode => {
-    if (p === 'files') return comparing !== 'ready' ? <TreeBones on={comparing === 'shape'} /> : <Tree tickable={tickable} files={files} path={path} badges={q ? counts : badges} badgeName={q ? 'matches' : 'annotations'} onPick={pickFile} onViewed={setViewed} onOpenFile={() => setOpening(true)} />;
-    if (p === 'ai') return <AskPanel id={id} detail={detail} boot={boot} path={path} go={goRef} />;
+    if (p === 'files') return comparing !== 'ready' ? <TreeBones on={comparing === 'shape'} /> : <Tree tickable={tickable} files={files} top={top} badges={q ? find.counts : badges} badgeName={q ? 'matches' : 'annotations'} onPick={pickFile} onViewed={setViewed} onOpenFile={() => setOpening(true)} onFind={find.show} />;
+    if (p === 'ai') return <AskPanel id={id} detail={detail} boot={boot} top={top} go={goRef} />;
     if (p === 'threads') return <ThreadsPanel detail={detail} me={me} order={order} here={here} go={(t) => {
       setHere(t.thread ?? null);
       if (show === 'none' || (t.done && show === 'unresolved')) setShow(t.done ? 'all' : 'unresolved');
@@ -487,23 +491,63 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   const late = outdated.length ? `${namesOf(outdated, me.id)} approved an earlier revision` : '';
   const modes: Choice<Mode>[] = [
     { value: 'unified', label: 'Unified', tip: 'One column', icon: 'unified' }, { value: 'split', label: 'Split', tip: 'Old and new side by side', icon: 'split' },
-    { value: 'edit', label: 'Suggest edit', tip: capabilities.fileContent ? 'Edit the file and send it as a suggestion' : 'Your client does not send whole files', icon: 'edit', disabled: !capabilities.fileContent || !canComment || file?.status === 'deleted' },
   ];
   const shows: Choice<Show>[] = [
     { value: 'all', label: 'All comments', tip: 'Resolved ones are folded', icon: 'comment' }, { value: 'unresolved', label: 'Unresolved', tip: 'Hide resolved comments', icon: 'unresolved' }, { value: 'none', label: 'No comments', tip: 'Show only the code', icon: 'hidden' },
   ];
-  const saved = detail.drafts.filter((d): d is CommentDraft & { suggestion: Suggestion } => isSuggestion(d) && d.path === path);
-  const wholeError = useWholeForEdit(edit, path, contents, fetchWhole);
-  const showLine = (n: number) => goTo(path!, { side: 'new', line: n });
+  // ---- Files ----
+
+  const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
+  const renderHead = (p: string) => {
+    const file = byPath.get(p);
+    if (!file) return null;
+    const t = talk.get(p);
+    const readable = patchOf.get(p) != null;
+    return (
+      <FileHead file={file} folded={!editing.has(p) && isFolded(file)} comments={t?.n ?? 0} editing={editing.has(p) ? editId(p) : null}
+        onViewed={tickable && !tickable.has(p) ? null : (v) => setViewed(p, v)} onFold={() => fold(p, !isFolded(file))} onComments={() => { if (show === 'none') setShow('all'); if (t?.first) goTo(p, t.first); else { fold(p, false); setGoal({ path: p, spot: null, glow: null, how: 'smooth' }); } }}
+        onDone={(text) => { if (text === null) stopEdit(p); else void saveEdit(p, text); }}
+        items={[
+          ...(capabilities.fileContent && canComment && !pair && readable && file.status !== 'deleted' ? [{ label: 'Suggest an edit', onPick: () => startEdit(p) }] : []),
+          { label: 'Copy path', onPick: () => { void navigator.clipboard.writeText(p); notify({ tone: 'good', title: 'Copied', text: p }); } },
+          ...(capabilities.fileContent && readable && file.status !== 'deleted' && file.status !== 'added' ? [{ label: opened.has(key(p)) ? 'Show only the changes' : 'Open whole file', onPick: () => toggleWhole(p) }] : []),
+        ]} />
+    );
+  };
+  const renderLead = (p: string) => {
+    const file = byPath.get(p);
+    if (!file) return null;
+    if (editing.has(p)) {
+      const text = whole.get(key(p))?.after;
+      return <div className={files_.lead}>{text != null ? <Suggest key={editId(p)} id={editId(p)} path={p} original={text} saved={savedEdits(p).map((d) => d.suggestion)} />
+        : failed.has(p) ? <p className={files_.plain}>The file could not be loaded. {failed.get(p)} <button type="button" onClick={() => startEdit(p)}>Try again</button></p> : <p className={files_.plain}>Loading the file</p>}</div>;
+    }
+    const readable = patchOf.get(p) != null;
+    const n = notes?.get(p);
+    const said = file.status === 'renamed' && !file.additions && !file.deletions ? 'The file only moved. Nothing in it changed.'
+      : !readable ? (file.status === 'deleted' ? 'This file was deleted.' : 'This file is binary or too large to show.')
+        : file.status === 'deleted' && !asked.has(p) && !n ? <>This file was deleted. <button type="button" onClick={() => setAsked((s) => having(s, p))}>Show what was in it</button></> : null;
+    return (
+      <div className={files_.lead}>
+        {said && <p className={files_.plain}>{said}</p>}
+        {n?.outside.map((e) => <NotesAt key={spotKey(e.spot)} at={e.at} spot={e.spot} composing={false} where={e.spot.line ? <>On line {e.spot.line}, outside this change. {capabilities.fileContent && readable && <button type="button" onClick={() => goTo(p, { side: 'new', line: e.spot.line })}>Show the line</button>}</> : 'On this file'} />)}
+      </div>
+    );
+  };
+  const renderNotes = (at: Place) => {
+    const e = notes?.get(at.path)?.at.get(spotKey(at));
+    const on = compose !== null && compose.path === at.path && compose.side === at.side && compose.line === at.line;
+    return e || on ? <NotesAt at={e?.at ?? NOTHING} spot={at} composing={on} /> : null;
+  };
 
   return (
     <RoomContext.Provider value={room}>
-      <div className={css.app} ref={root}>
+      <div className={css.app}>
         <PullBar nav={nav} id={id} tab="review" detail={fresh} note={late ? <><Icon name="warn" /><span className="cut" title={late}>{late}</span></> : undefined}
-          actions={<Decide id={id} shown={pull.revision} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
+          actions={<Decide nav={nav} id={id} shown={pull.revision} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
           <Age fresh={fresh.fresh} offline={boot.client.state === 'offline' || boot.client.state === 'signedOut'} again={() => void act('refresh', { id, again: true })} />
           {(capabilities.compareRevisions || pair) && <RevisionMenu detail={fresh} me={boot.reviewer?.id} pair={pair} className={css.dd} labelClass={css.lbl} onPick={compare} />}
-          <ChoiceMenu label="View" choices={modes} value={mode} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(m) => { if (m === 'edit') { setFind(null); setCompose(null); setEdit(true); } else setStyle(m); }} />
+          <ChoiceMenu label="View" choices={modes} value={settings.diffStyle} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={setStyle} />
           <ChoiceMenu label="Comments" choices={shows} value={show} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(s) => { setShow(s); setReplyTo(null); }} />
         </PullBar>
         <div className={css.cols}>
@@ -512,59 +556,35 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
           <main className={css.diff}>
             {pair && <CompareBar key={scope} detail={fresh} boot={boot} pair={pair} data={comparison} onPick={compare} onRef={(r) => goTo(r.path, r.from ? { side: 'new', line: r.from } : null, r.to, true)} />}
             <div className={css.bar}>
-              {inPlace('left').length > 0 && <button type="button" className={`${css.tgl} ${css.forLeft}`} aria-label={label(inPlace('left')[0]!)} onClick={() => setDrawer('left')}><Icon name="folder" width={1.2} /><span className={css.lbl}>{label(inPlace('left')[0]!)}</span></button>}
-              <span className={`${css.path} cut`} title={file?.previousPath ? `Was ${file.previousPath}` : path ?? ''}>{path}</span>
-              {file && <div className={css.barEnd}><span className={css.size}><b>+{file.additions}</b> <i>−{file.deletions}</i></span>
-                <button type="button" className={css.mini} aria-label="Find in the diff ⌘F" title="Find in the diff" onClick={openFind}><Icon name="search" size={13} width={1.6} /><kbd>⌘F</kbd></button>
-                {inPlace('right').length > 0 && <button type="button" className={`${css.tgl} ${css.forRight}`} aria-label="Ask AI, threads and activity" onClick={() => setDrawer('right')}><Icon name="spark" width={1.3} /><span className={css.lbl}>{label(inPlace('right')[0]!)}</span></button>}</div>}
+              {inPlace('left').length > 0 && <button type="button" className={`${css.tgl} ${css.forLeft}`} aria-label={label(inPlace('left')[0]!)} onClick={() => setDrawer('left')}><Icon name="folder" width={1.2} />{label(inPlace('left')[0]!)}</button>}
+              <span style={{ flex: 1 }} />
+              <button type="button" className={css.mini} aria-label="Find in the diff ⌘F" title="Find in all files" onClick={find.show}><Icon name="search" size={13} width={1.6} /></button>
+              {inPlace('right').length > 0 && <button type="button" className={`${css.tgl} ${css.forRight}`} aria-label="Ask AI, threads and activity" onClick={() => setDrawer('right')}><Icon name="spark" width={1.3} />{label(inPlace('right')[0]!)}</button>}
             </div>
-            {find && !edit && (
-              <div className={css.find} role="search" aria-label="Find in the diff">
-                <div className={css.findBox}><Icon name="search" size={13} width={1.6} />
-                  <input ref={findBox} aria-label="Find" autoComplete="off" spellCheck={false} placeholder="Find in the diff" value={find.q} onChange={(e) => setFind({ ...find, q: e.target.value, at: 0 })}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); closeFind(); } }} />
-                  <button type="button" aria-pressed={find.exact} aria-label="Match case" title="Match case" onClick={() => setFind({ ...find, exact: !find.exact, at: 0 })}>Aa</button></div>
-                <span className={css.found} role="status">{!q ? '' : matches.length ? `${((find.all ? before : 0) + Math.min(find.at, matches.length - 1) + 1).toLocaleString('en')} of ${total.toLocaleString('en')}` : counts.size ? `${[...counts.values()].reduce((a, b) => a + b, 0).toLocaleString('en')} in other files` : 'No matches'}</span>
-                <div style={{ display: 'flex' }}><button type="button" className={css.arrow} aria-label="Previous match" title="Previous match  ⇧⌘G" onClick={() => next(-1)}><Icon name="prev" size={12} width={1.6} /></button><button type="button" className={css.arrow} aria-label="Next match" title="Next match  ⌘G" onClick={() => next(1)}><Icon name="next" size={12} width={1.6} /></button></div>
-                <Segments label="Where to find" value={find.all ? 'all' : 'file'} items={[['file', 'This file'], ['all', 'All files']]} onPick={(v) => setFind({ ...find, all: v === 'all' })} />
-                <button type="button" className={css.doneBtn} onClick={closeFind}>Done</button>
-              </div>
-            )}
-            {news && !edit && (
-              <div className={css.newsBar} ref={bar}>
-                <button type="button" className={css.news} onClick={reveal}><span role="status">{news.who && <b>{news.who}</b>} {news.what}</span><span>{news.action}</span></button>
-                {pushed && <button type="button" className={css.news} onClick={() => compare(pushed)}><span>Show what changed</span></button>}
-              </div>
-            )}
-            {compareError ? <Empty title="These revisions could not be compared"><span>{errorText(compareError)}</span><div style={{ display: 'flex', gap: 8 }}><Button onClick={retryCompare}>Try again</Button><Button kind="quiet" onClick={() => compare(null)}>Show all changes</Button></div></Empty>
-              : comparing !== 'ready' ? <CodeBones on={comparing === 'shape'} />
-              : !file || !path ? <Empty>{pair ? `Nothing changed between these revisions, except for what may have come in from ${pull.targetBranch}.` : 'This pull request changes no files.'}</Empty>
-              : edit ? (contents?.after != null
-                ? <Suggest key={wholeKey} path={path} storageKey={`edit ${id} ${wholeKey}`} original={contents.after} saved={saved.map((d) => d.suggestion)} onSave={async (list) => {
-                  for (const d of saved) if (!(await dropDraft(id, d.id))) return false;
-                  for (const s of list) if (!(await addComment({ type: 'comment', path, side: 'new', line: s.endLine, body: '', suggestion: s }))) return false;
-                  return true;
-                }} />
-                : wholeError ? <Empty title="The file could not be loaded"><span>{wholeError}</span><Button onClick={() => setEdit(false)}>Back to the diff</Button></Empty> : <CodeBones on />)
+            <div className={css.over}>
+              {find.open && <FindBar find={find} onClose={closeFind} />}
+              {news && (
+                <div className={css.newsBar}>
+                  <button type="button" className={css.news} onClick={reveal}><span role="status">{news.who && <b>{news.who}</b>} {news.what}</span><span>{news.action}</span></button>
+                  {pushed && <button type="button" className={css.news} onClick={() => compare(pushed)}><span>Show what changed</span></button>}
+                </div>
+              )}
+              {compareError ? <Empty title="These revisions could not be compared"><span>{errorText(compareError)}</span><div style={{ display: 'flex', gap: 8 }}><Button onClick={retryCompare}>Try again</Button><Button kind="quiet" onClick={() => compare(null)}>Show all changes</Button></div></Empty>
+                : comparing !== 'ready' ? <CodeBones on={comparing === 'shape'} />
+                : !files.length ? <Empty>{pair ? `Nothing changed between these revisions, except for what may have come in from ${pull.targetBranch}.` : 'This pull request changes no files.'}</Empty>
                 : (
-                  <div className={css.pane} ref={pane} tabIndex={0} role="region" aria-label={`Changes in ${path}. Use the arrow keys to move through the lines, and C to comment.`} onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
-                    {placed.outside.length > 0 && (
-                      <div className={css.outside}>
-                        {placed.outside.map((e) => <NotesAt key={spotKey(e.spot)} at={e.at} spot={e.spot} composing={false} where={e.spot.line ? <>On line {e.spot.line}, outside this change. {capabilities.fileContent && patch !== null && <button type="button" onClick={() => showLine(e.spot.line)}>Show the line</button>}</> : 'On this file'} />)}
-                      </div>
-                    )}
-                    {patch === null ? <p className={css.plain}>{file.status === 'renamed' && !file.additions && !file.deletions ? `Renamed from ${file.previousPath}. Nothing else changed.` : 'This file is binary or too large to show.'}</p>
-                      : <Diff ref={diff} pull={id} revision={scope} file={file} patch={patch} whole={full?.after != null ? full : null} settings={settings} split={mode === 'split'} wrap={wide < 1100 || mode === 'split'} notes={spots} marks={marks}
-                        glow={glow ?? (cursor && { from: cursor.spot, to: cursor.spot.line })} onCompose={canComment ? startComment : null} onMove={hover.onMove} onScroll={hover.hide} load={capabilities.fileContent ? () => load(path) : null}
-                        renderNotes={(s) => { const e = placed.at.get(spotKey(s)); const on = !!composing && composing.side === s.side && composing.line === s.line; if (!e && !on) return null; return <NotesAt at={e?.at ?? { threads: [], annotations: [], drafts: [] }} spot={s} composing={on} />; }} />}
+                  <div className={css.pane} ref={pane} tabIndex={0} role="region" aria-label="Changes in all files. Use the arrow keys to move through the lines, and C to comment." onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
+                    <Diff key={scope} ref={diff} pull={id} scope={scope} entries={entries} settings={settings} split={settings.diffStyle === 'split'} top={top} marks={marks} glow={glow ?? (cursor && { path: cursor.at.path, from: cursor.at, to: cursor.at.line })}
+                      onCompose={canComment ? startComment : null} onMove={hover.onMove} onScroll={hover.hide} load={capabilities.fileContent ? load : null} renderHead={renderHead} renderLead={renderLead} renderNotes={renderNotes} />
                   </div>
                 )}
+            </div>
             {dock('bottom')}
           </main>
           {dock('right')}
         </div>
         {hover.shown && <HoverPop shown={hover.shown} hidden={hiddenSources} onStay={hover.stay} onLeave={hover.leave} onRef={(r) => { hover.hide(); goRef(r); }} />}
-        {opening && <OpenFile files={files} path={path} onClose={() => setOpening(false)} onPick={pickFile} />}
+        {opening && <OpenFile files={files} path={top.path} onClose={() => setOpening(false)} onPick={pickFile} />}
       </div>
     </RoomContext.Provider>
   );
@@ -580,24 +600,17 @@ function Age({ fresh, offline, again }: { fresh: Fresh; offline: boolean; again(
   return <div className={css.age} role="status" title={fresh.message}><span>Could not refresh. {saved}</span><button type="button" onClick={again}>Try again</button></div>;
 }
 
-function keepVisible(diff: DiffHandle | null, spot: Spot, pane: HTMLElement | null) {
-  const line = diff?.lineElement(spot)?.getBoundingClientRect();
+function keepVisible(diff: DiffHandle | null, at: Place, pane: HTMLElement | null) {
+  const line = diff?.lineElement(at)?.getBoundingClientRect();
   const box = pane?.getBoundingClientRect();
-  if (!line || !box || line.top < box.top + 40 || line.bottom > box.bottom - 40) diff?.reveal(spot, 'instant');
+  if (!line || !box || line.bottom < box.top || line.top > box.bottom) return diff?.reveal(at, 'instant');
+  // As little as it takes, so the page does not jump under the reader.
+  const by = Math.min(0, Math.round(line.top - box.top - HEAD)) || Math.max(0, line.bottom - box.bottom + 40);
+  if (by) diff!.scroller()?.scrollBy({ top: by, behavior: 'instant' });
 }
 
 function useWide() {
   const [w, setW] = useState(innerWidth);
   useEffect(() => { const f = () => setW(innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   return w;
-}
-
-function useWholeForEdit(edit: boolean, path: string | null, full: Whole | null, expand: (p: string) => Promise<void>) {
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!edit || !path || full) return;
-    setError(null);
-    expand(path).catch((e) => setError(errorText(e)));
-  }, [edit, path, full, expand]);
-  return error;
 }

@@ -238,7 +238,7 @@ test.describe('a client in trouble', () => {
     await i.menu('Back');
 
     await open('Small and quiet');
-    await expect(p.locator('diffs-container')).toBeVisible();
+    await expect(p.locator('diffs-container').first()).toBeVisible();
     await i.menu('Open File…');
     await p.keyboard.type('zzzz');
     await shows('file-none', 'No file in this pull request has that name.');

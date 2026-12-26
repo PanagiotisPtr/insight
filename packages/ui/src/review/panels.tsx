@@ -4,28 +4,31 @@ import { ago, Avatar, Empty, Icon } from '../bits.tsx';
 import { useFollow } from '../ai.tsx';
 import { act } from '../data.ts';
 import type { FileRef } from '../md.tsx';
-import { Answer, cannotAsk, isResolved, SendButton, type CommentDraft } from './notes.tsx';
+import { Answer, cannotAsk, SendButton, type CommentDraft } from './notes.tsx';
+import { isResolved } from './place.ts';
 import css from './panels.module.css';
 import { useText } from './text.ts';
+import type { Top } from './top.ts';
 
 const base = (p: string) => p.split('/').pop()!;
 
-export function AskPanel({ id, detail, boot, path, go }: { id: string; detail: PullDetail; boot: Boot; path: string | null; go(r: FileRef): void }) {
+export function AskPanel({ id, detail, boot, top, go }: { id: string; detail: PullDetail; boot: Boot; top: Top; go(r: FileRef): void }) {
   const messages = detail.messages.filter((m) => m.conversation === 'main');
   const [text, setText] = useText(`ask ${id} main`);
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { const l = list.current; if (l) l.scrollTop = l.scrollHeight; }, [messages.length]);
   useFollow(list);
   const blocked = cannotAsk(boot);
-  const context = path ? { path } : {};
-  const send = () => { if (text.trim() && !blocked && messages.at(-1)?.state !== 'streaming') { void act('ask', { id, conversation: 'main', text: text.trim(), context }); setText(''); } };
+  // Asking is about the file you are at, whichever that is by then.
+  const context = () => (top.path ? { path: top.path } : {});
+  const send = () => { if (text.trim() && !blocked && messages.at(-1)?.state !== 'streaming') { void act('ask', { id, conversation: 'main', text: text.trim(), context: context() }); setText(''); } };
   return (
     <div className={css.panel}>
       <div className={css.chat} ref={list} tabIndex={0} aria-label="Conversation">
         {messages.length === 0 && <p className={css.hint}>Ask anything about this change. Only you can see the conversation.</p>}
         {messages.map((m) => (
           <div key={m.id} className={m.role === 'user' ? css.me : css.ai}>
-            {m.role === 'user' ? <div className="text" style={{ whiteSpace: 'pre-line' }}>{m.text}</div> : <Answer m={m} context={context} />}
+            {m.role === 'user' ? <div className="text" style={{ whiteSpace: 'pre-line' }}>{m.text}</div> : <Answer m={m} context={context()} />}
             {m.references.length > 0 && <div className={css.refs}>{m.references.map((r, i) => <button key={i} type="button" title={r.path} onClick={() => go({ path: r.path, from: r.line, to: r.endLine ?? r.line })}>{base(r.path)}:{r.line}</button>)}</div>}
           </div>
         ))}

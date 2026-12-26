@@ -163,7 +163,7 @@ test('every budget', async () => {
         await click('button[aria-label^="Changes: "]', `!!document.querySelector('[role=menuitemradio]')`);
         const took = await click('[role=menuitemradio]:has-text("Two revisions")', code);
         if (n) t.push(took);
-        await expect(page().locator('diffs-container')).toBeVisible();
+        await expect(page().locator('diffs-container').first()).toBeVisible();
         await page().waitForTimeout(250);
         await page().getByRole('region', { name: 'Comparison' }).getByRole('button', { name: 'All changes' }).click();
         await expect(page().getByRole('region', { name: 'Comparison' })).toHaveCount(0);

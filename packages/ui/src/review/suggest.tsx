@@ -1,9 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { parseDiffFromFile } from '@pierre/diffs';
 import type { Suggestion } from '@insight/engine';
-import { Button } from '../bits.tsx';
-import css from './review.module.css';
-import { useText } from './text.ts';
+import css from './files.module.css';
 
 const split = (t: string) => { const l = t.split('\n'); if (l.at(-1) === '') l.pop(); return l; };
 /** Every changed part becomes its own suggestion. Pure additions take a neighboring line along, since a suggestion always replaces lines. */
@@ -26,27 +24,37 @@ export function applySuggestions(text: string, list: Suggestion[]) {
   return lines.join('\n') + (text.endsWith('\n') ? '\n' : '');
 }
 
-export function Suggest({ path, storageKey, original, saved, onSave }: { path: string; storageKey: string; original: string; saved: Suggestion[]; onSave(list: Suggestion[]): Promise<boolean> }) {
-  const start = applySuggestions(original, saved);
-  const [text, setText] = useText(storageKey, start);
-  const [busy, setBusy] = useState(false);
-  const area = useRef<HTMLTextAreaElement>(null);
-  const save = async () => {
-    setBusy(true);
-    if (await onSave(suggestionsFrom(original, text))) setText('');
-    setBusy(false);
-  };
-  // An emptied store falls back to the saved suggestions.
-  const shown = text === '' && start !== '' ? start : text;
-  const same = shown === start;
+type Edit = { text: string; start: string; busy: boolean };
+const edits = new Map<string, Edit>();
+const tell = new Set<() => void>();
+const key = (id: string) => `text edit ${id}`;
+const put = (id: string, e: Edit | null) => {
+  if (e) edits.set(id, e); else edits.delete(id);
+  try { if (e && e.text !== e.start) localStorage.setItem(key(id), e.text); else localStorage.removeItem(key(id)); } catch { /* Full. The text is still on screen. */ }
+  for (const f of tell) f();
+};
+/** A file being edited. Its text is in the list and its buttons are in the header, so it belongs to neither. It survives a restart. */
+export function useEdit(id: string) {
+  const e = useSyncExternalStore((f) => { tell.add(f); return () => { tell.delete(f); }; }, () => edits.get(id));
+  return e && { ...e, changed: e.text !== e.start, reset: () => put(id, { ...e, text: e.start }) };
+}
+export const setBusy = (id: string, busy: boolean) => { const e = edits.get(id); if (e) put(id, { ...e, busy }); };
+export const forgetEdit = (id: string) => put(id, null);
+
+export function Suggest({ id, path, original, saved }: { id: string; path: string; original: string; saved: Suggestion[] }) {
+  const edit = useEdit(id);
+  useEffect(() => {
+    const start = applySuggestions(original, saved);
+    let kept: string | null = null;
+    try { kept = localStorage.getItem(key(id)); } catch { /* Nothing was kept. */ }
+    put(id, { text: edits.get(id)?.text ?? kept ?? start, start, busy: false });
+  }, [id, original]);
+  const lines = useMemo(() => split(edit?.text ?? original), [edit?.text, original]);
   return (
-    <div className={css.suggest}>
-      <div className={css.editor}>
-        <div aria-hidden="true">{split(shown).map((_, i) => i + 1).join('\n')}</div>
-        <textarea ref={area} aria-label={`Edit ${path}`} spellCheck={false} wrap="off" value={shown} rows={split(shown).length + 1} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Tab' && !e.shiftKey && !e.altKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); } if (e.key === 'Escape') { e.preventDefault(); area.current?.blur(); } }} />
-      </div>
-      <div className={css.editFoot}><span>{saved.length && same ? 'Saved as a draft. It posts when you submit your review.' : 'Your edit is a suggestion. The author decides whether to apply it.'}</span><Button kind="main" disabled={busy || same} onClick={() => void save()}>Add as draft suggestion</Button></div>
+    <div className={css.editor}>
+      <div aria-hidden="true">{lines.map((_, i) => i + 1).join('\n')}</div>
+      <textarea aria-label={`Edit ${path}`} spellCheck={false} wrap="off" value={edit?.text ?? original} rows={lines.length + 1} disabled={edit?.busy} onChange={(e) => { const now = edits.get(id); if (now) put(id, { ...now, text: e.target.value }); }}
+        onKeyDown={(e) => { if (e.key === 'Tab' && !e.shiftKey && !e.altKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); } if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur(); } }} />
     </div>
   );
 }

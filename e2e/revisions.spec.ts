@@ -22,7 +22,7 @@ test('any two revisions, with tree, find, open by name, split and the way back',
   await expect(i.button('From: Revision 2')).toBeVisible();
   await expect(i.button('To: Revision 3')).toBeVisible();
   await expect(files(i).getByRole('checkbox')).toHaveCount(2);
-  await expect(p.locator('diffs-container')).toBeVisible();
+  await expect(p.locator('diffs-container').first()).toBeVisible();
   await i.view('Split');
   await expect(i.button('View: Split')).toBeVisible();
   await expect(p.locator('[data-deletions]').first()).toBeAttached();
@@ -46,7 +46,7 @@ test('any two revisions, with tree, find, open by name, split and the way back',
   await shot(i, 'nothing');
   await i.button('Compare up to the newest').click();
   await expect(i.button('To: Revision 3')).toBeVisible();
-  await expect(p.locator('diffs-container')).toBeVisible();
+  await expect(p.locator('diffs-container').first()).toBeVisible();
   await compare(i).getByRole('button', { name: 'All changes' }).click();
   await expect(compare(i)).toHaveCount(0);
   await expect(i.button('Changes: All changes')).toBeVisible();
@@ -85,7 +85,7 @@ test('an approval ends with the next push, in every place, and the push can be r
   await i.openPull(RETRY);
   await changes(i, 'Since your last review');
   await expect(i.button('From: Revision 2')).toBeVisible();
-  await expect(p.locator('diffs-container')).toBeVisible();
+  await expect(p.locator('diffs-container').first()).toBeVisible();
   await expect(files(i).getByRole('checkbox')).toHaveCount(2);
   await expect(p.getByText(/^Saved /)).toBeVisible();
   await i.button('Submit review').click();
@@ -196,13 +196,13 @@ test('a summary streams, stops, starts again, links to the code and is kept', as
 test('opening refreshes, says when that failed, and tries again', async ({ insight: i }) => {
   const p = i.page;
   await i.openPull(RETRY);
-  await expect(p.locator('diffs-container')).toBeVisible();
+  await expect(p.locator('diffs-container').first()).toBeVisible();
   await expect(p.getByText('Could not refresh')).toHaveCount(0);
   await i.do('failRefresh');
   await i.menu('Back');
   await i.openPull('Show delivery history');
   await expect(p.getByText(/Could not refresh\./)).toBeVisible();
-  await expect(p.locator('diffs-container')).toBeVisible();
+  await expect(p.locator('diffs-container').first()).toBeVisible();
   await shot(i, 'not-refreshed');
   await i.do('failRefresh');
   await i.button('Try again').click();
@@ -228,13 +228,13 @@ test.describe('with a slow client', () => {
     await shot(i, 'slow-review');
     const parts = ['header', 'aside:first-of-type', 'main', 'aside:last-of-type'];
     const before = await places(i, parts);
-    await expect(p.locator('diffs-container')).toBeVisible({ timeout: 20_000 });
+    await expect(p.locator('diffs-container').first()).toBeVisible({ timeout: 20_000 });
     expect(await places(i, parts)).toEqual(before);
     await shot(i, 'slow-review-done');
     await changes(i, 'Two revisions');
     await expect(p.locator('main [data-bones]').first()).toBeVisible();
     await shot(i, 'slow-compare');
-    await expect(p.locator('diffs-container')).toBeVisible({ timeout: 20_000 });
+    await expect(p.locator('diffs-container').first()).toBeVisible({ timeout: 20_000 });
     await i.menu('Back');
     await i.row(RETRY).getByRole('button', { name: 'Ready' }).click();
     await expect(p.locator('main ~ div [data-bones]').first()).toBeVisible();

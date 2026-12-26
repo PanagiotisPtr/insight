@@ -112,7 +112,7 @@ export class Reviews {
     const title = now?.title ?? '';
     const late = payload.decision === 'approve' && result.status !== 'rejected' && result.decisionPosted && now !== null && now.revision !== payload.revision;
     if (late) this.bus.notice({ tone: 'warn', title: 'Approve again', text: `New changes arrived while your approval was being sent, so it does not count for them: ${title}`, pullId });
-    else if (result.status === 'accepted') this.bus.notice({ tone: 'good', title: payload.decision === 'approve' ? 'Approved' : 'Review submitted', text: title, pullId });
+    else if (result.status === 'accepted') this.bus.notice({ tone: 'good', title: 'Review submitted', text: title, pullId });
     else if (result.status === 'partial') this.bus.notice({ tone: 'warn', submission: true, title: 'Part of your review was not posted', text: result.message ?? title, pullId });
     else this.bus.notice({ tone: 'bad', submission: true, title: 'Your review was not posted', text: result.message ?? 'Your drafts are still here.', pullId });
   }

@@ -80,7 +80,7 @@ const round = async () => {
   const n = await rows.count();
   if (n) {
     await rows.nth(rounds % Math.min(n, 5)).click();
-    await p.locator('diffs-container').waitFor();
+    await p.locator('diffs-container').first().waitFor();
     for (let f = 0; f < 3; f++) { await wait(500); await p.mouse.move(500, 500); await p.mouse.wheel(0, 900); await k.press(']'); }
     const bar = p.getByRole('main').getByRole('button').filter({ hasText: /Show (it|them)$/ });
     if (await bar.count()) await bar.first().click({ timeout: 2000 }).catch(() => {});

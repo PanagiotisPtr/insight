@@ -18,7 +18,7 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     const h1 = (text: string) => expect(p.getByRole('heading', { level: 1, name: text })).toBeVisible();
     /** Files and side panels are drawers when the window is small. */
     const files = async () => { const b = i.button('Files', { exact: true }); if (width < 1000 && await b.isVisible() && !(await i.button('worker.ts', { exact: true }).isVisible())) await b.click(); };
-    const open = async (file: string) => { await files(); await i.button(file, { exact: true }).click(); await expect(p.locator('diffs-container')).toBeVisible(); };
+    const open = async (file: string) => { await files(); await i.button(file, { exact: true }).click(); await expect(p.locator('diffs-container').first()).toBeVisible(); };
     await i.size(width, height);
 
     // 1. Start the demo and see a full inbox arrive.
@@ -120,13 +120,12 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await expect(thread).toContainText('Good, that covers it.');
     await shot('06-drafts');
     await open('limits.ts');
-    await i.view('Suggest edit');
+    await i.more('limits.ts', 'Suggest an edit');
     await p.getByLabel('Edit src/config/limits.ts').click();
     await k.press('Meta+ArrowUp'); await k.press('End'); await k.type(' Ask before raising it.');
-    await i.button('Add as draft suggestion').click();
-    await expect(p.getByText('Saved as a draft')).toBeVisible();
     await shot('06-suggest');
-    await i.view('Unified');
+    await i.button('Add suggestion').click();
+    await expect(p.getByLabel('Edit src/config/limits.ts')).toHaveCount(0);
     await next('Is refused');
     const panel = await i.submit({ approve: true, summary: 'Nice work.' });
     await expect(panel.getByRole('alert')).toBeVisible();
@@ -148,7 +147,7 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await i.button('Show what changed').click();
     const bar = p.getByRole('region', { name: 'Comparison' });
     await expect(bar.getByRole('button', { name: 'To: Revision 3' })).toBeVisible();
-    await expect(p.locator('diffs-container')).toBeVisible();
+    await expect(p.locator('diffs-container').first()).toBeVisible();
     await bar.getByRole('button', { name: 'Summarize' }).click();
     await expect(bar.getByRole('button', { name: 'Write it again' })).toBeVisible({ timeout: 15_000 });
     await shot('08-compare');
@@ -171,7 +170,7 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await expect(p.getByRole('option').first()).toContainText('Rotate signing keys');
     await shot('09-search');
     await k.press('Enter');
-    await expect(p.locator('diffs-container')).toBeVisible();
+    await expect(p.locator('diffs-container').first()).toBeVisible();
     await shot('09-reading');
     await i.menu('Back');
     await control('Connect again');

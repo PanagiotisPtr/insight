@@ -5,6 +5,7 @@ import { AiText, useFollow } from '../ai.tsx';
 import { act, actNow } from '../data.ts';
 import { Md, type FileRef } from '../md.tsx';
 import { dedent, type Spot } from './lines.ts';
+import { isResolved } from './place.ts';
 import css from './notes.module.css';
 import { useText } from './text.ts';
 
@@ -19,7 +20,6 @@ export const useRoom = () => useContext(RoomContext)!;
 
 export type CommentDraft = Extract<Draft, { type: 'comment' }>;
 export type Placed = { threads: Thread[]; annotations: SourceAnnotation[]; drafts: CommentDraft[] };
-export const isResolved = (d: PullDetail, t: Thread) => d.drafts.findLast((x) => x.type === 'resolve' && x.threadId === t.id) !== undefined ? !t.resolved : t.resolved;
 export const newDraft = (id: string, draft: DraftData) =>
   actNow(id, (d) => ({ ...d, drafts: [...d.drafts, { id: `new ${d.drafts.length}`, createdAt: Date.now(), ...draft } as Draft] }), 'addDraft', { id, draft });
 export const dropDraft = (id: string, draftId: string) => actNow(id, (d) => ({ ...d, drafts: d.drafts.filter((x) => x.id !== draftId) }), 'removeDraft', { draftId });

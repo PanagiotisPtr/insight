@@ -136,7 +136,7 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
   }), [refs, picked, missing, settled]);
   return (
     <div className={css.app}>
-      <PullBar nav={nav} id={id} tab="walkthrough" detail={detail} actions={detail && <Decide id={id} shown={detail.pull.revision} detail={detail} boot={boot} open={submitting} setOpen={setSubmitting} />}>
+      <PullBar nav={nav} id={id} tab="walkthrough" detail={detail} actions={detail && <Decide nav={nav} id={id} shown={detail.pull.revision} detail={detail} boot={boot} open={submitting} setOpen={setSubmitting} />}>
         {writing && <Button onClick={() => void act('stopWalkthrough', { id })}>Stop</Button>}
       </PullBar>
       {!detail || wait !== 'ready' ? <div className={css.cols} aria-busy="true"><div className={css.story} style={{ '--w': size('story') } as object}><div className={css.doc}><h1><ProseBones on={wait === 'shape'} n={1} /></h1>{[3, 4, 2, 4].map((n, i) => <div key={i} style={{ marginBottom: 32 }}><ProseBones on={wait === 'shape'} n={n} /></div>)}</div></div><div className={css.code}><CodeBones on={wait === 'shape'} /></div></div> : !trying && !finished ? (

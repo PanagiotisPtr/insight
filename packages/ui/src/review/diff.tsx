@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
-import { hydratePartialDiff, type FileDiffMetadata } from '@pierre/diffs';
+import type { CodeViewItem, FileDiffMetadata } from '@pierre/diffs';
 import { CodeView, type CodeViewHandle, type CodeViewReactOptions } from '@pierre/diffs/react';
 import type { FileInfo, Settings } from '@insight/engine';
 import { Icon } from '../bits.tsx';
@@ -7,17 +7,38 @@ import { codeStyles, diffOf, lineHeight } from './code.tsx';
 import css from './review.module.css';
 import { spotKey, type Line, type Spot } from './lines.ts';
 import { paint, shadows, spotOfLine, unpaint, type Marks } from './marks.ts';
+import { keepPlace, placeOf, type Top } from './top.ts';
 
 const sideOf = { old: 'deletions', new: 'additions' } as const;
+export const HEAD = 40;
+export type Place = Spot & { path: string };
 export type DiffHandle = {
-  reveal(spot: Spot, how?: 'smooth' | 'instant'): void;
+  reveal(at: Place, how?: 'smooth' | 'instant'): void;
+  /** Brings the start of a file to the top. */
+  showFile(path: string): void;
   /** The first line on screen, and how far it is from the top. */
-  top(): (Spot & { offset: number }) | null;
-  restore(spot: Spot & { offset: number }): void;
-  lineElement(spot: Spot): Element | null;
+  top(): (Place & { offset: number }) | null;
+  restore(at: Place & { offset: number }): void;
+  lineElement(at: Place): Element | null;
   scroller(): HTMLElement | null;
+  /** Whether any part of a file is on screen. */
+  onScreen(path: string): boolean;
 };
-type Meta = Spot;
+/** One file of the list. */
+export type Entry = {
+  file: FileInfo;
+  /** What to draw under the header: code, or something of ours in its place. */
+  patch: string | null;
+  /** The patch has every line of the file. */
+  whole: boolean;
+  folded: boolean;
+  /** Something of ours goes between the header and the first line. */
+  lead: boolean;
+  notes: Spot[];
+};
+type Meta = Spot | 'lead';
+type Item = CodeViewItem<Meta>;
+
 /** The library draws these as plain boxes, so they get a name and work by keyboard here. */
 export function nameExpanders(box: HTMLElement) {
   for (const root of shadows(box)) for (const b of root.querySelectorAll<HTMLElement>('[data-expand-button]:not([aria-label])')) {
@@ -26,41 +47,64 @@ export function nameExpanders(box: HTMLElement) {
     b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); b.click(); } });
   }
 }
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const scrolls = new Map<string, number>();
 
-/** One file. Knows how to draw it and where its lines are, and nothing about reviews. */
-export function Diff({ pull, revision, file, patch, whole, settings, split, wrap, notes, renderNotes, marks, glow, onCompose, onMove, onScroll, ref, load }: {
-  pull: string; revision: string; file: FileInfo; patch: string; whole: { before: string | null; after: string | null } | null; settings: Settings; split: boolean; wrap: boolean;
-  notes: Spot[]; renderNotes(s: Spot): ReactNode; marks: Marks; glow: { from: Spot; to: number } | null; onCompose: ((s: Spot) => void) | null; onMove(e: PointerEvent): void; onScroll(): void;
-  ref: Ref<DiffHandle>; load: (() => Promise<{ before: string | null; after: string | null }>) | null;
+/** Every changed file, one below the other. Knows how to draw them and where their lines are, and nothing about reviews. */
+export function Diff({ pull, scope, entries, settings, split, top, renderHead, renderLead, renderNotes, marks, glow, onCompose, onMove, onScroll, ref, load }: {
+  pull: string; /** Tells the whole change and every comparison apart. */ scope: string; entries: Entry[]; settings: Settings; split: boolean; top: Top;
+  renderHead(path: string): ReactNode; renderLead(path: string): ReactNode; renderNotes(at: Place): ReactNode;
+  marks: Marks; glow: { path: string; from: Spot; to: number } | null; onCompose: ((at: Place) => void) | null; onMove(e: PointerEvent, path: string): void; onScroll(): void;
+  ref: Ref<DiffHandle>; load: ((path: string) => Promise<{ before: string | null; after: string | null }>) | null;
 }) {
   const view = useRef<CodeViewHandle<Meta, undefined>>(null);
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(marks);
   latest.current = marks;
-  const id = `${pull} ${revision} ${file.path}`;
   const lh = lineHeight(settings);
+  const place = `${pull} ${scope}`;
 
-  const fileDiff = useMemo((): FileDiffMetadata | null => {
-    const d = diffOf(pull, revision, file, patch);
-    if (!d || !whole || whole.after === null || whole.before === null) return d;
-    const made = hydratePartialDiff('clone', d, { oldFile: { name: file.previousPath ?? file.path, contents: whole.before }, newFile: { name: file.path, contents: whole.after } });
-    return { ...made, cacheKey: `${d.cacheKey} whole` };
-  }, [pull, revision, file.path, patch, whole]);
-
-  const noteKeys = notes.map(spotKey).join(' ');
+  // A file that did not change stays the same object, so that it is not drawn or measured again.
+  const made = useRef(new Map<string, { entry: Entry; notes: string; diff: FileDiffMetadata | null; item: Item }>());
   const version = useRef(0);
-  const item = useMemo(() => {
-    if (!fileDiff) return [];
-    return [{ id, type: 'diff' as const, fileDiff, version: ++version.current, annotations: notes.map((s) => ({ side: sideOf[s.side], lineNumber: s.line, metadata: s })) }];
-  }, [id, fileDiff, noteKeys]);
+  const items = useMemo(() => {
+    const next = new Map<string, NonNullable<ReturnType<typeof made.current.get>>>();
+    const out = entries.map((entry) => {
+      const { file, patch, whole, folded, lead } = entry;
+      const have = made.current.get(file.path);
+      const notes = `${lead} ${entry.notes.map(spotKey).join(' ')}`;
+      const diff = patch === null ? null : diffOf(pull, scope, file, patch, whole || undefined);
+      const same = have && have.diff === diff && have.notes === notes && have.entry.folded === folded;
+      const annotations = [
+        ...(lead || !diff ? [{ side: file.status === 'deleted' ? 'deletions' as const : 'additions' as const, lineNumber: 0, metadata: 'lead' as const }] : []),
+        ...(diff ? entry.notes.map((s) => ({ side: sideOf[s.side], lineNumber: s.line, metadata: s })) : []),
+      ];
+      const item: Item = same ? have.item : diff
+        ? { id: file.path, type: 'diff', fileDiff: diff, version: ++version.current, collapsed: folded, annotations }
+        : { id: file.path, type: 'file', file: { name: 'text.txt', contents: '' }, version: ++version.current, collapsed: folded, annotations };
+      next.set(file.path, { entry, notes, diff, item });
+      return item;
+    });
+    made.current = next;
+    return out;
+  }, [entries, pull, scope]);
 
+  const rendered = useCallback(() => view.current?.getInstance()?.getRenderedItems() ?? [], []);
   const draw = useRef(0);
+  const reach = useCallback(() => {
+    const v = view.current?.getInstance();
+    if (!v?.items.length) return;
+    // The list is sorted by place, so this is a few steps however long it is.
+    let [lo, hi] = [0, v.items.length - 1];
+    const y = v.getScrollTop() + 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (v.items[mid]!.top <= y) lo = mid; else hi = mid - 1; }
+    top.reach(v.items[lo]!.item.id);
+  }, [top]);
   const repaint = useCallback(() => {
     cancelAnimationFrame(draw.current);
-    if (box.current) { nameExpanders(box.current); paint(box.current, latest.current); }
-  }, []);
+    if (!box.current) return;
+    nameExpanders(box.current);
+    paint(rendered().map((r) => [r.element, latest.current?.(r.id) ?? null]));
+    reach();
+  }, [rendered, reach]);
   useLayoutEffect(repaint, [marks, repaint]);
   useEffect(() => () => { cancelAnimationFrame(draw.current); unpaint(); }, []);
 
@@ -68,86 +112,108 @@ export function Diff({ pull, revision, file, patch, whole, settings, split, wrap
   compose.current = onCompose;
   const canLoad = useRef(load);
   canLoad.current = load;
-  const expands = load !== null && file.status !== 'added' && file.status !== 'deleted';
-  const options = useMemo((): CodeViewReactOptions<Meta, undefined> => ({
-    theme: 'insight', themeType: 'dark', useTokenTransformer: true, diffStyle: split ? 'split' : 'unified', diffIndicators: 'classic', overflow: wrap ? 'wrap' : 'scroll', lineDiffType: 'none',
-    disableFileHeader: true, hunkSeparators: 'line-info-basic', expandUnchanged: whole !== null, expansionLineCount: 20, unsafeCSS: codeStyles,
-    itemMetrics: { lineHeight: lh, hunkSeparatorHeight: 32, spacing: 0, paddingTop: 0, paddingBottom: 0 }, layout: { paddingTop: 10, paddingBottom: 40, gap: 0 },
-    searchOptions: { disableShortcuts: true }, enableGutterUtility: onCompose !== null, smoothScrollSettings: { omega: .02 } as never,
-    onLineNumberClick: (p) => { if ('annotationSide' in p) compose.current?.({ side: p.annotationSide === 'deletions' ? 'old' : 'new', line: p.lineNumber }); },
-    ...(expands ? {
-      loadDiffFiles: async (d: FileDiffMetadata) => {
-        const c = await canLoad.current!();
-        return { oldFile: { name: d.prevName ?? d.name, contents: c.before ?? '' }, newFile: { name: d.name, contents: c.after ?? '' } };
-      },
-    } : {}),
-    onPostRender: () => { cancelAnimationFrame(draw.current); draw.current = requestAnimationFrame(repaint); },
-  }), [split, wrap, lh, whole !== null, expands, onCompose !== null, repaint]);
+  const options = useMemo((): CodeViewReactOptions<Meta, undefined> => {
+    const start = placeOf(place);
+    const first = entries.findIndex((e) => !e.file.viewed);
+    const known = start && (start.type === 'position' || entries.some((e) => e.file.path === start.id));
+    return {
+      theme: 'insight', themeType: 'dark', useTokenTransformer: true, diffStyle: split ? 'split' : 'unified', diffIndicators: 'classic', overflow: 'wrap', lineDiffType: 'none',
+      stickyHeaders: true, hunkSeparators: 'line-info-basic', expansionLineCount: 20, unsafeCSS: codeStyles,
+      itemMetrics: { lineHeight: lh, hunkSeparatorHeight: 32, spacing: 0, paddingTop: 0, paddingBottom: 0, diffHeaderHeight: HEAD }, layout: { paddingTop: 0, paddingBottom: 48, gap: 0 },
+      searchOptions: { disableShortcuts: true }, enableGutterUtility: onCompose !== null, smoothScrollSettings: { omega: .02 } as never,
+      // Where you were, or the first file you have not seen yet.
+      ...(known ? { initialScroll: start } : first > 0 ? { initialScroll: { type: 'item', id: entries[first]!.file.path, viewportOffset: 0 } } : {}),
+      onLineNumberClick: (p, context) => { if ('annotationSide' in p) compose.current?.({ path: context.item.id, side: p.annotationSide === 'deletions' ? 'old' : 'new', line: p.lineNumber }); },
+      ...(load ? {
+        loadDiffFiles: async (d: FileDiffMetadata) => {
+          const c = await canLoad.current!(d.name);
+          return { oldFile: { name: d.prevName ?? d.name, contents: c.before ?? '' }, newFile: { name: d.name, contents: c.after ?? '' } };
+        },
+      } : {}),
+      onPostRender: () => { cancelAnimationFrame(draw.current); draw.current = requestAnimationFrame(repaint); },
+    };
+  }, [split, lh, load !== null, onCompose !== null, repaint, place]);
 
-  const lineElement = useCallback((s: Spot) => {
-    if (!box.current) return null;
-    for (const root of shadows(box.current)) {
-      for (const el of root.querySelectorAll(`[data-line="${s.line}"]`)) if (spotOfLine(el).side === s.side) return el;
-      // An unchanged line is one element in the unified view, whichever side is asked for.
-      if (s.side === 'old') for (const el of root.querySelectorAll(`[data-alt-line="${s.line}"]`)) if (!el.getAttribute('data-line-type')!.startsWith('change')) return el;
-    }
+  const lineElement = useCallback((at: Place) => {
+    const root = rendered().find((r) => r.id === at.path)?.element.shadowRoot;
+    if (!root) return null;
+    for (const el of root.querySelectorAll(`[data-line="${at.line}"]`)) if (spotOfLine(el).side === at.side) return el;
+    // An unchanged line is one element in the unified view, whichever side is asked for.
+    if (at.side === 'old') for (const el of root.querySelectorAll(`[data-alt-line="${at.line}"]`)) if (!el.getAttribute('data-line-type')!.startsWith('change')) return el;
     return null;
-  }, []);
+  }, [rendered]);
   useImperativeHandle(ref, () => ({
-    reveal(s, how = 'smooth') {
-      view.current?.scrollTo({ type: 'line', id, lineNumber: s.line, side: sideOf[s.side], align: 'center', behavior: how === 'smooth' && !reduced() ? 'smooth' : 'instant' });
+    reveal(at, how = 'smooth') {
+      top.loose();
+      view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'center', behavior: how === 'smooth' ? 'smooth-auto' : 'instant' });
+    },
+    showFile(path) {
+      top.pin(path);
+      view.current?.scrollTo({ type: 'item', id: path, align: 'start', behavior: 'instant' });
     },
     top() {
       const el = box.current;
       if (!el) return null;
       const y = el.getBoundingClientRect().top;
-      for (const root of shadows(el)) {
-        for (const line of root.querySelectorAll('[data-line]')) {
-          const r = line.getBoundingClientRect();
-          if (r.bottom > y + 1) return { ...spotOfLine(line), offset: r.top - y };
+      for (const r of rendered()) {
+        for (const line of r.element.shadowRoot?.querySelectorAll('[data-line]') ?? []) {
+          const at = line.getBoundingClientRect();
+          if (at.bottom > y + HEAD + 1) return { path: r.id, ...spotOfLine(line), offset: at.top - y };
         }
       }
       return null;
     },
-    restore(s) { view.current?.scrollTo({ type: 'line', id, lineNumber: s.line, side: sideOf[s.side], align: 'start', offset: s.offset, behavior: 'instant' }); },
+    // The offset is from the top of the box, while the library counts from below the header that sticks there.
+    restore(at) { view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'start', offset: at.offset - HEAD, behavior: 'instant' }); },
     lineElement,
     scroller: () => box.current,
-  }), [id, lineElement]);
+    onScreen(path) {
+      const v = view.current?.getInstance();
+      const item = v?.items.find((i) => i.item.id === path);
+      if (!v || !item) return false;
+      const y = v.getScrollTop();
+      return item.top < y + v.getHeight() && item.top + item.height > y;
+    },
+  }), [lineElement, rendered, top]);
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    el.addEventListener('pointermove', onMove);
-    return () => el.removeEventListener('pointermove', onMove);
-  }, [onMove]);
-  // Every file opens where you left it.
-  useLayoutEffect(() => {
+    const move = (e: PointerEvent) => { const host = e.composedPath().find((n) => n instanceof Element && n.localName === 'diffs-container'); const at = rendered().find((r) => r.element === host); if (at) onMove(e, at.id); };
+    el.addEventListener('pointermove', move);
+    return () => el.removeEventListener('pointermove', move);
+  }, [onMove, rendered]);
+  // Scrolling by hand decides again which file you are at.
+  useEffect(() => {
     const el = box.current;
-    if (el) el.scrollTop = scrolls.get(id) ?? 0;
-    // A scroll that is still moving belongs to the file it was started in.
-    return () => { if (el) view.current?.scrollTo({ type: 'position', position: el.scrollTop, behavior: 'instant' }); };
-  }, [id]);
+    if (!el) return;
+    const hands = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const h of hands) el.addEventListener(h, top.loose, { passive: true });
+    return () => { for (const h of hands) el.removeEventListener(h, top.loose); };
+  }, [top]);
+  const keep = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const remember = useCallback(() => { clearTimeout(keep.current); const at = view.current?.captureScrollAnchor(); if (at) keepPlace(place, at); }, [place]);
+  useLayoutEffect(() => remember, [remember]);
 
-  if (!fileDiff) return <p className={css.plain}>This change cannot be shown.</p>;
   return (
-    <CodeView<Meta, undefined> ref={view} containerRef={box} className={css.code!} items={item} options={options}
-      selectedLines={glow ? { id, range: { start: glow.from.line, end: glow.to, side: sideOf[glow.from.side], endSide: sideOf[glow.from.side] } } : null}
-      onScroll={(top) => { scrolls.set(id, top); onScroll(); }}
-      renderAnnotation={(...args) => renderNotes(args[0].metadata as Meta)}
-      renderGutterUtility={(hovered) => (
+    <CodeView<Meta, undefined> ref={view} containerRef={box} className={css.code!} items={items} options={options}
+      selectedLines={glow ? { id: glow.path, range: { start: glow.from.line, end: glow.to, side: sideOf[glow.from.side], endSide: sideOf[glow.from.side] } } : null}
+      onScroll={() => { reach(); onScroll(); clearTimeout(keep.current); keep.current = setTimeout(remember, 120); }}
+      renderCustomHeader={(item) => renderHead(item.id)}
+      renderAnnotation={(...args) => { const { metadata } = args[0]; const { id } = args[2]; return !metadata || metadata === 'lead' ? renderLead(id) : renderNotes({ path: id, ...metadata }); }}
+      renderGutterUtility={(hovered, item) => (
         <button type="button" className={css.plus} tabIndex={-1} aria-label="Comment on this line" onClick={(e) => {
           e.stopPropagation();
           const h = hovered();
-          if (h) compose.current?.({ side: 'side' in h && h.side === 'deletions' ? 'old' : 'new', line: h.lineNumber });
+          if (h) compose.current?.({ path: item.id, side: 'side' in h && h.side === 'deletions' ? 'old' : 'new', line: h.lineNumber });
         }}><Icon name="plus" size={10} width={1.8} /></button>
       )} />
   );
 }
 
-/** The lines that can hold a note, for keyboard use. */
-export const step = (lines: Line[], from: Spot | null, by: number): Spot | null => {
-  if (!lines.length) return null;
+/** The line above or below, for keyboard use, or null at the end of the file. */
+export function step(lines: Line[], from: Spot | null, by: number): Spot | null {
   const at = from ? lines.findIndex((l) => (l.new === null ? from.side === 'old' && l.old === from.line : from.side === 'new' && l.new === from.line)) : -1;
-  const l = lines[Math.max(0, Math.min(lines.length - 1, at < 0 ? 0 : at + by))]!;
-  return l.new === null ? { side: 'old', line: l.old! } : { side: 'new', line: l.new };
-};
+  const l = lines[at < 0 ? 0 : at + by];
+  return l ? (l.new === null ? { side: 'old', line: l.old! } : { side: 'new', line: l.new }) : null;
+}

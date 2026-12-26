@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { FileInfo } from '@insight/engine';
 import { Icon } from '../bits.tsx';
 import css from './review.module.css';
+import { useTop, type Top } from './top.ts';
 
 type Node = { name: string; path: string; depth: number; file?: FileInfo };
 type Dir = { dirs: Map<string, Dir>; files: FileInfo[] };
@@ -30,7 +31,8 @@ function flatten(files: FileInfo[], shut: Set<string>): Node[] {
   return out;
 }
 
-export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenFile, tickable }: { files: FileInfo[]; path: string | null; badges: Map<string, number>; badgeName: 'annotations' | 'matches'; onPick(path: string): void; onViewed(path: string, viewed: boolean): void; onOpenFile(): void; tickable: Set<string> | null }) {
+export function Tree({ files, top, badges, badgeName, onPick, onViewed, onOpenFile, onFind, tickable }: { files: FileInfo[]; top: Top; badges: Map<string, number>; badgeName: 'annotations' | 'matches'; onPick(path: string): void; onViewed(path: string, viewed: boolean): void; onOpenFile(): void; onFind(): void; tickable: Set<string> | null }) {
+  const path = useTop(top);
   const [shut, setShut] = useState<Set<string>>(new Set());
   const nodes = useMemo(() => flatten(files, shut), [files, shut]);
   const scroll = useRef<HTMLDivElement>(null);
@@ -45,7 +47,9 @@ export function Tree({ files, path, badges, badgeName, onPick, onViewed, onOpenF
   const viewed = files.reduce((n, f) => n + (f.viewed ? 1 : 0), 0);
   return (
     <nav className={css.tree} aria-label="Changed files">
-      <div className={css.treeTop}><span>{tickable?.size === 0 ? `${files.length.toLocaleString('en')} ${files.length === 1 ? 'file' : 'files'}` : <>{viewed.toLocaleString('en')} of {files.length.toLocaleString('en')} viewed</>}</span><button type="button" onClick={onOpenFile} aria-label="Open a file by name ⌘P" title="Open a file by name"><Icon name="search" size={13} width={1.6} /><kbd>⌘P</kbd></button></div>
+      <div className={css.treeTop}><span>{tickable?.size === 0 ? `${files.length.toLocaleString('en')} ${files.length === 1 ? 'file' : 'files'}` : <>{viewed.toLocaleString('en')} of {files.length.toLocaleString('en')} viewed</>}</span><div>
+        <button type="button" onClick={onFind} aria-label="Find in the diff ⌘F" title="Find in all files  ⌘F"><Icon name="search" size={13} width={1.6} /></button>
+        <button type="button" onClick={onOpenFile} aria-label="Open a file by name ⌘P" title="Open a file by name  ⌘P"><Icon name="file" size={13} width={1.3} /></button></div></div>
       <div className={css.treeList} ref={scroll}>
         <div style={{ height: list.getTotalSize(), position: 'relative' }}>
           {list.getVirtualItems().map((v) => {
