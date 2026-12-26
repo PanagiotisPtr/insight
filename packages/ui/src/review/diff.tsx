@@ -37,6 +37,8 @@ export type Entry = {
   notes: Spot[];
 };
 type Meta = Spot | 'lead';
+/** The line you were at in each list, for as long as the app runs. */
+const lineOf = new Map<string, Place & { offset: number }>();
 type Item = CodeViewItem<Meta>;
 
 /** The library draws these as plain boxes, so they get a name and work by keyboard here. */
@@ -146,6 +148,21 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
     if (at.side === 'old') for (const el of root.querySelectorAll(`[data-alt-line="${at.line}"]`)) if (!el.getAttribute('data-line-type')!.startsWith('change')) return el;
     return null;
   }, [rendered]);
+  /** The first line on screen, and how far it is from the top. */
+  const lineAtTop = useCallback((): (Place & { offset: number }) | null => {
+    const el = box.current;
+    if (!el) return null;
+    const y = el.getBoundingClientRect().top;
+    for (const r of rendered()) {
+      for (const line of r.element.shadowRoot?.querySelectorAll('[data-line]') ?? []) {
+        const at = line.getBoundingClientRect();
+        if (at.bottom > y + HEAD + 1) return { path: r.id, ...spotOfLine(line), offset: at.top - y };
+      }
+    }
+    return null;
+  }, [rendered]);
+  // The offset is from the top of the box, while the library counts from below the header that sticks there.
+  const restore = useCallback((at: Place & { offset: number }) => view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'start', offset: at.offset - HEAD, behavior: 'instant' }), []);
   useImperativeHandle(ref, () => ({
     reveal(at, how = 'smooth') {
       top.pin(at.path);
@@ -155,20 +172,8 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
       top.pin(path);
       view.current?.scrollTo({ type: 'item', id: path, align: 'start', behavior: 'instant' });
     },
-    top() {
-      const el = box.current;
-      if (!el) return null;
-      const y = el.getBoundingClientRect().top;
-      for (const r of rendered()) {
-        for (const line of r.element.shadowRoot?.querySelectorAll('[data-line]') ?? []) {
-          const at = line.getBoundingClientRect();
-          if (at.bottom > y + HEAD + 1) return { path: r.id, ...spotOfLine(line), offset: at.top - y };
-        }
-      }
-      return null;
-    },
-    // The offset is from the top of the box, while the library counts from below the header that sticks there.
-    restore(at) { view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'start', offset: at.offset - HEAD, behavior: 'instant' }); },
+    top: lineAtTop,
+    restore,
     lineElement,
     scroller: () => box.current,
     onScreen(path) {
@@ -178,7 +183,7 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
       const y = v.getScrollTop();
       return item.top < y + v.getHeight() && item.top + item.height > y;
     },
-  }), [lineElement, rendered, top]);
+  }), [lineElement, lineAtTop, restore, rendered, top]);
 
   useEffect(() => {
     const el = box.current;
@@ -196,8 +201,17 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
     return () => { for (const h of hands) el.removeEventListener(h, top.loose); };
   }, [top]);
   const keep = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const remember = useCallback(() => { clearTimeout(keep.current); const at = view.current?.captureScrollAnchor(); if (at) keepPlace(place, at); }, [place]);
+  const remember = useCallback(() => { clearTimeout(keep.current); const at = view.current?.captureScrollAnchor(); if (at) keepPlace(place, at); const line = lineAtTop(); if (line) lineOf.set(place, line); else lineOf.delete(place); }, [place, lineAtTop]);
   useLayoutEffect(() => remember, [remember]);
+  // The first draw does not know yet how high the notes are, so the line you were at is put back once more.
+  useLayoutEffect(() => {
+    const at = lineOf.get(place);
+    if (!at) return;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (top.path === null || top.path === at.path) restore(at); }); });
+    const stop = () => cancelAnimationFrame(frame);
+    box.current?.addEventListener('wheel', stop, { once: true, passive: true });
+    return stop;
+  }, [place]);
 
   return (
     <CodeView<Meta, undefined> ref={view} containerRef={box} className={css.code!} items={items} options={options}

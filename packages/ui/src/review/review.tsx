@@ -474,7 +474,7 @@ function Open({ pair, past, snapshot, held, setPair, comparison, compareError, r
     return m;
   }, [detail.threads, detail.drafts, newest]);
   const order = useMemo(() => new Map(files.map((f, i) => [f.path, i])), [files]);
-  const openThreads = detail.threads.filter((t) => !isResolved(detail, t)).length;
+  const openThreads = detail.threads.filter((t) => !isResolved(detail, t)).length + detail.drafts.filter((d) => d.type === 'comment').length;
   const label = (p: PanelId) => ({ files: 'Files', ai: 'Ask AI', threads: openThreads ? `Threads ${openThreads}` : 'Threads', activity: 'Activity' })[p];
   const inPlace = (place: PanelPlace) => PANELS.filter((p) => settings.panels[p] === place);
   const body = (p: PanelId): ReactNode => {
@@ -525,7 +525,7 @@ function Open({ pair, past, snapshot, held, setPair, comparison, compareError, r
     const readable = patchOf.get(p) != null;
     return (
       <FileHead file={file} folded={!editing.has(p) && isFolded(file)} comments={t?.n ?? 0} editing={editing.has(p) ? editId(p) : null}
-        onViewed={tickable && !tickable.has(p) ? null : (v) => setViewed(p, v)} offViewed={past || !newest ? 'You can only tick files in the latest revision' : undefined} onFold={() => fold(p, !isFolded(file))} onComments={() => { if (show === 'none') setShow('all'); if (t?.first) goTo(p, t.first); else { fold(p, false); setGoal({ path: p, spot: null, glow: null, how: 'smooth' }); } }}
+        onViewed={tickable && !tickable.has(p) ? null : (v) => setViewed(p, v)} onFold={() => fold(p, !isFolded(file))} onComments={() => { if (show === 'none') setShow('all'); if (t?.first) goTo(p, t.first); else { fold(p, false); setGoal({ path: p, spot: null, glow: null, how: 'smooth' }); } }}
         onDone={(text) => { if (text === null) stopEdit(p); else void saveEdit(p, text); }}
         items={[
           ...(capabilities.fileContent && canComment && !pair && readable && file.status !== 'deleted' ? [{ label: 'Suggest an edit', onPick: () => startEdit(p) }] : []),
@@ -564,7 +564,7 @@ function Open({ pair, past, snapshot, held, setPair, comparison, compareError, r
     <RoomContext.Provider value={room}>
       <div className={css.app}>
         <PullBar nav={nav} id={id} tab="review" detail={fresh} note={late ? <><Icon name="warn" /><span className="cut" title={late}>{late}</span></> : undefined}
-          actions={<Decide nav={nav} id={id} shown={pull.revision} off={past ? 'Go to the latest revision to review it' : undefined} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
+          actions={<Decide nav={nav} id={id} shown={pull.revision} off={past || !newest ? 'Go to the latest revision to review it' : undefined} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
           <Age fresh={fresh.fresh} offline={boot.client.state === 'offline' || boot.client.state === 'signedOut'} again={() => void act('refresh', { id, again: true })} />
           {fresh.pull.revisions.length > 0 && <RevisionMenu detail={fresh} shown={pull.revision} me={boot.reviewer?.id} pair={past ? { base: null, revision: past } : pair} canCompare={capabilities.compareRevisions} className={css.dd} labelClass={css.lbl} onPick={compare} />}
           <ChoiceMenu label="View" choices={modes} value={settings.diffStyle} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={setStyle} />

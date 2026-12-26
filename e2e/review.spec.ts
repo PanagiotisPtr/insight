@@ -317,3 +317,48 @@ test('typing a long line in Suggest edit does not slide the page sideways', asyn
   await i.page.keyboard.type(' and a good deal more text than fits in this narrow window');
   expect(await i.button('Files', { exact: true }).evaluate((b) => b.getBoundingClientRect().left)).toBeGreaterThan(0);
 });
+
+test('every border can be dragged, reset and moved by keyboard, and stays that way', async ({ insight: i }) => {
+  await i.openPull('Retry webhook deliveries');
+  const width = async (name: string) => Math.round((await i.page.getByLabel(name, { exact: true }).boundingBox())!.width);
+  const drag = async (name: string, by: number) => {
+    const b = (await i.page.getByRole('separator', { name }).boundingBox())!;
+    await i.page.mouse.move(b.x + b.width / 2, b.y + 300);
+    await i.page.mouse.down();
+    await i.page.mouse.move(b.x + b.width / 2 + by, b.y + 300, { steps: 5 });
+    await i.page.mouse.up();
+  };
+  const [left, right] = [await width('Left panel'), await width('Side panel')];
+  await drag('Width of the left panel', 80);
+  await drag('Width of the side panel', -60);
+  expect([await width('Left panel'), await width('Side panel')]).toEqual([left + 80, right + 60]);
+  await i.restart();
+  await i.ready();
+  await i.openPull('Retry webhook deliveries');
+  await expect.poll(() => width('Left panel')).toBe(left + 80);
+  await i.page.getByRole('separator', { name: 'Width of the left panel' }).dblclick();
+  expect(await width('Left panel')).toBe(left);
+  await i.page.getByRole('separator', { name: 'Width of the left panel' }).press('ArrowRight');
+  expect(await width('Left panel')).toBe(left + 12);
+});
+
+test('the last file reaches the top, and the walkthrough and back leaves the list where it was', async ({ insight: i }) => {
+  const p = i.page;
+  await i.openPull('Retry webhook deliveries', 'retry.test.ts');
+  const box = p.locator('main [role=region] > div').first();
+  const head = i.file().locator('[data-file]');
+  await expect.poll(async () => Math.round((await head.boundingBox())!.y - (await box.boundingBox())!.y)).toBe(0);
+  // In the middle of a file with notes in it.
+  await box.evaluate((el) => { el.scrollTop = 700; });
+  await p.waitForTimeout(400);
+  const first = () => box.evaluate((el) => {
+    const y = el.getBoundingClientRect().top + 41;
+    for (const c of el.querySelectorAll('diffs-container')) for (const l of c.shadowRoot!.querySelectorAll('[data-line]')) { const r = l.getBoundingClientRect(); if (r.bottom > y) return `${l.textContent} ${Math.round(r.top)}`; }
+    return null;
+  });
+  const before = await first();
+  await i.tab('Walkthrough').click();
+  await expect(i.tab('Walkthrough')).toHaveAttribute('aria-selected', 'true');
+  await i.tab('Review').click();
+  await expect.poll(first).toBe(before);
+});

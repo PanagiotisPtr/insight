@@ -109,12 +109,12 @@ export function CompareBar({ detail: d, boot, pair, data, onPick, onRef }: { det
   return (
     <section className={css.compare} aria-label="Comparison">
       <div className={css.top}>
-        <p><b>Revision {numberOf(d, pair.base)} <i>→</i> Revision {numberOf(d, pair.revision)}</b>{old && <span> Read only, because revision {numberOf(d, d.pull.revision)} is newer.</span>}</p>
+        <p><b>Revision {numberOf(d, pair.base)} <i>→</i> Revision {numberOf(d, pair.revision)}</b>{old && <span title={`You can only comment and approve on the latest revision, which is ${numberOf(d, d.pull.revision)}`}>Read only</span>}</p>
         <div className={css.end}>
           {canAsk && !s && <Button disabled={!online || !data?.files.length} title={askTitle} onClick={ask}><Icon name="spark" width={1.3} />Summarize</Button>}
           {s?.state === 'streaming' && <Button onClick={() => void act('stopSummary', input)}>Stop</Button>}
           {s && s.state !== 'streaming' && <Button aria-expanded={!hidden} onClick={() => setHidden(!hidden)}>{hidden ? 'Show summary' : 'Hide summary'}</Button>}
-          {old && <Button onClick={() => onPick({ ...pair, revision: d.pull.revision })}>Compare with the latest</Button>}
+          {old && <Button title="Compare with the latest revision" onClick={() => onPick({ ...pair, revision: d.pull.revision })}>With the latest</Button>}
           <Button onClick={() => onPick(null)}>Stop comparing</Button>
         </div>
       </div>

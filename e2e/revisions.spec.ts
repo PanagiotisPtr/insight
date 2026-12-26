@@ -39,7 +39,7 @@ test('an earlier revision is shown as it was then, and only to read', async ({ i
   await expect(p.locator('textarea[aria-label="Comment on this line"]')).toHaveCount(0);
   await expect(i.button('Approve', { exact: true })).toBeDisabled();
   await expect(i.button('Submit review')).toHaveAttribute('title', /Go to the latest revision/);
-  await expect(i.file().getByRole('checkbox')).toBeDisabled();
+  await expect(i.file().getByRole('checkbox')).toHaveCount(0);
   const axe = await new AxeBuilder({ page: p }).setLegacyMode().analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual([]);
 
@@ -89,9 +89,10 @@ test('any two revisions, with tree, find, open by name, split and the way back',
   await revision(i, 'Revision 1');
   await revision(i, 'Compare with revision 2');
   await expect(p.getByText('Nothing changed between these revisions')).toBeVisible();
-  await expect(compare(i)).toContainText('Read only, because revision 3 is newer.');
+  await expect(compare(i)).toContainText('Read only');
+  await expect(i.button('Submit review')).toBeDisabled();
   await shot(i, 'nothing');
-  await i.button('Compare with the latest').click();
+  await i.button('With the latest').click();
   await shown(i, 'Revision 1 → 3');
   await expect(p.locator('diffs-container').first()).toBeVisible();
   await compare(i).getByRole('button', { name: 'Stop comparing' }).click();
