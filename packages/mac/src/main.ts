@@ -196,8 +196,8 @@ function showWindow() {
   w.webContents.on('did-finish-load', () => w.webContents.send('fullscreen', w.isFullScreen()));
   w.webContents.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && !quitting) w.reload(); });
   w.once('ready-to-show', () => {
-    if (saved?.maximized) w.maximize();
-    if (saved?.fullScreen) w.setFullScreen(true);
+    if (saved?.maximized && !hidden) w.maximize(); // It also shows the window.
+    if (saved?.fullScreen && !hidden) w.setFullScreen(true);
     if (!testing) w.show(); else if (!hidden) w.showInactive();
   });
   void w.loadURL(`${ORIGIN}/index.html`);
