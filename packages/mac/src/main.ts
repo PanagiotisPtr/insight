@@ -13,10 +13,10 @@ import { ConfigFile } from './config.ts';
 import { menu } from './menu.ts';
 
 const here = import.meta.dirname;
-/** Tests use their own folder, and must not put anything on the person's screen. Their windows are drawn but never shown. */
+/** Tests use their own folder, and must not put anything on the person's screen. Their windows are drawn but never shown. Linux draws only windows that are shown, and has a virtual screen for tests. */
 const testing = process.env.INSIGHT_TEST === '1';
-const hidden = testing && process.env.INSIGHT_SHOW !== '1';
-if (hidden && process.platform === 'darwin') app.setActivationPolicy('prohibited');
+const hidden = testing && process.platform === 'darwin' && process.env.INSIGHT_SHOW !== '1';
+if (hidden) app.setActivationPolicy('prohibited');
 app.setName('Insight');
 if (process.env.INSIGHT_DATA) app.setPath('userData', process.env.INSIGHT_DATA);
 const home = app.getPath('userData');
