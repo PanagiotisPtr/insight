@@ -104,7 +104,7 @@ test('comment, reply, resolve, accept, suggest, approve and submit', async ({ in
   await expect(i.page.getByRole('article', { name: /Thread by/ }).filter({ hasText: 'after the log line' })).toBeVisible();
   await i.menu('Back');
   await expect(i.row(RETRY)).toHaveCount(0);
-  await i.button(/^Waiting on author/).click();
+  await i.button(/^Waiting for author/).click();
   await expect(i.row(RETRY)).toBeVisible();
 });
 

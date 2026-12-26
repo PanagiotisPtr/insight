@@ -27,7 +27,7 @@ export class Insight {
     const packed = process.env.INSIGHT_APP;
     this.app = await _electron.launch({
       executablePath: process.env.INSIGHT_EXEC ?? (packed ? join(packed, 'Contents/MacOS/Insight') : require('electron') as unknown as string),
-      args: [...(packed || process.env.INSIGHT_EXEC ? [] : [join(root, 'dist/app')]), ...this.args],
+      args: [...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), ...(packed || process.env.INSIGHT_EXEC ? [] : [join(root, 'dist/app')]), ...this.args],
       env: { ...process.env as Record<string, string>, INSIGHT_DATA: this.data, INSIGHT_TEST: '1', MOCK_SPEED: '0.15', ...this.env },
     });
     this.page = await this.app.firstWindow();
@@ -60,7 +60,12 @@ export class Insight {
   shown(): Promise<Shown> { return this.app.evaluate(() => (globalThis as unknown as { shown: Shown }).shown); }
 
   button(name: string | RegExp, o: { exact?: boolean } = {}) { return this.page.getByRole('button', { name, ...o }); }
-  row(title: string | RegExp) { return this.page.getByRole('listitem').filter({ hasText: title }); }
+  /** The rows of the dashboard, without the names of the columns. */
+  rows() { return this.page.getByRole('row').and(this.page.locator('[data-row]')); }
+  row(title: string | RegExp) { return this.rows().filter({ hasText: title }); }
+  /** The name of the list on the dashboard. */
+  list(name: string) { return this.page.getByRole('main').getByRole('heading', { level: 2, name, exact: true }); }
+  tab(name: 'Review' | 'Walkthrough') { return this.page.getByRole('tab', { name }); }
   selected() { return this.page.locator('[data-row][data-on="true"] a'); }
   async ready() {
     await expect(this.button('Live updates on')).toBeVisible({ timeout: 15_000 });
@@ -121,6 +126,12 @@ export class Insight {
     if (o.summary) await panel.getByLabel('Review summary').fill(o.summary);
     await panel.getByRole('button', { name: /^Submit/ }).click();
     return panel;
+  }
+  /** Reviews one from the dashboard, and is back there. */
+  async approve(title: string) {
+    await this.openPull(title);
+    await this.submit({ approve: true });
+    await expect(this.page.getByRole('table')).toBeVisible();
   }
 }
 

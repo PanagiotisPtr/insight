@@ -94,7 +94,7 @@ export function ChipTag({ name, value, onEdit, onDrop }: { name: string; value: 
   );
 }
 export function SearchButton({ onClick, className = '' }: { onClick(): void; className?: string | undefined }) {
-  return <button type="button" className={`${css.search} ${className}`} onClick={onClick}><Icon name="search" size={13} width={1.6} /><span>Search, or type @ to filter</span><kbd>⌘J</kbd></button>;
+  return <button type="button" className={`${css.search} ${className}`} title="Search  ⌘J" onClick={onClick}><Icon name="search" size={13} width={1.6} /><span>Search, or type @ to filter</span><kbd>⌘J</kbd></button>;
 }
 
 export type Choice<T extends string> = { value: T; label: string; tip?: string; icon?: IconName; disabled?: boolean };

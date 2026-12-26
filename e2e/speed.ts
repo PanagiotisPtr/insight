@@ -116,7 +116,7 @@ test('every budget', async () => {
         t.push(await key(n % 8 < 4 ? 'j' : 'k', `(document.querySelector('[data-row][data-on=true]')?.textContent) !== ${JSON.stringify(now)}`));
       }
       take('Move through the inbox', 100);
-      for (let n = 0; n < 10; n++) for (const v of ['Delivery team', 'Waiting on author']) t.push(await click(`button:has-text("${v}")`, `document.querySelector('h1,h2')&&[...document.querySelectorAll('h1')].some(h=>h.textContent===${JSON.stringify(v)})&&document.querySelectorAll('[data-row]').length>0`));
+      for (let n = 0; n < 10; n++) for (const v of ['Delivery team', 'Waiting for author']) t.push(await click(`button:has-text("${v}")`, `document.querySelector('h1,h2')&&[...document.querySelectorAll('h2')].some(h=>h.textContent===${JSON.stringify(v)})&&document.querySelectorAll('[data-row]').length>0`));
       take('Switch views, one with 3,000 or so', 100);
 
       // ---- Search ----

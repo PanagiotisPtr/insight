@@ -23,8 +23,9 @@ test('settings apply at once and survive a restart', async ({ insight: i }) => {
   await i.page.getByRole('button', { name: 'Relaxed', exact: true }).click();
   await i.page.getByRole('button', { name: 'Blue and orange' }).click();
   await i.page.getByRole('button', { name: 'Mint' }).click();
-  await i.page.getByLabel('Ask AI', { exact: true }).selectOption('bottom');
-  await i.page.getByLabel('Activity', { exact: true }).selectOption('hidden');
+  await i.button('Panels', { exact: true }).click();
+  for (const [panel, place] of [['Ask AI', 'Bottom'], ['Activity', 'Hidden']] as const) { await i.button(new RegExp(`^${panel}:`)).click(); await i.page.getByRole('menuitemradio', { name: place }).click(); }
+  await i.button('Extensions', { exact: true }).click();
   await i.page.getByRole('switch', { name: /AI review/ }).click();
   await i.restart();
   await i.ready();
@@ -37,7 +38,7 @@ test('settings apply at once and survive a restart', async ({ insight: i }) => {
   await expect(i.button('Activity')).toHaveCount(0);
   await expect(i.page.getByRole('article', { name: 'ai annotation' })).toHaveCount(0);
   await i.menu('Settings…');
-  await i.button('Reset to defaults').click();
+  await i.button('Reset', { exact: true }).click();
   await expect(root.page).toHaveAttribute('data-code', 'medium');
 });
 
@@ -50,7 +51,7 @@ for (const w of [1440, 720, 400]) test(`no serious accessibility problem on any 
   };
   await i.ready();
   await i.size(w, 900);
-  await check(`inbox ${w}`);
+  await check(`dashboard ${w}`);
   await i.search();
   await check(`search ${w}`);
   await i.page.keyboard.type('retry');
@@ -76,18 +77,20 @@ for (const w of [1440, 720, 400]) test(`no serious accessibility problem on any 
   await i.button(/^Threads/).click();
   await check(`threads ${w}`);
   if (w < 1100) await i.page.keyboard.press('Escape');
-  await i.button(/^Walkthrough/).click();
+  await i.tab('Walkthrough').click();
   await expect(i.page.getByRole('link', { name: 'retry.ts:21-24' })).toBeVisible();
   await check(`walkthrough ${w}`);
   await i.menu('Settings…');
-  await check(`settings ${w}`);
+  for (const page of ['Appearance', 'Panels', 'Extensions', 'Shortcuts', 'Client']) { await i.button(page, { exact: true }).click(); await check(`settings, ${page} ${w}`); }
 });
 
 test('reduced motion is respected', async ({ insight: i }) => {
   await i.ready();
   await i.page.emulateMedia({ reducedMotion: 'reduce' });
-  for (let n = 5; n > 0; n--) { await expect(i.page.getByRole('listitem')).toHaveCount(n); await i.page.keyboard.press('e'); }
-  await expect(i.page.getByText('You’re all caught up')).toBeVisible();
+  await i.openPull(RETRY);
+  await i.button(/^Submit review/).click();
+  await i.page.keyboard.press('Escape');
+  await i.menu('Back');
   const moving = await i.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number(a.effect?.getComputedTiming().duration) > 20).length);
   expect(moving).toBe(0);
 });
@@ -95,7 +98,7 @@ test('reduced motion is respected', async ({ insight: i }) => {
 test('Dock badge and notifications outside the window', async ({ insight: i }) => {
   await i.ready();
   await expect.poll(async () => (await i.shown()).badge).toBe(5);
-  await i.page.keyboard.press('e');
+  await i.openPull(RETRY);
   await expect.poll(async () => (await i.shown()).badge).toBe(4);
   await i.do('mention');
   await expect.poll(async () => (await i.shown()).notifications.length).toBe(1);
@@ -182,10 +185,10 @@ test('Demo Controls shows what the client received', async ({ insight: i }) => {
 
 test('starting the demo again brings everything back', async ({ insight: i }) => {
   await i.ready();
-  await i.page.keyboard.press('e');
-  await expect(i.page.getByRole('listitem')).toHaveCount(4);
+  await i.approve(RETRY);
+  await expect(i.rows()).toHaveCount(4);
   await i.menu('Start the Demo Again');
-  await expect(i.page.getByRole('listitem')).toHaveCount(5, { timeout: 15_000 });
+  await expect(i.rows()).toHaveCount(5, { timeout: 15_000 });
 });
 
 test.describe('the first start', () => {
@@ -256,9 +259,12 @@ test.describe('a client in trouble', () => {
     await p.keyboard.press('Escape');
     await expect(p.getByRole('dialog')).toHaveCount(0);
     await i.button(/^Waiting/).first().click();
-    await shows('inbox-none', 'Nothing here right now.');
+    await shows('inbox-none', 'Nothing is waiting for its author.');
     await i.button(/^(Needs your r|R)eview/).first().click();
-    await i.row('Small and quiet').getByRole('button', { name: 'Generate walkthrough' }).click();
+    await open('Small and quiet');
+    await i.tab('Walkthrough').click();
+    await i.button('Generate walkthrough').click();
+    await i.menu('Back');
     await expect(i.button('Signed out')).toBeVisible();
     await open('Never arrives');
     await shows('review-offline', 'The code is not on this Mac yet');

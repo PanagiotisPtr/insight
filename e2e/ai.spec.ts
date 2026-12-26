@@ -82,8 +82,9 @@ test('a hover card stays clear of its word and goes when the pointer leaves', as
 });
 
 test('walkthrough links show and mark the right lines, also outside the change', async ({ insight: i }) => {
-  await i.row(RETRY).getByRole('button', { name: 'Ready' }).click();
-  await expect(i.page.getByRole('heading', { level: 1, name: RETRY })).toBeVisible();
+  await i.openPull(RETRY);
+  await i.tab('Walkthrough').click();
+  await expect(i.page.getByRole('main', { name: 'Walkthrough' }).getByRole('heading', { level: 1, name: RETRY })).toBeVisible();
   const lit = () => i.page.evaluate(() => [...document.querySelectorAll('diffs-container')].flatMap((h) => [...h.shadowRoot!.querySelectorAll('[data-line][data-lit]')].map((l) => `${h.querySelector('[data-path]')!.getAttribute('data-path')}:${l.getAttribute('data-line')}`)));
   await expect.poll(lit).toEqual(['src/config/limits.ts:2', 'src/config/limits.ts:3']);
   for (const [name, path, from, to] of [['retry.ts:21-24', 'src/delivery/retry.ts', 21, 24], ['retry.test.ts:39-44', 'test/retry.test.ts', 39, 44], ['worker.ts:33', 'src/delivery/worker.ts', 33, 33]] as const) {
@@ -97,6 +98,6 @@ test('walkthrough links show and mark the right lines, also outside the change',
   }
   await i.button('Open in review').first().click();
   await expect(i.page.getByRole('navigation', { name: 'Changed files' })).toBeVisible();
-  await i.menu('Back');
+  await i.tab('Walkthrough').click();
   await expect(i.page.getByRole('link', { name: 'retry.ts:21-24' })).toBeVisible();
 });

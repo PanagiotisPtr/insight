@@ -169,7 +169,7 @@ export function Status({ boot, onClick }: { boot: Boot | undefined; onClick(): v
   const c = boot?.client;
   const [tone, text] = STATES[c?.state ?? 'connecting'];
   const words = c?.state === 'ok' && c.syncing ? 'Getting pull requests' : text;
-  return <button type="button" className={css.status} data-tone={tone} title={c?.message ?? (words === 'Live' ? 'Updates arrive by themselves' : words)} aria-label={words} onClick={onClick}><i /><span className={css.live} role="status">{words}</span></button>;
+  return <button type="button" className={css.status} data-tone={tone} title={c?.message ?? (words === 'Live' ? 'Updates arrive by themselves' : words)} aria-label={words === 'Live' ? 'Live updates on' : words} onClick={onClick}><i /><span className={css.live} role="status">{words}</span></button>;
 }
 
 function Lost({ boot, error, nav }: { boot: Boot | undefined; error: Error | null; nav: Nav }) {

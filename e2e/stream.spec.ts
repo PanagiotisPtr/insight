@@ -24,7 +24,7 @@ const PLACES: Record<string, { open(i: Insight): Promise<Locator>; start(i: Insi
   },
   walkthrough: {
     open: async (i) => i.page.getByRole('main', { name: 'Walkthrough' }),
-    start: async (i) => { await i.row('Stop duplicate sends').getByRole('button', { name: 'Generate' }).click(); await i.row('Stop duplicate sends').getByRole('button', { name: /^Generating/ }).click(); }, words: /Two workers could/, what: 'walkthrough',
+    start: async (i) => { await i.openPull('Stop duplicate sends'); await i.tab('Walkthrough').click(); await i.button('Generate walkthrough').click(); }, words: /Two workers could/, what: 'walkthrough',
   },
   summary: {
     open: async (i) => { await i.openPull(RETRY); await i.button(/^Changes: /).click(); await i.page.getByRole('menuitemradio', { name: 'Two revisions' }).click(); return i.page.getByRole('region', { name: 'Summary' }); },
@@ -224,7 +224,8 @@ test('screen readers hear that it began and that it is finished, and not the wor
 test('a new walkthrough that stops never takes the finished one away', async ({ insight: i }) => {
   const doc = i.page.getByRole('main', { name: 'Walkthrough' });
   await i.do('push');
-  await i.row(RETRY).getByRole('button', { name: 'Ready' }).click();
+  await i.openPull(RETRY);
+  await i.tab('Walkthrough').click();
   const title = doc.getByRole('heading', { level: 1 });
   await expect(title).toBeVisible();
   const before = await doc.locator('h2').count();

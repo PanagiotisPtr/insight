@@ -43,7 +43,7 @@ export function SettingsScreen({ boot, setup, nav, section, from }: { boot: Boot
           </div>
           <Resizer name="settings" edge="right" label="Width of the sidebar" />
         </nav>
-        <main className={css.scroll} key={page}>
+        <main className={css.scroll} key={page} tabIndex={0} aria-label={PAGES[page]}>
           <div className={css.page}>
             {page === 'look' && <Look boot={boot} s={s} set={set} reset={reset} />}
             {page === 'panels' && <Panels s={s} set={set} />}

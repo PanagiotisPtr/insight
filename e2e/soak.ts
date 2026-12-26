@@ -94,7 +94,7 @@ const round = async () => {
   await i.search(['retry', 'signing keys', 'limit'][rounds % 3]);
   await wait(600); await k.press('Escape');
   if (await p.getByRole('dialog').count()) await k.press('Escape');
-  await p.getByRole('button', { name: ['Mentions and replies', 'Waiting on author', 'Needs your review'][rounds % 3] }).first().click();
+  await p.getByRole('button', { name: ['Waiting for author', 'Merged', 'Needs your review'][rounds % 3] }).first().click();
   await wait(700);
   await p.getByRole('button', { name: /^Needs your review/ }).first().click();
   // Now and then the client dies, as it would when a network goes away for good.
@@ -112,7 +112,7 @@ while (Date.now() < end) {
     await p.screenshot({ path: `dist/soak-${problems.length}.png`, scale: 'css' }).catch(() => {});
     if (problems.length > 20) break;
     for (let n = 0; n < 4; n++) { await k.press('Escape').catch(() => {}); await wait(200); }
-    if (!(await p.getByRole('list', { name: 'Pull requests' }).count())) await i.menu('Back').catch(() => {});
+    if (!(await p.getByRole('table').count())) await i.menu('Back').catch(() => {});
   }
 }
 clearInterval(news);

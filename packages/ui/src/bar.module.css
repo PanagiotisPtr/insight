@@ -20,6 +20,6 @@
 .about { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: 8px; padding-left: 16px; border-left: 1px solid var(--line); height: 18px; color: var(--mid); overflow: hidden; } .about > span:first-of-type { flex: 0 1 auto; }
 .branch { flex: 0 1 auto; color: var(--dim); font: 400 12px var(--mono); } .branch i { margin: 0 6px; font-style: normal; }
 .right { flex: none; margin-left: auto; display: flex; align-items: center; gap: 4px; }
-@media (max-width: 900px) { .search { flex: 0 0 30px !important; padding: 0 8px !important; } .search :is(span, kbd) { display: none; } .path li:not(:last-child) ~ li > span { display: none; } }
+@media (max-width: 900px) { .search { flex: 0 0 30px !important; padding: 0 8px !important; } .search kbd { display: none; } .search span { position: absolute; width: 1px; height: 1px; flex: none; clip-path: inset(50%); } .path li:not(:last-child) ~ li > span { display: none; } }
 @media (max-width: 720px) { .about { display: none; } }
 @media (max-width: 560px) { .path li:not(:last-child) { display: none; } .path li:last-child::before { display: none; } }

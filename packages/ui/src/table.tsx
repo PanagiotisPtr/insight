@@ -126,7 +126,7 @@ function Border({ at, layout, name }: { at: number; layout: Layout; name: string
   };
   const key = (e: KeyboardEvent<HTMLElement>) => { const by = arrow(e, false); if (by) { const d = start(e.currentTarget); d.move(by); d.end(); } };
   const reset = () => { keepSizes(Object.fromEntries([at, at + 1].filter(Boolean).map((i) => [`col-${columns[i - 1]!.id}`, null]))); layout.refit(); };
-  return <div className={GRIP} data-edge="right" role="separator" tabIndex={-1} aria-orientation="vertical" aria-label={`Border between ${name}`} title={GRIP_TIP} {...useDrag(false, start)} onKeyDown={key} onDoubleClick={reset} />;
+  return <div className={GRIP} data-edge="right" role="separator" tabIndex={-1} aria-orientation="vertical" aria-label={`Border between ${name}`} aria-valuenow={at ? Math.round(keptSize(`col-${columns[at - 1]!.id}`) ?? columns[at - 1]!.width) : 0} title={GRIP_TIP} {...useDrag(false, start)} onKeyDown={key} onDoubleClick={reset} />;
 }
 
 type RowProps = { row: InboxRow; on: boolean; top: number; index: number; layout: Layout; select(id: string, now?: boolean): void; nav: Nav };

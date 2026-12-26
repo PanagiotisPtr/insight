@@ -23,14 +23,14 @@ test('the @ flow by keyboard, then Apply View and save', async ({ insight: i }) 
   await k.type('retry');
   await k.press('Meta+Enter');
   await expect(i.page.getByRole('dialog')).toHaveCount(0);
-  await expect(i.page.getByRole('heading', { level: 1, name: 'Filtered' })).toBeVisible();
+  await expect(i.list('Filtered')).toBeVisible();
   await expect(i.row('Retry webhook deliveries')).toBeVisible();
   await i.button('Save as view').click();
   await k.type('Delivery retries');
   await k.press('Enter');
-  await expect(i.page.getByRole('heading', { level: 1, name: 'Delivery retries' })).toBeVisible();
+  await expect(i.list('Delivery retries')).toBeVisible();
   await i.button('Clear').click();
-  await expect(i.page.getByRole('heading', { level: 1, name: 'Needs your review' })).toBeVisible();
+  await expect(i.list('Needs your review')).toBeVisible();
 });
 
 test('the @ flow by mouse', async ({ insight: i }) => {
