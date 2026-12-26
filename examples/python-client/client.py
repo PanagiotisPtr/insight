@@ -26,6 +26,12 @@ FILES = [
     {"path": "docs/timetable.md", "status": "added", "additions": 2, "deletions": 0, "patch":
      "@@ -0,0 +1,2 @@\n+# Timetable\n+A boat leaves every 20 minutes.\n"},
 ]
+# The whole change as it was on the first revision, for a reviewer who looks at that one.
+FIRST_FILES = [
+    {"path": "ferry/timetable.py", "status": "modified", "additions": 1, "deletions": 1, "patch":
+     "@@ -1,4 +1,4 @@\n # Minutes between two boats.\n-INTERVAL = 30\n+INTERVAL = 20\n \n def next_boat(minute):\n"},
+    FILES[1],
+]
 # What the author changed from the first revision to the second. A real client asks the code host, and leaves out
 # what only came from the target branch. The new side has to be exactly the text of the second revision.
 BETWEEN = [
@@ -45,7 +51,7 @@ SEED = [
         "approvals": {"needed": 1}, "checks": {"passed": 3, "failed": 0, "total": 3}}},
     {"type": "thread.set", "thread": {
         "id": "t1", "pullRequest": PR, "path": "ferry/timetable.py", "side": "new", "line": 3, "comments": [
-            {"id": "c1", "author": INES, "body": "Is 23 late enough, @robin?", "createdAt": "2026-03-02T08:30:00Z"}]}},
+            {"id": "c1", "author": INES, "body": "Is 23 late enough, @robin?", "createdAt": "2026-03-02T09:05:00Z"}]}},
 ]
 
 # --- State on disk ---
@@ -98,6 +104,8 @@ def revision_files(params):
     asked = (params["pullRequest"], params.get("base"), params["revision"])
     if asked == (PR, FIRST, REVISION):  # "base" is there when the reviewer compares two revisions
         return {"files": BETWEEN, "nextPage": None}
+    if asked == (PR, None, FIRST):
+        return {"files": FIRST_FILES, "nextPage": None}
     if asked != (PR, None, REVISION):  # never answer with another revision
         raise RequestError(-32602, "This client does not have that revision.")
     return {"files": FILES, "nextPage": None}

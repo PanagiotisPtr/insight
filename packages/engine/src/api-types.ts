@@ -41,6 +41,8 @@ export type Live = { key: string; phase: 'waiting' | 'thinking' | 'writing'; sta
 export type Summary = { state: AnswerState; markdown: string; live?: Live };
 /** What the author changed from one revision to another. */
 export type Comparison = { base: string; revision: string; files: FileInfo[]; patches: { path: string; patch: string | null }[]; summary: Summary | null };
+/** A pull request as it was while an earlier revision was the newest. */
+export type Snapshot = { revision: string; files: FileInfo[]; patches: { path: string; patch: string | null }[]; threads: Thread[]; approvals: Approvals; activity: Activity[] };
 /** Whether what you see is the newest state, and since when Insight has it. */
 export type Fresh = { state: 'checking' | 'ok' | 'failed'; at: number | null; message?: string };
 

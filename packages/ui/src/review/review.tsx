@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as Key, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import type { Boot, Comparison, DraftData, FileInfo, Fresh, PanelPlace, Suggestion } from '@insight/engine';
+import type { Boot, Comparison, DraftData, FileInfo, Fresh, PanelPlace, Snapshot, Suggestion } from '@insight/engine';
 import type { Nav, ReviewCommand, Target } from '../app.tsx';
 import { PullBar } from '../bar.tsx';
 import { agoIn, Button, ChoiceMenu, dialogOpen, Empty, Icon, namesOf, Spinner, typing, useClock, type Choice } from '../bits.tsx';
-import { act, actNow, useComparison, usePatches, usePull, type Pair } from '../data.ts';
+import { act, actNow, useComparison, useSnapshot, usePatches, usePull, type Pair } from '../data.ts';
 import { call } from '../engine.ts';
 import type { FileRef } from '../md.tsx';
 import { CodeBones, TreeBones, useWait } from '../skeleton.tsx';
 import { notify } from '../toasts.tsx';
-import { CompareBar, RevisionMenu } from './compare.tsx';
+import { CompareBar, PastBar, RevisionMenu } from './compare.tsx';
 import { Diff, HEAD, step, type DiffHandle, type Entry, type Place } from './diff.tsx';
 import { FileHead } from './filehead.tsx';
 import files_ from './files.module.css';
@@ -53,20 +53,33 @@ export function Review({ id, target, visit, boot, nav, run }: { id: string; targ
 
   // A force push can remove a revision that is being compared.
   const known = latest.data?.pull.revisions;
-  const lost = pair !== null && known !== undefined && !(known.some((r) => r.id === pair.base) && known.some((r) => r.id === pair.revision));
+  const lost = pair !== null && known !== undefined && !((pair.base === null || known.some((r) => r.id === pair.base)) && known.some((r) => r.id === pair.revision));
   useEffect(() => {
     if (!lost) return;
     setPair(null);
-    notify({ tone: 'info', title: 'Showing all changes', text: 'A revision you were comparing is not part of the pull request any more.' });
+    notify({ tone: 'info', title: 'Showing the latest revision', text: 'The revision you were looking at is not part of the pull request any more.' });
   }, [lost]);
+  const old = pair && !lost && pair.base === null ? pair.revision : null;
   const compared = useComparison(id, lost ? null : pair);
+  const snapshot = useSnapshot(id, old);
   const comparison = pair && !lost ? compared.data : undefined;
   const all = view?.detail.files;
   const files = useMemo(() => {
+    if (old) return sortFiles(snapshot.data?.files ?? []);
     if (!pair || lost) return sortFiles(all ?? []);
     const viewed = new Set(all?.flatMap((f) => (f.viewed ? [f.path] : [])));
     return sortFiles((comparison?.files ?? []).map((f) => ({ ...f, viewed: viewed.has(f.path) })));
-  }, [all, pair, lost, comparison?.files]);
+  }, [all, pair, lost, old, snapshot.data?.files, comparison?.files]);
+  /** The pull request as it was: nothing from later, and nothing of yours that is not sent. */
+  const then = useMemo((): typeof view => {
+    const now = view?.detail;
+    if (!old || !now) return null;
+    const s = snapshot.data;
+    return {
+      ...view, patchOf: new Map(s?.patches.map((p) => [p.path, p.patch])),
+      detail: { ...now, pull: { ...now.pull, revision: old }, files: s?.files ?? [], threads: s?.threads ?? [], activity: s?.activity ?? [], approvals: s?.approvals ?? now.approvals, annotations: [], drafts: [] },
+    };
+  }, [old, view, snapshot.data]);
   useEffect(() => { if (latest.data?.row.unread) void act('seen', { id }); }, [id, latest.data?.row.unread, latest.data?.pull.updatedAt]);
 
   // Shows what is stored right away, and asks the client what is new.
@@ -86,11 +99,12 @@ export function Review({ id, target, visit, boot, nav, run }: { id: string; targ
       </div>
     );
   }
-  return <Open pair={lost ? null : pair} setPair={setPair} comparison={comparison} compareError={pair && compared.error} retryCompare={() => void compared.refetch()} id={id} target={target} visit={visit} boot={boot} nav={nav} run={run} view={view} news={news} showNews={showNews} files={files} top={top} diff={diff} fresh={latest.data} freshPatches={patchQuery.data} />;
+  const asked = old ? snapshot : compared;
+  return <Open pair={lost || old ? null : pair} past={old} snapshot={snapshot.data} held={view.detail.pull.revision} setPair={setPair} comparison={comparison} compareError={pair && asked.error} retryCompare={() => void asked.refetch()} id={id} target={target} visit={visit} boot={boot} nav={nav} run={run} view={then ?? view} news={old ? null : news} showNews={showNews} files={files} top={top} diff={diff} fresh={latest.data} freshPatches={patchQuery.data} />;
 }
 
-function Open({ pair, setPair, comparison, compareError, retryCompare, id, target, visit, boot, nav, run, view, news, showNews, files, top, diff, fresh, freshPatches }: {
-  pair: Pair | null; setPair(p: Pair | null): void; comparison: Comparison | undefined; compareError: Error | null; retryCompare(): void;
+function Open({ pair, past, snapshot, held, setPair, comparison, compareError, retryCompare, id, target, visit, boot, nav, run, view, news, showNews, files, top, diff, fresh, freshPatches }: {
+  pair: Pair | null; /** An earlier revision, shown as it was. */ past: string | null; snapshot: Snapshot | undefined; /** The newest revision that was shown so far. */ held: string; setPair(p: Pair | null): void; comparison: Comparison | undefined; compareError: Error | null; retryCompare(): void;
   id: string; target: Target | undefined; visit: number; boot: Boot; nav: Nav; run: RefObject<((c: ReviewCommand) => void) | null>;
   view: NonNullable<ReturnType<typeof useHeld>['view']>; news: ReturnType<typeof useHeld>['news']; showNews(): void; files: FileInfo[]; top: Top; diff: RefObject<DiffHandle | null>;
   fresh: NonNullable<ReturnType<typeof usePull>['data']>; freshPatches: ReturnType<typeof usePatches>['data'];
@@ -101,11 +115,11 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   const { pull } = detail;
   const revision = pair?.revision ?? pull.revision;
   /** Tells the whole change and every comparison apart. */
-  const scope = pair ? `${pair.base}..${pair.revision}` : 'all';
+  const scope = past ? `at ${past}` : pair ? `${pair.base}..${pair.revision}` : 'all';
   /** Notes belong to the newest revision, so they only fit next to that code. */
   const newest = revision === pull.revision;
-  const canComment = pull.state === 'open' && newest;
-  const comparing = useWait(pair !== null && !comparison && !compareError);
+  const canComment = pull.state === 'open' && newest && !past;
+  const comparing = useWait((past ? !snapshot : pair !== null && !comparison) && !compareError);
   const me = boot.reviewer ?? { id: '', name: 'You' };
 
   const [show, setShow] = useState<Show>('all');
@@ -127,8 +141,10 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
 
   const [folds, setFolds] = useState(() => folding.get(id) ?? new Map<string, boolean>());
   useEffect(() => { folding.set(id, folds); }, [id, folds]);
-  const isFolded = (f: FileInfo) => folds.get(f.path) ?? f.viewed;
-  const fold = useCallback((p: string, on: boolean) => setFolds((m) => (m.get(p) === on ? m : new Map(m).set(p, on))), []);
+  /** What you folded in an earlier revision has nothing to do with the newest one. */
+  const foldKey = useCallback((p: string) => (past ? `${past}\n${p}` : p), [past]);
+  const isFolded = (f: FileInfo) => folds.get(foldKey(f.path)) ?? f.viewed;
+  const fold = useCallback((p: string, on: boolean) => setFolds((m) => (m.get(foldKey(p)) === on ? m : new Map(m).set(foldKey(p), on))), [foldKey]);
   /** The text of whole files, once something needed it. */
   const [whole, setWhole] = useState<Map<string, Whole>>(new Map());
   /** Files that show every line, not just the changed parts. */
@@ -182,13 +198,13 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     // Places outside of a comparison are in the whole change.
     const leave = pair !== null && detail.files?.some((f) => f.path === p) === true && (!have || (!inComparison && spot !== null && (!newest || spot.side === 'old')));
     if (leave) setPair(null);
-    else if (!have) { notify({ tone: 'info', title: 'Not in this pull request', text: `${p} is not one of the changed files.` }); return; }
+    else if (!have) { notify({ tone: 'info', title: past ? 'Not in this revision' : 'Not in this pull request', text: past ? `${p} was not changed yet.` : `${p} is not one of the changed files.` }); return; }
     setDrawer(null);
     setCompose(null);
     setCursor(null);
     if (spot) unveil(p); else fold(p, false);
     setGoal({ path: p, spot, glow: spot && Math.max(to ?? spot.line, spot.line), how: leave ? 'instant' : 'smooth' });
-  }, [files, pair, newest, detail.files, setPair, unveil, fold]);
+  }, [files, pair, past, newest, detail.files, setPair, unveil, fold]);
   const goRef = useCallback((r: FileRef) => goTo(r.path, r.from ? { side: 'new', line: r.from } : null, r.to), [goTo]);
   useLayoutEffect(() => {
     if (!goal || comparing !== 'ready' || !diff.current || !files.some((f) => f.path === goal.path)) return;
@@ -213,10 +229,10 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
 
   // ---- Updates that wait ----
 
-  const stale = fresh.pull.revision !== pull.revision;
+  const stale = !past && fresh.pull.revision !== pull.revision;
   const anchor = useRef<(Place & { text: string; offset: number }) | null>(null);
   /** Every choice shows the newest state of the pull request. */
-  const compare = (p: Pair | null) => { setGoal(null); if (stale) showNews(); setPair(p); };
+  const compare = (p: Pair | null) => { setGoal(null); if (fresh.pull.revision !== held) showNews(); setPair(p); };
   /** What the bar can show: the whole change again, or only what the push changed. */
   const pushed: Pair | null = news?.push && capabilities.compareRevisions && fresh.pull.revisions.some((r) => r.id === detail.pull.revision) ? { base: detail.pull.revision, revision: fresh.pull.revision } : null;
   const reveal = () => {
@@ -290,7 +306,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   }, [id, linesFor, patchOf, allPatches, stale, freshPatches, show, wholePlace]);
 
   const room: Room = {
-    id, boot, detail, me, openChat, setOpenChat, replyTo, setReplyTo, unfolded, compose, setCompose, addComment, go: goRef, now: Date.now(),
+    id, boot, detail, past: past !== null, me, openChat, setOpenChat, replyTo, setReplyTo, unfolded, compose, setCompose, addComment, go: goRef, now: Date.now(),
     unfold: (t, open) => setUnfolded((s) => having(s, t, open)),
   };
   const startComment = useCallback((at: Place) => {
@@ -337,7 +353,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
 
   // ---- Hover ----
 
-  const hover = useHover(capabilities.hover && boot.client.state !== 'offline' && (!stale || pair !== null), id, revision, pair?.base);
+  const hover = useHover(capabilities.hover && boot.client.state !== 'offline' && (!stale || pair !== null), id, revision, pair?.base ?? undefined);
   const marks = useMemo((): Marks => {
     const m = new Map<string, Mark[]>();
     const put = (path: string, s: Spot, mark: Mark) => { const k = `${path}\n${spotKey(s)}`; const l = m.get(k); if (l) l.push(mark); else m.set(k, [mark]); };
@@ -375,7 +391,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   useEffect(() => () => { run.current = null; }, [run]);
   const pickFile = useCallback((p: string) => goTo(p, null), [goTo]);
   /** Only the newest code of a file in the whole change can be ticked. */
-  const tickable = useMemo(() => (pair ? new Set(newest ? detail.files?.map((f) => f.path) : []) : null), [pair, newest, detail.files]);
+  const tickable = useMemo(() => (past ? new Set<string>() : pair ? new Set(newest ? detail.files?.map((f) => f.path) : []) : null), [past, pair, newest, detail.files]);
   const setViewed = useCallback((p: string, viewed: boolean) => {
     if (tickable && !tickable.has(p)) return;
     if (viewed && stale && freshPatches?.files.find((f) => f.path === p)?.patch !== allPatches.get(p)) return notify({ tone: 'warn', title: 'That file just changed', text: 'Show the new changes before you mark it as viewed.' });
@@ -488,7 +504,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   // ---- Header ----
 
   const { outdated } = fresh.approvals;
-  const late = outdated.length ? `${namesOf(outdated, me.id)} approved an earlier revision` : '';
+  const late = outdated.length && !past ? `${namesOf(outdated, me.id)} approved an earlier revision` : '';
   const modes: Choice<Mode>[] = [
     { value: 'unified', label: 'Unified', tip: 'One column', icon: 'unified' }, { value: 'split', label: 'Split', tip: 'Old and new side by side', icon: 'split' },
   ];
@@ -505,7 +521,7 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     const readable = patchOf.get(p) != null;
     return (
       <FileHead file={file} folded={!editing.has(p) && isFolded(file)} comments={t?.n ?? 0} editing={editing.has(p) ? editId(p) : null}
-        onViewed={tickable && !tickable.has(p) ? null : (v) => setViewed(p, v)} onFold={() => fold(p, !isFolded(file))} onComments={() => { if (show === 'none') setShow('all'); if (t?.first) goTo(p, t.first); else { fold(p, false); setGoal({ path: p, spot: null, glow: null, how: 'smooth' }); } }}
+        onViewed={tickable && !tickable.has(p) ? null : (v) => setViewed(p, v)} offViewed={past || !newest ? 'You can only tick files in the latest revision' : undefined} onFold={() => fold(p, !isFolded(file))} onComments={() => { if (show === 'none') setShow('all'); if (t?.first) goTo(p, t.first); else { fold(p, false); setGoal({ path: p, spot: null, glow: null, how: 'smooth' }); } }}
         onDone={(text) => { if (text === null) stopEdit(p); else void saveEdit(p, text); }}
         items={[
           ...(capabilities.fileContent && canComment && !pair && readable && file.status !== 'deleted' ? [{ label: 'Suggest an edit', onPick: () => startEdit(p) }] : []),
@@ -544,9 +560,9 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
     <RoomContext.Provider value={room}>
       <div className={css.app}>
         <PullBar nav={nav} id={id} tab="review" detail={fresh} note={late ? <><Icon name="warn" /><span className="cut" title={late}>{late}</span></> : undefined}
-          actions={<Decide nav={nav} id={id} shown={pull.revision} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
+          actions={<Decide nav={nav} id={id} shown={pull.revision} off={past ? 'Go to the latest revision to review it' : undefined} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
           <Age fresh={fresh.fresh} offline={boot.client.state === 'offline' || boot.client.state === 'signedOut'} again={() => void act('refresh', { id, again: true })} />
-          {(capabilities.compareRevisions || pair) && <RevisionMenu detail={fresh} me={boot.reviewer?.id} pair={pair} className={css.dd} labelClass={css.lbl} onPick={compare} />}
+          {fresh.pull.revisions.length > 0 && <RevisionMenu detail={fresh} shown={pull.revision} me={boot.reviewer?.id} pair={past ? { base: null, revision: past } : pair} canCompare={capabilities.compareRevisions} className={css.dd} labelClass={css.lbl} onPick={compare} />}
           <ChoiceMenu label="View" choices={modes} value={settings.diffStyle} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={setStyle} />
           <ChoiceMenu label="Comments" choices={shows} value={show} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(s) => { setShow(s); setReplyTo(null); }} />
         </PullBar>
@@ -554,7 +570,8 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
           {drawer && <button type="button" className={css.scrim} aria-label="Close panel" onClick={() => setDrawer(null)} />}
           {dock('left')}
           <main className={css.diff}>
-            {pair && <CompareBar key={scope} detail={fresh} boot={boot} pair={pair} data={comparison} onPick={compare} onRef={(r) => goTo(r.path, r.from ? { side: 'new', line: r.from } : null, r.to, true)} />}
+            {past && <PastBar detail={fresh} me={me.id} revision={past} past={snapshot} onLatest={() => compare(null)} />}
+            {pair?.base && <CompareBar key={scope} detail={fresh} boot={boot} pair={{ base: pair.base, revision: pair.revision }} data={comparison} onPick={compare} onRef={(r) => goTo(r.path, r.from ? { side: 'new', line: r.from } : null, r.to, true)} />}
             <div className={css.bar}>
               {inPlace('left').length > 0 && <button type="button" className={`${css.tgl} ${css.forLeft}`} aria-label={label(inPlace('left')[0]!)} onClick={() => setDrawer('left')}><Icon name="folder" width={1.2} />{label(inPlace('left')[0]!)}</button>}
               <span style={{ flex: 1 }} />
@@ -569,9 +586,9 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
                   {pushed && <button type="button" className={css.news} onClick={() => compare(pushed)}><span>Show what changed</span></button>}
                 </div>
               )}
-              {compareError ? <Empty title="These revisions could not be compared"><span>{errorText(compareError)}</span><div style={{ display: 'flex', gap: 8 }}><Button onClick={retryCompare}>Try again</Button><Button kind="quiet" onClick={() => compare(null)}>Show all changes</Button></div></Empty>
+              {compareError ? <Empty title={past ? 'This revision could not be opened' : 'These revisions could not be compared'}><span>{errorText(compareError)}</span><div style={{ display: 'flex', gap: 8 }}><Button onClick={retryCompare}>Try again</Button><Button kind="quiet" onClick={() => compare(null)}>Go to the latest</Button></div></Empty>
                 : comparing !== 'ready' ? <CodeBones on={comparing === 'shape'} />
-                : !files.length ? <Empty>{pair ? `Nothing changed between these revisions, except for what may have come in from ${pull.targetBranch}.` : 'This pull request changes no files.'}</Empty>
+                : !files.length ? <Empty>{pair ? `Nothing changed between these revisions, except for what may have come in from ${pull.targetBranch}.` : past ? 'This revision changed no files.' : 'This pull request changes no files.'}</Empty>
                 : (
                   <div className={css.pane} ref={pane} tabIndex={0} role="region" aria-label="Changes in all files. Use the arrow keys to move through the lines, and C to comment." onKeyDown={onPaneKey} onPointerLeave={hover.leave}>
                     <Diff key={scope} ref={diff} pull={id} scope={scope} entries={entries} settings={settings} split={settings.diffStyle === 'split'} top={top} marks={marks} glow={glow ?? (cursor && { path: cursor.at.path, from: cursor.at, to: cursor.at.line })}

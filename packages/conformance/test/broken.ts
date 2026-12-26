@@ -45,6 +45,7 @@ run({
   'revision/files': ({ revision, base }) => {
     if (base !== undefined && base !== 'c0' && how !== 'anybase') throw new RpcError(ErrorCode.invalidParams, 'No such revision');
     if (base === 'c0') return { files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch: how === 'between' ? patch.replace('b = 3', 'b = 5') : patch.replace('b = 2', 'b = 0') }] };
+    if (revision === 'c0' && how !== 'past') return { files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 1, patch: patch.replace('b = 3', 'b = 0') }] };
     if (revision !== 'c1') throw new RpcError(ErrorCode.invalidParams, 'No such revision');
     return { files: [{ path: 'a.ts', status: 'modified', additions: how === 'patch' ? 2 : 1, deletions: 1, patch }] };
   },

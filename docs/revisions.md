@@ -16,7 +16,7 @@ Decisions behind milestone 10, and where they differ from the design suggested i
 - Migration 2 adds `comparisons`, `summaries`, `inbox.reviewed`, `pulls.checked_at` and `reviews.cleared`. It also clears the cursor, so the client sends everything once more and old rows get their revisions. Drafts, views and settings stay.
 - Approvals are counted when a row is read, from the reviews and the revision, so there is no stored number that can be wrong. The filter `@approval` (Approved, Pending) is written whenever a pull request changes.
 - The window says which revision it shows when the reviewer approves. Insight refuses an approval for code the reviewer has not been shown.
-- Comparisons are kept for the 8 used last per pull request, and removed when a force push removes one of their revisions. Summaries stay until the pull request goes.
+- Comparisons and earlier revisions are kept for the 16 used last per pull request, and removed when a force push removes one of their revisions. Summaries stay until the pull request goes.
 
 ## Window
 
@@ -24,6 +24,13 @@ Decisions behind milestone 10, and where they differ from the design suggested i
 - Threads and annotations show in a comparison when their line is in it. The Threads panel always lists all of them, and picking one that is not in the comparison goes to the whole change.
 - After a push the bar offers the whole change (Show them) and only what is new (Show what changed). In a comparison it keeps the start and moves the end to the newest revision.
 - How old the stored version is stands in the header, not above the code, so the code never moves because of it.
+
+## An earlier revision, as it was then
+
+- The menu lists every revision, the newest first. Picking an older one shows the pull request at that time: its whole change, and the comments, approvals and activity from before the next revision came. Comparing is a second part of the same menu.
+- The client only sends the code (`revision/files` without a `base`). Insight works out the rest in `past.ts`. A thread can say where it was on earlier revisions (`places`) and when it was resolved (`resolvedAt`). Without them Insight looks for the same text in the old code, and otherwise shows the thread on the file.
+- The code is kept in `comparisons` with an empty `base`. The revision that was the newest moves there when another one arrives, so it needs no second download. Migration 4 clears the cursor, so that clients send the new thread fields.
+- It is read only, with the reason on the buttons. Annotations are left out, because Insight only knows the ones of today.
 
 ## Skeletons
 

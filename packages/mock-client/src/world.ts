@@ -213,7 +213,7 @@ export class World {
         number: 482, repo: 'acme/relay', title: 'Retry webhook deliveries with backoff', author: mina, ago: 8 * MIN, createdAgo: 2 * HOUR, branch: 'mina/backoff', packages: ['@acme/delivery', '@acme/config'], team: 'Delivery',
         summary: 'Failed webhooks now wait longer between each attempt, up to five tries. After the fifth, the delivery moves to a dead letter queue instead of being dropped.',
         description: 'Failed webhooks used to retry every 30 seconds, three times, and then disappear.\n\n- Waits start at one second and double each time, up to one minute\n- After five attempts a delivery moves to the **dead letter queue**\n- `replay` sends one of them again by hand',
-        files: content.backoff(), needs: 2, revision: 'Cap the attempts and test the waits', earlier: [{ title: 'Double the wait after each failure', ago: 2 * HOUR, files: content.backoffFirst() }], checks: [41, 42],
+        files: content.backoff(), needs: 2, revision: 'Allow five attempts, and replay by hand', earlier: [{ title: 'Double the wait after each failure', ago: 2 * HOUR, files: content.backoffFirst() }, { title: 'Keep failed deliveries and test the waits', ago: 40 * MIN, files: content.backoffSecond() }], checks: [41, 42],
         details: [{ label: 'CI', value: '41 of 42 checks passed', tone: 'bad' }, { label: 'Coverage', value: '92% of new lines', tone: 'good' }, { label: 'Code owners', value: 'Delivery team', tone: 'neutral' }],
         requests: [{ person: sam.id, label: 'Review requested', reason: 'Replaces the fixed 30 s retry with exponential backoff' }],
       },
@@ -228,10 +228,10 @@ export class World {
       {
         number: 1207, repo: 'acme/gateway', title: 'Rotate signing keys without a restart', author: priya, ago: HOUR, createdAgo: 9 * HOUR, branch: 'priya/key-ring', packages: ['@acme/auth'], team: 'Security',
         summary: 'The gateway reloads its signing keys when they change. Old keys stay valid for ten minutes so requests in flight still verify.',
-        files: content.keys, needs: 2, revision: 'Reload signing keys when they change', checks: [118, 118],
+        files: content.keys, needs: 2, revision: 'Ignore a key that is already in use', earlier: [{ title: 'Reload signing keys when they change', ago: 9 * HOUR, files: content.keysFirst }, { title: 'Keep old keys for ten minutes', ago: 5 * HOUR, files: content.keysSecond }], checks: [118, 118],
         details: [{ label: 'CI', value: 'All 118 checks passed', tone: 'good' }, { label: 'Secret scan', value: 'Nothing found', tone: 'good' }, { label: 'Code owners', value: 'Security team', tone: 'neutral' }],
         requests: [{ team: 'Security', label: 'Security owner', reason: 'Touches src/auth, which needs an owner to approve' }],
-        reviews: [{ person: jonas, decision: 'approve', revision: 'r1', summary: '', at: at(4 * HOUR) }],
+        reviews: [{ person: jonas, decision: 'requestChanges', revision: 'r0-1', summary: 'One case is missing.', at: at(4 * HOUR) }, { person: jonas, decision: 'approve', revision: 'r1', summary: '', at: at(50 * MIN) }],
       },
       {
         number: 865, repo: 'acme/console', title: 'Show delivery history on the endpoint page', author: jonas, ago: 3 * HOUR, createdAgo: 2 * DAY, branch: 'jonas/history', packages: ['@acme/console', '@acme/delivery'], team: 'Console',
@@ -243,7 +243,7 @@ export class World {
       {
         number: 310, repo: 'acme/docs', title: 'Document retry limits and the dead letter queue', author: aiko, ago: 5 * HOUR, createdAgo: 7 * HOUR, branch: 'aiko/retry-docs', packages: ['@acme/docs'], team: 'Docs',
         summary: 'Explains when a delivery is retried, how long each wait is and how to replay deliveries that failed for good.',
-        files: content.docs, needs: 1, revision: 'Explain the waits', checks: [6, 6], walkthroughs: false,
+        files: content.docs, needs: 1, revision: 'Add a table of the waits', earlier: [{ title: 'Explain when a delivery is retried', ago: 7 * HOUR, files: content.docsFirst }], checks: [6, 6], walkthroughs: false,
         details: [{ label: 'CI', value: 'All 6 checks passed', tone: 'good' }, { label: 'Preview deploy', value: 'Ready', tone: 'good' }],
         requests: [{ person: sam.id, label: 'Review requested' }],
         reviews: [{ person: mina, decision: 'approve', revision: 'r1', summary: '', at: at(5 * HOUR) }],
@@ -258,14 +258,14 @@ export class World {
       {
         number: 1198, repo: 'acme/gateway', title: 'Shorten session tokens to one hour', author: priya, ago: DAY + HOUR, createdAgo: 3 * DAY, branch: 'priya/session-length', packages: ['@acme/auth'], team: 'Security',
         summary: 'Sessions end after an hour without activity. Active people stay signed in because each request extends the session.',
-        files: content.session, needs: 2, revision: 'Shorten the session length', checks: [118, 118],
+        files: content.session, needs: 2, revision: 'Extend the session of active people', earlier: [{ title: 'Shorten the session length', ago: 3 * DAY, files: content.sessionFirst }], checks: [118, 118],
         details: [{ label: 'CI', value: 'All 118 checks passed', tone: 'good' }, { label: 'Secret scan', value: 'Nothing found', tone: 'good' }, { label: 'Threads', value: '2 waiting for the author', tone: 'neutral' }],
         reviews: [{ person: sam, decision: 'requestChanges', revision: 'r1', summary: 'You requested changes to the token expiry', at: at(DAY + HOUR) }],
       },
       {
         number: 858, repo: 'acme/console', title: 'Fix time zones in the usage chart', author: jonas, ago: 3 * DAY, createdAgo: 4 * DAY, branch: 'jonas/chart-zones', packages: ['@acme/console'], team: 'Console',
         summary: 'Usage is grouped by the day in the viewer’s own time zone.',
-        files: content.chart, needs: 2, revision: 'Group by local day', checks: [63, 63], merged: jonas,
+        files: content.chart, needs: 2, revision: 'Sort the days again', earlier: [{ title: 'Group by local day', ago: 4 * DAY, files: content.chartFirst }], checks: [63, 63], merged: jonas,
         details: [{ label: 'CI', value: 'All 63 checks passed', tone: 'good' }, { label: 'Visual diff', value: '1 screen changed', tone: 'neutral' }],
         reviews: [{ person: sam, decision: 'approve', revision: 'r1', summary: '', at: at(3 * DAY) }, { person: aiko, decision: 'approve', revision: 'r1', summary: '', at: at(3 * DAY) }],
       },
@@ -274,17 +274,21 @@ export class World {
     for (const s of seeds) this.take({ code: { pull: `${s.repo}#${s.number}`, revision: 'r1', files: s.files }, changes: [{ type: 'pullRequest.set', pullRequest: this.build(s, at) }] });
     for (let i = 1; i <= extra; i++) this.take({ changes: [{ type: 'pullRequest.set', pullRequest: this.extra(i, extra, at) }] });
 
-    const thread = (id: string, pull: string, path: string | null, line: number | null, comments: [Person, number, string, number?][], resolved = false) => {
+    const thread = (id: string, pull: string, path: string | null, line: number | null, comments: [Person, number, string, number?][], /** How long ago it was resolved, and the line it was written on when that was another one. */ { resolved, wrote = line }: { resolved?: number; wrote?: number | null } = {}) => {
+      const { revision, revisions } = this.pulls.get(pull)!;
+      const on = revisions.findLast((r) => r.createdAt <= at(comments[0]![1]))!.id;
       this.take({ changes: [{ type: 'thread.set', thread: {
-        id, pullRequest: pull, path, side: 'new', line, resolved,
+        id, pullRequest: pull, path, side: 'new', line, resolved: resolved !== undefined, ...(resolved === undefined ? {} : { resolvedAt: at(resolved) }), ...(on === revision ? {} : { places: [{ revision: on, side: 'new', line: wrote }] }),
         comments: comments.map(([author, ago, body, parent], i) => ({ id: `${id}.${i}`, author, body, createdAt: at(ago), ...(parent === undefined ? {} : { parentId: `${id}.${parent}` }) })),
       } }] });
     };
     const relay = 'acme/relay#482';
-    thread('t-attempts', relay, RETRY, 13, [[tomas, HOUR, 'Does attempts start at 0 for a new delivery?'], [mina, 48 * MIN, 'Yes, so the first retry is attempt 1.', 0]], true);
-    thread('t-dead', relay, RETRY, 15, [[tomas, 20 * MIN, 'Who finds out when something lands in the dead letter queue?'], [mina, 12 * MIN, 'On-call gets an alert once it holds 100 items. I’ll link the runbook in the description.', 0]]);
+    thread('t-attempts', relay, RETRY, 13, [[tomas, HOUR, 'Does attempts start at 0 for a new delivery?'], [mina, 48 * MIN, 'Yes, so the first retry is attempt 1.', 0]], { resolved: 45 * MIN, wrote: 12 });
+    thread('t-dead', relay, RETRY, 15, [[tomas, 20 * MIN, 'Who finds out when something lands in the dead letter queue?'], [mina, 12 * MIN, 'On-call gets an alert once it holds 100 items. I’ll link the runbook in the description.', 0]], { wrote: 14 });
     thread('t-429', relay, WORKER, 33, [[priya, 35 * MIN, 'Should a 429 count as permanent? The endpoint is asking us to slow down, not to stop.'], [mina, 15 * MIN, 'Good point. I’ll take 429 out of the list.', 0], [priya, 14 * MIN, 'Thanks, that works for me.', 1]]);
     thread('t-random', relay, TEST, 43, [[jonas, 22 * MIN, 'This can fail at random because of the jitter. Can we fix the random seed here?']]);
+    thread('t-same', 'acme/gateway#1207', 'src/auth/keys.go', 33, [[jonas, 4 * HOUR, 'What if the same key is set twice? This retires the key that is still in use.'], [priya, HOUR, 'It did. Now it does nothing, and there is a test.', 0]], { resolved: 50 * MIN });
+    thread('t-pages', 'acme/console#865', 'app/endpoints/History.tsx', 8, [[aiko, 30 * HOUR, 'Busy endpoints have thousands of these. Can we load them in pages?'], [jonas, 3 * HOUR, 'Yes, it loads 50 at a time now.', 0]], { resolved: 3 * HOUR });
     thread('t-lock', 'acme/relay#479', 'src/queue/claim.ts', 8, [[sam, 2 * HOUR, 'Could the other worker still read the row between the check and the update?'], [tomas, 25 * MIN, 'Good catch, I moved the lock inside the transaction.', 0]]);
     thread('t-table', 'acme/docs#310', 'guides/retries.mdx', 5, [[aiko, 5 * HOUR, 'Is the retry table still right after #482? @sam']]);
     thread('t-empty', 'acme/relay#471', 'src/intake/limit.ts', 7, [[sam, DAY, 'What happens when the payload is empty? A test for that would help.']]);
@@ -294,7 +298,7 @@ export class World {
     const act = (id: string, pull: string, title: string, ago: number, text: string, actor?: Person, path?: string, line?: number) =>
       this.take({ changes: [{ type: 'activity.add', activity: { id, pullRequest: pull, title, text, at: at(ago), ...(actor ? { actor } : {}), ...(path ? { path } : {}), ...(line ? { line } : {}) } }] });
     act('a1', relay, 'Mina Okafor', 18 * MIN, 'Asked for your review.', mina, RETRY);
-    act('a2', relay, 'AI review', 14 * MIN, 'Added 1 annotation to retry.ts.', undefined, RETRY, 23);
+    act('a2', relay, 'AI review', 7 * MIN, 'Added 1 annotation to retry.ts.', undefined, RETRY, 23);
     act('a3', relay, 'Mina Okafor', 12 * MIN, 'Replied on retry.ts, line 15.', mina, RETRY, 15);
     act('a4', relay, 'CI', 8 * MIN, '“never waits longer than the limit” failed.', undefined, TEST, 43);
     for (const s of seeds.slice(1)) act(`open-${s.number}`, `${s.repo}#${s.number}`, s.author.name, s.createdAgo ?? s.ago, 'Opened this pull request.', s.author);

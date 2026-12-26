@@ -90,7 +90,14 @@ export const Thread = z.object({
   path: z.string().nullable().describe('Null for a comment on the whole pull request.'),
   side: Side.default('new'),
   line: z.number().int().positive().nullable().describe('Line in the current revision. Null for a comment on the file, or when the line is gone.'),
+  places: z.array(z.object({
+    revision: id,
+    path: z.string().optional().describe('Only when the file had another name then.'),
+    side: Side.default('new'),
+    line: z.number().int().positive().nullable().describe('Null for a comment on the file, or when the line was not there.'),
+  })).optional().describe('Where it was on earlier revisions. The oldest is the one it was written on. Insight shows it there when someone looks at that revision.'),
   resolved: z.boolean().default(false),
+  resolvedAt: time.optional().describe('When it was resolved, so that an earlier revision can show whether it was open then.'),
   comments: z.array(z.object({
     id,
     author: Person,

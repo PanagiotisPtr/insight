@@ -11,7 +11,7 @@ import { useText } from './text.ts';
 
 /** What every note needs to know about the review around it. */
 export type Room = {
-  id: string; boot: Boot; detail: PullDetail; me: Person; openChat: string | null; setOpenChat(key: string | null): void;
+  id: string; boot: Boot; detail: PullDetail; /** An earlier revision, where nothing can be written. */ past: boolean; me: Person; openChat: string | null; setOpenChat(key: string | null): void;
   replyTo: { thread: string; comment: string } | null; setReplyTo(r: Room['replyTo']): void; unfolded: Set<string>; unfold(id: string, open: boolean): void;
   compose: (Spot & { path: string }) | null; setCompose(c: Room['compose']): void; addComment(c: Extract<DraftData, { type: 'comment' }>): Promise<boolean>; go(r: FileRef): void; now: number;
 };
@@ -82,8 +82,8 @@ function ThreadCard({ thread: t }: { thread: Thread }) {
                 <b>{e.draft || e.author.id === room.me.id ? 'You' : e.author.name}</b><span>{ago(e.at, true)}</span>{e.draft && <DraftTag />}
                 {i === 0 && pending && <span className={css.tag}>{done ? 'Resolving' : 'Reopening'}</span>}
                 <span style={{ flex: 1 }} />
-                {!e.draft && detail.pull.state === 'open' && <button type="button" className={css.small} onClick={() => { room.setCompose(null); room.setReplyTo({ thread: t.id, comment: e.id }); }}>Reply</button>}
-                {i === 0 && (boot.capabilities.resolveThreads || pending) && <button type="button" className={css.small} onClick={resolve}>{done ? 'Reopen' : 'Resolve'}</button>}
+                {!room.past && !e.draft && detail.pull.state === 'open' && <button type="button" className={css.small} onClick={() => { room.setCompose(null); room.setReplyTo({ thread: t.id, comment: e.id }); }}>Reply</button>}
+                {!room.past && i === 0 && (boot.capabilities.resolveThreads || pending) && <button type="button" className={css.small} onClick={resolve}>{done ? 'Reopen' : 'Resolve'}</button>}
                 {i === 0 && done && <button type="button" className={css.small} onClick={() => room.unfold(t.id, false)}>Hide</button>}
               </div>
               {e.draft ? <EditableBody draft={e.draft} /> : <Md text={e.body} onRef={room.go} />}

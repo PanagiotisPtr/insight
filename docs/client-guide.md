@@ -105,7 +105,7 @@ The first message. Say which version of the contract you speak, who is signed in
 | `walkthroughGenerate` | You answer [`walkthrough/generate`](#walkthroughgenerate). Without it you can still send finished walkthroughs in a push |
 | `hover` | You answer [`hover/get`](#hoverget) |
 | `fileContent` | You answer [`file/content`](#filecontent). Without it the reviewer cannot expand unchanged lines or suggest edits in a whole file |
-| `compareRevisions` | You answer [`revision/files`](#revisionfiles) with a `base`. Without it the reviewer always sees the whole change |
+| `compareRevisions` | You answer [`revision/files`](#revisionfiles) with a `base`, and also for earlier revisions. Without it the reviewer always sees the latest revision |
 | `revisionSummary` | You answer [`revisions/summarize`](#revisionssummarize) |
 | `refresh` | You answer [`pullRequest/refresh`](#pullrequestrefresh). Leave it out if you push every change the moment it happens |
 | `requestChanges` | `review/submit` may have the decision `requestChanges` |
@@ -157,6 +157,18 @@ The changed files of one revision of a pull request. Insight keeps them, so it a
 - `status` is `added`, `modified`, `deleted` or `renamed`. A renamed file also has `previousPath`.
 - Send big pull requests in pages of a few hundred files. Set `nextPage` to any string that is not empty, and Insight sends it back as `page`. `null` means that this was the last page.
 - Answer with an error when you do not have the revision. Never answer with another one.
+
+#### Earlier revisions
+
+With the capability `compareRevisions`, the reviewer can also open an earlier revision and see the pull request as it was then. Insight asks for it in the same way, with the `id` of that revision and without a `base`:
+
+```json request
+{ "jsonrpc": "2.0", "id": 14, "method": "revision/files", "params": { "pullRequest": "acme/relay#482", "revision": "77be210", "page": null } }
+```
+
+- Send the whole change of that revision against its target branch, as it was at that time.
+- `file/content` can come with an earlier revision too.
+- Insight works out the rest from what it has: which comments and approvals existed before the next revision came. To put comments on the right lines there, it uses the `places` of a [thread](#syncpush).
 
 #### Comparing two revisions
 
@@ -486,6 +498,7 @@ An error means that the push broke the schema and nothing in it was stored. That
 
 - **Order matters.** Send a pull request before anything that belongs to it.
 - If your code host has no CI, send `{ "passed": 0, "failed": 0, "total": 0 }` as `checks`. If it needs no approvals, `needed` is 0. `additions` and `deletions` are the totals of all files.
+- `places` in a thread says where it was on earlier revisions, the oldest first: `{ "revision": "77be210", "line": 12 }`. The first one is where it was written. Add `path` when the file had another name then, and use `line: null` when the line was not there. Without `places`, Insight looks for the same text in the old code. `resolvedAt` says when a thread was resolved, so that an earlier revision shows whether it was still open.
 - A thread with `path: null` is about the whole pull request, and one with `line: null` about the whole file.
 - In a `pullRequest.update`, a list replaces the whole list, and an empty one clears it. `null` clears `url` or `closedBy`. A field that is missing keeps its value, so a CI result needs only `checks` and `updatedAt`.
 - `revisions` lists every revision, oldest first, and ends with the current one. Leave it out if you only know the current one. The `title` can be the message of the last commit. When a force push removes a revision, leave it out of the list, and let the others keep their `number`.

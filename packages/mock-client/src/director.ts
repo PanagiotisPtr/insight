@@ -88,7 +88,9 @@ export class Director {
           checks: { passed: 42, failed: 0, total: 42 }, details: p.details.map((d) => d.label === 'CI' ? { label: 'CI', value: 'All 42 checks passed', tone: 'good' } : d),
         }),
         // The lines below a new comment move down by one.
-        ...(down ? [...this.world.threads.values()] : []).filter((t) => t.pullRequest === p.id && t.path === RETRY && t.line !== null).map((t): ChangeInput => ({ type: 'thread.set', thread: { ...t, line: t.line! + down } })),
+        ...(down ? [...this.world.threads.values()] : []).filter((t) => t.pullRequest === p.id && t.path === RETRY && t.line !== null).map((t): ChangeInput => ({ type: 'thread.set', thread: {
+          ...t, line: t.line! + down, places: [...(t.places ?? []).filter((x) => revisions.some((r) => r.id === x.revision)), { revision: p.revision, side: t.side, line: t.line }],
+        } })),
         ...(quiet ? [] : ['ai', 'ci']).map((source): ChangeInput => ({ type: 'annotations.set', pullRequest: p.id, revision, source, items: [] })),
         this.note(p.id, p.author.name, text, p.author, { path: RETRY }),
       ],
@@ -194,7 +196,7 @@ export class Director {
       }
       const t = threads.get(item.threadId) ?? this.world.threads.get(item.threadId);
       if (!t) continue;
-      threads.set(t.id, item.type === 'resolve' ? { ...t, resolved: item.resolved } : { ...t, comments: [...t.comments, { id: item.id, author: sam, body: item.body, createdAt: at, parentId: item.parentId }] });
+      threads.set(t.id, item.type === 'resolve' ? { ...t, resolved: item.resolved, resolvedAt: item.resolved ? at : undefined } : { ...t, comments: [...t.comments, { id: item.id, author: sam, body: item.body, createdAt: at, parentId: item.parentId }] });
     }
     const changes = [
       this.set(p, {

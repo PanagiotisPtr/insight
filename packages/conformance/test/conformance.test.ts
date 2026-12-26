@@ -42,6 +42,7 @@ describe.concurrent('conformance', () => {
     ['content', 'file-content', /Line 2 of the new a.ts/],
     ['list', 'revisions', /last revision of r#1 is "c9"/],
     ['between', 'compare', /Line 2 of a.ts in c1 is "const b = 3;"/],
+    ['past', 'compare', /No such revision/],
     ['anybase', 'unknown', /"base" that does not exist/],
     ['mute', 'summary', /empty/],
     ['erase', 'references', /"r#8", which was not sent/],

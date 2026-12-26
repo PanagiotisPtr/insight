@@ -146,15 +146,15 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await shot('08-review');
     await i.button('Show what changed').click();
     const bar = p.getByRole('region', { name: 'Comparison' });
-    await expect(bar.getByRole('button', { name: 'To: Revision 3' })).toBeVisible();
+    await expect(bar.getByText('Revision 3 → Revision 4')).toBeVisible();
     await expect(p.locator('diffs-container').first()).toBeVisible();
     await bar.getByRole('button', { name: 'Summarize' }).click();
     await expect(bar.getByRole('button', { name: 'Write it again' })).toBeVisible({ timeout: 15_000 });
     await shot('08-compare');
     await control('Merge main into it');
     await p.getByRole('main').getByRole('button').filter({ hasText: 'pushed new changes' }).click();
-    await i.button(/^From: /).click();
-    await p.getByRole('menuitemradio', { name: /^3\./ }).click();
+    await i.button(/^Revision: /).click();
+    await p.getByRole('menuitemradio', { name: 'Compare with revision 4' }).click();
     await expect(p.getByText('Nothing changed between these revisions')).toBeVisible();
     await shot('08-merged-main');
     await i.menu('Back');

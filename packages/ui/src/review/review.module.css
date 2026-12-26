@@ -3,7 +3,7 @@
 .tgl, .scrim { display: none; }
 .decide { flex: none; position: relative; display: flex; gap: 8px; } .closed { padding: 0 12px; line-height: 30px; border-radius: 7px; background: var(--line); font-weight: 500; }
 .approve { flex: none; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); font-weight: 500; } .approve:hover { background: var(--line); } .approve[aria-pressed='true'] { border-color: var(--addline); background: var(--add); color: var(--addink); }
-.submitBtn { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 7px; background: var(--ink); color: var(--onink); font-weight: 500; white-space: nowrap; } .submitBtn:hover { background: #fff; }
+.submitBtn { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; height: 30px; padding: 0 13px; border-radius: 7px; background: var(--ink); color: var(--onink); font-weight: 500; white-space: nowrap; } .submitBtn:hover { background: #fff; } .decide > button:disabled { opacity: .45; cursor: default; }
 .count { min-width: 18px; padding: 0 4px; border-radius: 4px; text-align: center; font-size: 11.5px; line-height: 18px; background: var(--hl); color: var(--hlink); }
 .submit { position: absolute; right: 0; top: 40px; width: 372px; max-width: 90vw; padding: 16px; border-radius: 10px; background: var(--raise); box-shadow: var(--pop); display: flex; flex-direction: column; gap: 14px; } .submit > div:first-child { display: flex; flex-direction: column; gap: 10px; }
 .submit textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); resize: vertical; line-height: 1.45; }
@@ -41,11 +41,6 @@
 .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; } .pane:focus-visible { outline-offset: -2px; }
 .code { flex: 1; min-height: 0; overflow: auto; outline: 0; }
 .plus { display: grid; place-items: center; width: 18px; height: 18px; margin-top: calc((var(--lh) - 18px) / 2); border-radius: 4px; background: var(--accent); color: var(--onink); }
-
-.compare { flex: none; border-bottom: 1px solid var(--soft); background: var(--panel); } .compareTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 44px; padding: 6px 12px 6px 18px; }
-.pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--mid); } .pick.pick { height: 28px; padding: 0 9px; color: var(--ink); } .compareEnd { display: flex; gap: 8px; } .compareEnd button { height: 28px; }
-.older { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 0 18px 10px; color: var(--mid); } .older button, .failed button { color: var(--accent); font-weight: 500; } :is(.older, .failed) button:hover:not(:disabled) { text-decoration: underline; } .failed button:disabled { color: var(--mid); }
-.summary { max-height: min(260px, 32vh); overflow-y: auto; padding: 2px 18px 12px; line-height: 1.55; } .summary a { text-decoration: underline; text-underline-offset: 3px; } .summary:focus-visible { outline-offset: -2px; } .failed { margin-top: 6px; color: var(--mid); }
 
 @keyframes fade { from { opacity: 0; } }
 @media (max-width: 1280px) { .tight .lbl { display: none; } .tight.tight { width: 32px; padding: 0; } }

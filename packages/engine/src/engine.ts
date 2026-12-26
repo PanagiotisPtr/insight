@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { Suggestion } from '@insight/protocol';
-import type { Boot, Comparison, Filter, LiveEvent, PullDetail } from './api-types.ts';
+import type { Boot, Comparison, Filter, LiveEvent, PullDetail, Snapshot } from './api-types.ts';
 import { Bus } from './bus.ts';
 import { Chat, MAIN_CONVERSATION } from './chat.ts';
 import { Comparisons, Summaries } from './compare.ts';
@@ -117,6 +117,17 @@ export function createEngine(options: EngineOptions) {
       const c = have ?? await compare.get(q.id, q.base, q.revision);
       if (!c) throw new UserError('This revision is not part of the pull request any more.');
       return { ...c, summary: summaries.get(q.id, q.base, q.revision) };
+    }),
+    /** The pull request as it was while an earlier revision was the newest. */
+    snapshot: action(z.object({ id, revision: id }), async (q): Promise<Snapshot> => {
+      revisionOf(q.id, q.revision);
+      const have = store.comparison(q.id, '', q.revision) !== null;
+      if (!have && !host.capabilities.compareRevisions) throw new UserError('Your client only has the latest revision.');
+      if (!have && !host.online) throw new UserError('This revision was not downloaded before the client went offline.');
+      if (!have) await compare.get(q.id, '', q.revision);
+      const s = store.snapshot(q.id, q.revision);
+      if (!s) throw new UserError('This revision is not part of the pull request any more.');
+      return s;
     }),
     summarize: action(pair, (q) => {
       const pull = pullOf(q.id);

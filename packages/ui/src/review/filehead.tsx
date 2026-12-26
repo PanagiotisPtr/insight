@@ -10,12 +10,12 @@ const Kind = ({ status }: { status: FileInfo['status'] }) => {
 };
 export type HeadProps = {
   file: FileInfo; folded: boolean; comments: number; editing: string | null;
-  /** Null when this code cannot be ticked. */ onViewed: ((viewed: boolean) => void) | null;
+  /** Null when this code cannot be ticked. */ onViewed: ((viewed: boolean) => void) | null; /** Why it cannot, where people would look for it. */ offViewed?: string | undefined;
   onFold(): void; onComments(): void; onDone(save: string | null): void; items: { label: string; onPick(): void }[];
 };
 
 /** Sits on top of a file and stays there while you read it. Exactly HEAD high. */
-export function FileHead({ file, folded, comments, editing, onViewed, onFold, onComments, onDone, items }: HeadProps) {
+export function FileHead({ file, folded, comments, editing, onViewed, offViewed, onFold, onComments, onDone, items }: HeadProps) {
   const name = file.path.split('/').pop()!;
   const dir = file.path.slice(0, -name.length);
   return (
@@ -33,6 +33,7 @@ export function FileHead({ file, folded, comments, editing, onViewed, onFold, on
           {comments > 0 && <button type="button" className={css.talk} title={comments === 1 ? 'Go to the comment' : 'Go to the first comment'} aria-label={comments === 1 ? '1 comment' : `${comments} comments`} onClick={onComments}><Icon name="comment" size={13} width={1.3} />{comments}</button>}
           <span className={css.size}>{file.additions > 0 && <b>+{file.additions.toLocaleString('en')}</b>}{file.deletions > 0 && <i>−{file.deletions.toLocaleString('en')}</i>}</span>
           {onViewed && <label className={css.viewed}><input type="checkbox" checked={file.viewed} onChange={(e) => onViewed(e.target.checked)} aria-label={`Viewed ${file.path}`} /><span>Viewed</span></label>}
+          {!onViewed && offViewed && <label className={css.viewed} data-off title={offViewed}><input type="checkbox" checked={false} disabled aria-label={`Viewed ${file.path}`} /><span>Viewed</span></label>}
           <ActionMenu label={`More for ${file.path}`} className={css.more} trigger={<Icon name="dots" size={14} />} items={items} />
         </div>
       )}

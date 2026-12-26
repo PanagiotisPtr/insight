@@ -3,14 +3,16 @@ import { ErrorCode, PullRequest, RpcError, type Activity, type Annotation, type 
 import {
   DEFAULT_SETTINGS,
   type ChatMessage, type Chip, type Draft, type DraftData, type FileInfo, type Filter, type InboxPage, type InboxRow, type Preview,
-  type Comparison, type PullDetail, type SavedView, type Settings, type SourceAnnotation, type Submission, type Sort, type SortKey, type Status, type Summary, type ViewId, type WalkthroughState,
+  type Comparison, type PullDetail, type SavedView, type Settings, type Snapshot, type SourceAnnotation, type Submission, type Sort, type SortKey, type Status, type Summary, type ViewId, type WalkthroughState,
 } from './api-types.ts';
 import type { Db } from './db.ts';
 import type { Bus } from './bus.ts';
 import { approvals, place } from './inbox.ts';
-import { findLine } from './patch.ts';
+import { findLine, patchLines } from './patch.ts';
+import { activityThen, approvalsThen, threadsThen, type Follow } from './past.ts';
 
 type PullRow = { id: string; revision: string; files_revision: string | null; data: string; checked_at: number | null };
+type FileRow = { path: string; previous_path: string | null; status: FileChange['status']; additions: number; deletions: number; patch: string | null };
 type InboxState = { view: ViewId | null; mention: number; reason: string; snippet: string; wake: string; seen: string };
 type Joined = PullRow & InboxState & { has_walkthrough: number };
 
@@ -42,7 +44,7 @@ const ORDER: Record<SortKey, string> = {
 };
 
 /** How many comparisons of one pull request stay. */
-const COMPARISONS = 8;
+const COMPARISONS = 16;
 
 /** Every pull request has its current revision in the list, also when the client never sent one. */
 function tidy(p: PullRequest): PullRequest {
@@ -203,7 +205,7 @@ export class Store {
     if (was !== undefined && was !== p.revision) db.run('UPDATE reviews SET approving = 0, cleared = 1 WHERE pull_id = ? AND approving = 1', p.id);
     // A force push can take revisions away, and what was compared with them.
     const left = JSON.stringify(p.revisions.map((r) => r.id));
-    db.run('DELETE FROM comparisons WHERE pull_id = ? AND (base NOT IN (SELECT value FROM json_each(?)) OR revision NOT IN (SELECT value FROM json_each(?)))', p.id, left, left);
+    db.run(`DELETE FROM comparisons WHERE pull_id = ? AND ((base <> '' AND base NOT IN (SELECT value FROM json_each(?))) OR revision NOT IN (SELECT value FROM json_each(?)))`, p.id, left, left);
   }
 
   private removePull(id: string) {
@@ -264,6 +266,9 @@ export class Store {
     return this.db.transaction(() => {
       const row = this.db.get<PullRow>('SELECT * FROM pulls WHERE id = ?', id);
       if (!row || row.revision !== revision) return false;
+      // What was the whole change until now can be looked at again later, also offline.
+      const old = row.files_revision !== null && row.files_revision !== revision ? this.db.all<FileRow>('SELECT * FROM files WHERE pull_id = ? ORDER BY position', id) : [];
+      if (old.length) this.setComparison(id, '', row.files_revision!, old.map((f): FileChange => ({ path: f.path, ...(f.previous_path ? { previousPath: f.previous_path } : {}), status: f.status, additions: f.additions, deletions: f.deletions, patch: f.patch })));
       this.db.run('DELETE FROM files WHERE pull_id = ?', id);
       this.db.run(`DELETE FROM facets WHERE pull_id = ? AND key = 'file'`, id);
       files.forEach((f, i) => {
@@ -304,7 +309,7 @@ export class Store {
   setComparison(id: string, base: string, revision: string, files: FileChange[]) {
     return this.db.transaction(() => {
       const known = this.pull(id)?.revisions.map((r) => r.id) ?? [];
-      if (!known.includes(base) || !known.includes(revision)) return false;
+      if ((base && !known.includes(base)) || !known.includes(revision)) return false;
       this.db.run('INSERT OR REPLACE INTO comparisons VALUES (?, ?, ?, ?, ?)', id, base, revision, Date.now(), JSON.stringify(files));
       this.db.run(`DELETE FROM comparisons WHERE pull_id = ? AND rowid NOT IN (SELECT rowid FROM comparisons WHERE pull_id = ? ORDER BY used_at DESC, rowid DESC LIMIT ${COMPARISONS})`, id, id);
       return true;
@@ -320,6 +325,32 @@ export class Store {
       base, revision,
       files: files.map(({ patch, ...f }) => ({ ...f, viewed: false, hasPatch: patch !== null })),
       patches: files.map((f) => ({ path: f.path, patch: f.patch })),
+    };
+  }
+
+  /** Everything as it was while an earlier revision was the newest. Null when its code is not here. */
+  snapshot(id: string, revision: string): Snapshot | null {
+    const pull = this.pull(id);
+    const code = pull && this.comparison(id, '', revision);
+    if (!code) return null;
+    const patches = new Map([[revision, new Map(code.patches.map((p) => [p.path, p.patch]))]]);
+    const patchOf = (r: string, path: string) => {
+      let of = patches.get(r);
+      if (!of) {
+        const now = r === pull.revision ? this.patches(id) : null;
+        patches.set(r, of = new Map((now?.revision === r ? now.files : this.comparison(id, '', r)?.patches ?? []).map((p) => [p.path, p.patch])));
+      }
+      return of.get(path) ?? null;
+    };
+    const follow: Follow = (from, at, to) => {
+      const before = patchOf(from, at.path), after = patchOf(to, at.path);
+      if (!before || !after) return null;
+      for (const l of patchLines(before)) if ((at.side === 'old' ? l.old : l.new) === at.line) return findLine(after, at.side, l.text, at.line);
+      return null;
+    };
+    return {
+      revision, files: code.files, patches: code.patches, approvals: approvalsThen(pull, revision),
+      threads: threadsThen(pull, this.threads(id), revision, follow), activity: activityThen(pull, this.activity(id), revision),
     };
   }
 
@@ -506,7 +537,7 @@ export class Store {
       attempt: this.attempt(id),
       threads: this.threads(id),
       annotations: this.annotations(id, pull.revision),
-      activity: this.db.all<{ data: string }>('SELECT data FROM activity WHERE pull_id = ? ORDER BY at DESC LIMIT 200', id).map((r) => JSON.parse(r.data) as Activity),
+      activity: this.activity(id),
       drafts: this.drafts(id),
       approvals: approvals(pull),
       review: this.review(id),
@@ -514,6 +545,8 @@ export class Store {
       messages: this.messages(id),
     };
   }
+
+  private activity(id: string) { return this.db.all<{ data: string }>('SELECT data FROM activity WHERE pull_id = ? ORDER BY at DESC LIMIT 200', id).map((r) => JSON.parse(r.data) as Activity); }
 
   private annotations(id: string, revision: string): SourceAnnotation[] {
     const dismissed = new Set(this.db.all<{ k: string }>(`SELECT source || char(0) || annotation_id AS k FROM dismissed WHERE pull_id = ?`, id).map((r) => r.k));

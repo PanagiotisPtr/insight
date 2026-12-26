@@ -160,8 +160,8 @@ test('every budget', async () => {
       // Both comparisons are on this Mac after the first look.
       const code = `document.querySelector('[aria-label=Comparison]')!==null&&!!window.code()`;
       for (let n = 0; n < 13; n++) {
-        await click('button[aria-label^="Changes: "]', `!!document.querySelector('[role=menuitemradio]')`);
-        const took = await click('[role=menuitemradio]:has-text("Two revisions")', code);
+        await click('button[aria-label^="Revision: "]', `!!document.querySelector('[role=menuitemradio]')`);
+        const took = await click('[role=menuitemradio][aria-label^="Compare with"]', code);
         if (n) t.push(took);
         await expect(page().locator('diffs-container').first()).toBeVisible();
         await page().waitForTimeout(250);

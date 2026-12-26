@@ -8,7 +8,7 @@ import { useText } from './text.ts';
 
 export const myReview = (d: PullDetail, me: string | undefined) => d.pull.reviews.findLast((r) => r.person.id === me);
 
-export function Decide({ nav, id, shown, detail, boot, open, setOpen }: { nav: Nav; id: string; /** The revision on screen. */ shown: string; detail: PullDetail; boot: Boot; open: boolean; setOpen(o: boolean): void }) {
+export function Decide({ nav, id, shown, off, detail, boot, open, setOpen }: { nav: Nav; id: string; /** The revision on screen. */ shown: string; /** Why nothing can be decided here. */ off?: string | undefined; detail: PullDetail; boot: Boot; open: boolean; setOpen(o: boolean): void }) {
   const { review, drafts, pull, submission, approvals } = detail;
   const box = useRef<HTMLDivElement>(null);
   const me = boot.reviewer?.id;
@@ -54,8 +54,8 @@ export function Decide({ nav, id, shown, detail, boot, open, setOpen }: { nav: N
   if (pull.state !== 'open') return <div className={css.closed}>{pull.state === 'merged' ? 'Merged' : 'Closed'}{pull.closedBy ? ` by ${pull.closedBy.name}` : ''}</div>;
   return (
     <div className={css.decide} ref={box}>
-      <button type="button" className={css.approve} aria-pressed={on || approved} title={on ? 'Sent when you submit. Click to undo.' : again ? 'New changes came in after you approved' : 'Adds your approval to the review'} onClick={() => void set({ approving: !on, decision: 'comment' })}><Icon name="check" size={13} width={1.8} />{on ? 'Approve' : approved ? 'Approved' : again ? 'Approve again' : 'Approve'}</button>
-      <button type="button" className={css.submitBtn} aria-expanded={open} onClick={() => setOpen(!open)}>{sending ? 'Submitting' : 'Submit review'}{sending ? <Spinner size={12} /> : n > 0 && <span className={css.count}>{n}</span>}</button>
+      <button type="button" className={css.approve} aria-pressed={on || approved} disabled={off !== undefined} title={off ?? (on ? 'Sent when you submit. Click to undo.' : again ? 'New changes came in after you approved' : 'Adds your approval to the review')} onClick={() => void set({ approving: !on, decision: 'comment' })}><Icon name="check" size={13} width={1.8} />{on ? 'Approve' : approved ? 'Approved' : again ? 'Approve again' : 'Approve'}</button>
+      <button type="button" className={css.submitBtn} aria-expanded={open} disabled={off !== undefined} title={off} onClick={() => setOpen(!open)}>{sending ? 'Submitting' : 'Submit review'}{sending ? <Spinner size={12} /> : n > 0 && <span className={css.count}>{n}</span>}</button>
       {open && (
         <div className={css.submit} data-submit={id} role="dialog" aria-label="Submit review">
           <div>

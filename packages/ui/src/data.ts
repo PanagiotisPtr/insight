@@ -25,10 +25,14 @@ const patchQuery = (id: string) => ({ queryKey: ['patches', id], queryFn: () => 
 export const usePull = (id: string) => useQuery(pullQuery(id));
 export const usePatches = (id: string) => useQuery(patchQuery(id));
 const seedSummary = (id: string, base: string, revision: string, s: Summary | null) => seed(`summary ${id} ${base} ${revision}`, s?.markdown ?? '', s?.live);
-/** Two revisions of one pull request. */
-export type Pair = { base: string; revision: string };
+/** Two revisions to compare, or without a base one revision as it was then. */
+export type Pair = { base: string | null; revision: string };
 export const useComparison = (id: string, pair: Pair | null) => useQuery({
-  queryKey: ['comparison', id, pair?.base, pair?.revision], queryFn: () => call('comparison', { id, ...pair! }).then((c) => { seedSummary(id, c.base, c.revision, c.summary); return c; }), enabled: pair !== null, gcTime: 60_000, structuralSharing: false as const, retry: false,
+  queryKey: ['comparison', id, pair?.base, pair?.revision], queryFn: () => call('comparison', { id, base: pair!.base!, revision: pair!.revision }).then((c) => { seedSummary(id, c.base, c.revision, c.summary); return c; }), enabled: pair !== null && pair.base !== null, gcTime: 60_000, structuralSharing: false as const, retry: false,
+});
+/** An earlier revision. Its code never changes, but comments on it can still be answered. */
+export const useSnapshot = (id: string, revision: string | null) => useQuery({
+  queryKey: ['snapshot', id, revision], queryFn: () => call('snapshot', { id, revision: revision! }), enabled: revision !== null, gcTime: 60_000, structuralSharing: false as const,
 });
 export type Patches = ActionResult<'patches'>;
 /** Has a pull request ready before it is opened. */
@@ -47,6 +51,7 @@ onEvents((events) => {
     } else if (e.type === 'pull') {
       once('pull', e.id);
       once('preview', e.id);
+      once('snapshot', e.id);
       if (e.what === 'files') once('patches', e.id);
     } else if (e.type === 'notice') {
       // The open submit panel says it already, right above the button to try again.

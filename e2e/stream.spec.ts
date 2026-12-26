@@ -27,7 +27,7 @@ const PLACES: Record<string, { open(i: Insight): Promise<Locator>; start(i: Insi
     start: async (i) => { await i.openPull('Stop duplicate sends'); await i.tab('Walkthrough').click(); await i.button('Generate walkthrough').click(); }, words: /Two workers could/, what: 'walkthrough',
   },
   summary: {
-    open: async (i) => { await i.openPull(RETRY); await i.button(/^Changes: /).click(); await i.page.getByRole('menuitemradio', { name: 'Two revisions' }).click(); return i.page.getByRole('region', { name: 'Summary' }); },
+    open: async (i) => { await i.openPull(RETRY); await i.button(/^Revision: /).click(); await i.page.getByRole('menuitemradio', { name: 'Compare with revision 2' }).click(); return i.page.getByRole('region', { name: 'Summary' }); },
     start: (i) => i.button('Summarize').click(), words: /2 files changed/, what: 'summary',
   },
 };

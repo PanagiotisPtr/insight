@@ -87,6 +87,11 @@ export const MIGRATIONS = [
   ALTER TABLE inbox ADD COLUMN by_status INTEGER; ALTER TABLE inbox ADD COLUMN by_approvals REAL; ALTER TABLE inbox ADD COLUMN by_checks REAL; ALTER TABLE inbox ADD COLUMN by_changes INTEGER;
   INSERT OR REPLACE INTO meta SELECT 'sort_again', '1' WHERE EXISTS (SELECT 1 FROM pulls);
   `,
+  `
+  -- Threads now say where they were on earlier revisions, so ask for everything once more.
+  -- A comparison with an empty "base" is the whole change of an earlier revision, as it was then.
+  DELETE FROM meta WHERE key = 'cursor';
+  `,
 ];
 
 export type Db = ReturnType<typeof openDb>;

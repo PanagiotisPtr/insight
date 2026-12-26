@@ -181,9 +181,17 @@ export const backoff = (clamp = 'Math.min(base, MAX_DELAY) + jitter(250)', perma
   },
 ];
 
-/** The first revision: three attempts, no upper limit in the config, and no tests yet. */
-export const backoffFirst = (): FileText[] => backoff().filter((f) => f.path !== 'test/retry.test.ts')
-  .map((f) => (f.path === 'src/config/limits.ts' ? { ...f, new: f.new!.replace('MAX_ATTEMPTS = 5', 'MAX_ATTEMPTS = 3') } : f));
+const swap = (files: FileText[], path: string, ...pairs: [string, string][]) => files.map((f) => (f.path !== path ? f : { ...f, new: pairs.reduce((t, [a, b]) => { if (!t.includes(a)) throw new Error(`${path} has no "${a}"`); return t.replace(a, b); }, f.new!) }));
+const without = (files: FileText[], ...paths: string[]) => files.filter((f) => !paths.includes(f.path));
+const REPLAY = backoff()[0]!.new!.slice(backoff()[0]!.new!.indexOf('\n// Replays'));
+
+/** The second revision: three attempts, and nothing to replay a delivery with yet. */
+export const backoffSecond = (): FileText[] => swap(swap(backoff(), 'src/config/limits.ts', ['MAX_ATTEMPTS = 5', 'MAX_ATTEMPTS = 3']), 'src/delivery/retry.ts', [REPLAY, ''], ["import { NotFound } from '../errors.ts';\n", '']);
+
+/** The first revision: only the longer waits. No upper limit, no dead letter queue and no tests. */
+export const backoffFirst = (): FileText[] => swap(swap(without(backoffSecond(), 'test/retry.test.ts', 'src/delivery/worker.ts'), 'src/config/limits.ts', ['export const MAX_DELAY = 60_000;\n', '']), 'src/delivery/retry.ts',
+  ['MAX_ATTEMPTS, MAX_DELAY', 'MAX_ATTEMPTS'], ["import { deadLetter } from '../queue/dead.ts';", "import { drop } from '../queue/drop.ts';"],
+  ["deadLetter(delivery, 'attempts_exhausted')", 'drop(delivery)'], ['Math.min(base, MAX_DELAY)', 'base']);
 
 export const claim: FileText[] = [
   {
@@ -241,6 +249,13 @@ export const keys: FileText[] = [
   },
 ];
 
+const SAME_KEY = '\tif r.current != nil && r.current.ID == next.ID {\n\t\treturn\n\t}\n';
+const SAME_KEY_TEST = keys[2]!.new!.slice(keys[2]!.new!.indexOf('\nfunc TestRotatingToTheSame'));
+/** The second revision: setting the same key again still retires it. */
+export const keysSecond = swap(swap(keys, 'src/auth/keys.go', [SAME_KEY, '']), 'src/auth/keys_test.go', [SAME_KEY_TEST, '']);
+/** The first revision: old keys work for an hour, and there are no tests. */
+export const keysFirst = swap(without(keysSecond, 'src/auth/keys_test.go'), 'src/auth/keys.go', ['GracePeriod = 10 * time.Minute', 'GracePeriod = time.Hour']);
+
 const pageOld = text("import { Chart } from '../ui/Chart';", "import { getEndpoint } from '../data';", '', 'export default async function EndpointPage({ params }: { params: { id: string } }) {', '  const endpoint = await getEndpoint(params.id);', '  return (', '    <main>', '      <h1>{endpoint.name}</h1>', '      <Chart endpoint={endpoint.id} />', '    </main>', '  );', '}');
 export const history = (paged: boolean): FileText[] => [
   {
@@ -282,6 +297,10 @@ export const docs: FileText[] = [
   },
 ];
 
+/** The first revision: the waits are missing, and so are the limits. */
+export const docsFirst = swap(without(docs, 'reference/limits.mdx'), 'guides/retries.mdx',
+  ['| Attempt | Wait before it |\n| --- | --- |\n| 1 | none |\n| 2 | 1 second |\n| 3 | 2 seconds |\n| 4 | 4 seconds |\n| 5 | 8 seconds |\n\n', '']);
+
 export const payloads: FileText[] = [
   {
     path: 'src/intake/limit.ts', old: null,
@@ -318,8 +337,14 @@ export const session: FileText[] = [
   },
 ];
 
+/** The first revision: half an hour, and nothing keeps an active person signed in. */
+export const sessionFirst = swap(without(session, 'src/auth/session_test.go'), 'src/auth/session.go', ['SessionLength = time.Hour', 'SessionLength = 30 * time.Minute'],
+  [session[0]!.new!.slice(session[0]!.new!.indexOf('\n// Extend')), '']);
+
 const chartOld = text("import { format } from 'date-fns';", "import { Bars } from '../ui/Bars';", "import type { Usage } from '../data';", '', 'export function UsageChart({ usage }: { usage: Usage[] }) {', '  const days = new Map<string, number>();', '  for (const u of usage) {', "    const day = u.at.toISOString().slice(0, 10);", '    days.set(day, (days.get(day) ?? 0) + u.count);', '  }', '  return <Bars data={[...days]} label={(d) => format(new Date(d), \'d MMM\')} />;', '}');
 export const chart: FileText[] = [{
   path: 'app/usage/chart.tsx', old: chartOld,
   new: chartOld.replace("import { format } from 'date-fns';\n", '').replace("    const day = u.at.toISOString().slice(0, 10);", '    // en-CA writes dates as 2026-12-24, in the time zone of the person looking.\n    const day = u.at.toLocaleDateString(\'en-CA\');').replace("label={(d) => format(new Date(d), 'd MMM')}", 'label={shortDay}').replace('export function UsageChart', "const shortDay = (day: string) =>\n  new Date(`${day}T00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });\n\nexport function UsageChart"),
 }];
+/** The first revision: right for the reader, but written in the order of their language, so days did not sort. */
+export const chartFirst = swap(chart, 'app/usage/chart.tsx', ['    // en-CA writes dates as 2026-12-24, in the time zone of the person looking.\n', ''], ["toLocaleDateString('en-CA')", 'toLocaleDateString()']);

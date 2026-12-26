@@ -222,6 +222,11 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
       need(new Set(list.map((r) => r.id)).size === list.length, `${p.id} lists a revision twice.`);
       need(list.every((r, i) => i === 0 || r.number > list[i - 1]!.number), `The revision numbers of ${p.id} do not go up. The oldest comes first.`);
     }
+    for (const t of mirror.threads.values()) {
+      const known = new Set(mirror.pulls.get(t.pullRequest)?.revisions.map((r) => r.id));
+      const lost = t.places?.find((x) => !known.has(x.revision));
+      need(!lost, `The thread ${t.id} has a place on the revision "${lost?.revision}", which ${t.pullRequest} does not list.`);
+    }
     return many ? `${many} pull requests have more than one` : 'No pull request has more than one revision.';
   });
   const pairs = [...mirror.pulls.values()].filter((p) => p.state === 'open' && p.revisions.length > 1).slice(0, 5);
@@ -232,6 +237,17 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
     let changed = 0;
     for (const p of pairs) {
       const base = p.revisions.at(-2)!.id;
+      // The reviewer can look at an earlier revision as it was, so its whole change has to be there too.
+      const whole: FileChange[] = [];
+      for (let page: string | null = null; ;) {
+        const r: { files: FileChange[]; nextPage: string | null } = await a.ask('revision/files', { pullRequest: p.id, revision: base, page });
+        whole.push(...r.files);
+        if (r.nextPage === null) break;
+        need(whole.length < 100_000, `The files of ${base} of ${p.id} never end.`);
+        page = r.nextPage;
+      }
+      need(new Set(whole.map((f) => f.path)).size === whole.length, `revision/files returned a file twice for ${base} of ${p.id}.`);
+      for (const f of whole) { const { error } = readPatch(f); need(!error, `${p.id} at ${base}, ${error}`); }
       const all: FileChange[] = [];
       for (let page: string | null = null; ;) {
         const r: { files: FileChange[]; nextPage: string | null } = await a.ask('revision/files', { pullRequest: p.id, revision: p.revision, base, page });
@@ -250,7 +266,7 @@ export async function conformance(command: Command, { submitTo, env = {}, patien
         for (const [n, text] of shown.new) need(lines[n - 1] === text, `Line ${n} of ${f.path} in ${p.revision} is "${(lines[n - 1] ?? '').slice(0, 60)}", and the comparison says "${text.slice(0, 60)}".`);
       }
     }
-    return `${pairs.length} compared`;
+    return `${pairs.length} compared, and the revision before is there as it was`;
   });
 
   if (!can.fileContent) say('file-content', 'skip', 'Not offered: capabilities.fileContent is false.');

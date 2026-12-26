@@ -262,9 +262,54 @@ test('the demo: a merge of the target branch shows nothing, a rename is a rename
   await until('the push', () => k.engine.store.pull(RELAY)!.revision === 'r2');
   expect((await compare(RELAY, 'r1', 'r2')).map((f) => f[0])).toEqual(['src/delivery/retry.ts', 'src/delivery/worker.ts']);
   await c.do('mergeMain');
-  const newest = await until('the merge', () => { const p = k.engine.store.pull(RELAY)!; return p.revisions.length === 4 ? p.revision : null; });
+  const newest = await until('the merge', () => { const p = k.engine.store.pull(RELAY)!; return p.revisions.length === 5 ? p.revision : null; });
   expect(await compare(RELAY, 'r2', newest)).toEqual([]);
   c.close();
+});
+
+// ---- As it was then ----
+
+test('the demo: an earlier revision has the code, comments, approvals and activity of that time', async () => {
+  const { k, c } = await demo();
+  const then = async (id: string, revision: string) => {
+    const s = await k.call('snapshot', { id, revision });
+    return { files: s.files.map((f) => f.path), threads: Object.fromEntries(s.threads.map((t) => [t.id, [t.line, t.resolved, t.comments.length]])), given: s.approvals.given.map((p) => p.id), activity: s.activity.map((a) => a.id) };
+  };
+  expect(await then(RELAY, 'r0')).toEqual({ files: ['src/delivery/retry.ts', 'src/config/limits.ts'], threads: { 't-attempts': [12, true, 2] }, given: [], activity: [] });
+  expect((await then(RELAY, 'r0-1')).threads).toEqual({ 't-attempts': [12, true, 2], 't-dead': [14, false, 2], 't-429': [33, false, 3], 't-random': [43, false, 1] });
+  expect(await then('acme/relay#479', 'r0')).toMatchObject({ threads: { 't-lock': [8, false, 1] }, given: ['jonas'] });
+  // Resolved today, but it was open while this revision was the newest.
+  expect((await then('acme/gateway#1207', 'r0-1')).threads).toEqual({ 't-same': [33, false, 1] });
+  expect((await then('acme/gateway#1207', 'r0')).threads).toEqual({});
+  // The lines moved with the push, and the old revision still has them where they were.
+  await c.do('push');
+  await until('the push', () => k.engine.store.needsFiles(RELAY) === null && k.engine.store.pull(RELAY)!.revision === 'r2');
+  expect(k.engine.store.threads(RELAY).find((t) => t.id === 't-dead')!.line).toBe(16);
+  expect((await then(RELAY, 'r1')).threads).toMatchObject({ 't-dead': [15, false, 2] });
+  c.close();
+});
+
+test('an earlier revision: threads without places are found by their text, and what was the newest stays readable offline', async () => {
+  const k = kit();
+  const code = (...lines: string[]) => file('a.ts', `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}\n`).join('')}`);
+  const versions: Record<string, FileChange[]> = { r1: [code('one', 'two')], r2: [code('zero', 'one', 'two')], r3: [code('zero', 'one', 'two', 'three')] };
+  const asked: string[] = [];
+  const on = (id: string, line: number | null, minute: number, more = {}): ChangeInput => ({ type: 'thread.set', thread: { id, pullRequest: 'p', path: 'a.ts', side: 'new', line, comments: [{ id: `${id}.0`, author: jonas, body: id, createdAt: at(minute) }], ...more } });
+  const c = await start(k, [
+    pull('p', { revision: 'r2', revisions: revisions('r1', 'r2') }), on('early', 3, 0), on('later', 1, 1), on('gone', null, 0, { places: [{ revision: 'r1', line: 1 }] }),
+    // Written on the old revision after the new one came.
+    on('late', null, 9, { places: [{ revision: 'r1', line: 2 }] }),
+  ], { 'revision/files': ({ revision, base }) => { asked.push(`${base ?? ''}${revision}`); return { files: versions[revision]! }; } });
+  const lines = async (revision: string) => Object.fromEntries((await k.call('snapshot', { id: 'p', revision })).threads.map((t) => [t.id, t.line]));
+  await until('the files', () => k.engine.store.needsFiles('p') === null);
+  expect(await lines('r1')).toEqual({ early: 2, gone: 1, late: 2 });
+  await c.push({ type: 'pullRequest.update', pullRequest: { id: 'p', revision: 'r3', revisions: revisions('r1', 'r2', 'r3') } });
+  await until('the new files', () => k.engine.store.needsFiles('p') === null);
+  c.drop();
+  // Nobody asked for the second revision again: it was already here.
+  expect(Object.keys(await lines('r2'))).toEqual(['early', 'gone', 'later']);
+  expect(asked.filter((a) => a === 'r2')).toHaveLength(1);
+  await expect(k.call('snapshot', { id: 'p', revision: 'r9' })).rejects.toThrow(/not part of the pull request any more/);
 });
 
 // ---- Summaries ----

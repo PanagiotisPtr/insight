@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
-import type { Boot, Comparison, PullDetail } from '@insight/engine';
-import { ago, Button, ChoiceMenu, Icon, type Choice } from '../bits.tsx';
+import { Menu } from '@base-ui/react/menu';
+import type { Boot, Comparison, PullDetail, Snapshot } from '@insight/engine';
+import { ago, Button, Icon, namesOf } from '../bits.tsx';
+import bits from '../bits.module.css';
 import { AiText, useFollow } from '../ai.tsx';
 import { act, type Pair } from '../data.ts';
 import type { FileRef } from '../md.tsx';
-import css from './review.module.css';
+import css from './revisions.module.css';
 
-type What = 'all' | 'mine' | 'two';
 /** What is new since your last review, or null when you have seen it all. */
 export function sinceMine(d: PullDetail, me: string | undefined): Pair | null {
   const { reviews, revisions, revision } = d.pull;
@@ -15,29 +16,88 @@ export function sinceMine(d: PullDetail, me: string | undefined): Pair | null {
 }
 const numberOf = (d: PullDetail, id: string) => d.pull.revisions.find((r) => r.id === id)?.number ?? '?';
 
-/** Chooses between the whole change and what is new in it. */
-export function RevisionMenu({ detail: d, me, pair, onPick, className, labelClass }: { detail: PullDetail; me: string | undefined; pair: Pair | null; onPick(p: Pair | null): void; className?: string | undefined; labelClass?: string | undefined }) {
-  const { revisions, revision, targetBranch, reviews } = d.pull;
+/** "today at 14:05", "December 22" or "December 22, 2025". */
+export function dayOf(iso: string) {
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return `today at ${d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
+  return d.toLocaleDateString('en', { month: 'long', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/** Every revision, to see it as it was, and below them what to compare it with. */
+export function RevisionMenu({ detail: d, shown, me, pair, canCompare, onPick, className, labelClass }: {
+  detail: PullDetail; /** The revision on screen when nothing is picked. */ shown: string; me: string | undefined; pair: Pair | null; canCompare: boolean; onPick(p: Pair | null): void;
+  className?: string | undefined; labelClass?: string | undefined;
+}) {
+  const { revisions, revision, reviews } = d.pull;
+  const now = pair?.revision ?? shown;
+  const base = pair?.base ?? null;
+  const n = (id: string) => numberOf(d, id);
+  const text = base ? `Revision ${n(base)} → ${n(now)}` : `Revision ${n(now)}`;
   const mine = sinceMine(d, me);
-  const one = revisions.length < 2;
-  const reviewed = reviews.some((r) => r.person.id === me);
-  const value: What = !pair ? 'all' : mine && pair.base === mine.base && pair.revision === mine.revision ? 'mine' : 'two';
-  const choices: Choice<What>[] = [
-    { value: 'all', label: 'All changes', tip: `Everything that goes into ${targetBranch}`, icon: 'revisions' },
-    { value: 'mine', label: 'Since your last review', tip: mine ? `Revision ${numberOf(d, mine.base)} to ${numberOf(d, revision)}` : reviewed ? 'You have reviewed the newest revision' : 'You have not reviewed this yet', icon: 'waiting', disabled: !mine },
-    { value: 'two', label: 'Two revisions', tip: one ? 'There is only one revision' : `Compare any two of ${revisions.length}`, icon: 'split', disabled: one },
-  ];
-  return <ChoiceMenu label="Changes" choices={choices} value={value} className={className} labelClass={labelClass} onPick={(v) => onPick(v === 'all' ? null : v === 'mine' ? mine : { base: revisions.at(-2)!.id, revision })} />;
+  const reviewed = new Set(reviews.filter((r) => r.person.id === me).map((r) => r.revision));
+  const at = (id: string) => revisions.findIndex((r) => r.id === id);
+  const newest = revisions.toReversed();
+  const compare = (other: string): Pair => (at(other) < at(now) ? { base: other, revision: now } : { base: now, revision: other });
+  const same = (p: Pair | null) => p !== null && base !== null && p.base === base && p.revision === now;
+  const tick = (on: boolean) => <Icon name="check" size={13} width={1.8} className={`${bits.tick} ${on ? '' : css.off}`} />;
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger className={`${bits.btn} ${className ?? ''}`} aria-label={`Revision: ${text}`} title="See any revision, or compare two">
+        <Icon name="revisions" width={1.3} /><span className={labelClass}>{text}</span><Icon name="down" size={9} width={1.5} className={labelClass} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner className={bits.menuTop} align="end" sideOffset={6} collisionPadding={8}>
+          <Menu.Popup className={`${bits.menu} ${css.menu}`}>
+            <Menu.RadioGroup value={base ? null : now} aria-label="Revisions">
+              {newest.map((r) => (
+                <Menu.RadioItem key={r.id} value={r.id} closeOnClick className={`${bits.item} ${css.item}`} disabled={!canCompare && r.id !== shown && r.id !== revision} onClick={() => onPick(r.id === revision ? null : { base: null, revision: r.id })}>
+                  {tick(!base && r.id === now)}
+                  <span className={css.words}>
+                    <span className={css.first}><b>Revision {r.number}</b>{r.id === revision && <i className={css.latest}>Latest</i>}{reviewed.has(r.id) && <i>You reviewed this</i>}</span>
+                    {r.title && <span className={css.title} title={r.title}>{r.title}</span>}
+                    <small>{[r.author?.name, ago(r.createdAt, true)].filter(Boolean).join(', ')}</small>
+                  </span>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+            {canCompare && revisions.length > 1 && (
+              <>
+                <div className={bits.rule} />
+                <Menu.RadioGroup value={base ? (same(mine) ? 'mine' : base) : null} aria-label="Compare">
+                  {mine && <Menu.RadioItem value="mine" closeOnClick className={`${bits.item} ${css.item} ${css.slim}`} onClick={() => onPick(mine)}>{tick(same(mine))}<b>Changes since your last review</b><small>{n(mine.base!)} → {n(mine.revision)}</small></Menu.RadioItem>}
+                  <div className={css.group}>Compare revision {n(now)} with</div>
+                  {newest.filter((r) => r.id !== now).map((r) => (
+                    <Menu.RadioItem key={r.id} value={r.id} closeOnClick aria-label={`Compare with revision ${r.number}`} className={`${bits.item} ${css.item} ${css.slim}`} onClick={() => onPick(compare(r.id))}>
+                      {tick(base === r.id && !same(mine))}<b>Revision {r.number}</b><small>{ago(r.createdAt, true)}</small>
+                    </Menu.RadioItem>
+                  ))}
+                </Menu.RadioGroup>
+              </>
+            )}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/** Says that this is an earlier revision, and leads back. */
+export function PastBar({ detail: d, me, revision, past, onLatest }: { detail: PullDetail; me: string; revision: string; past: Snapshot | undefined; onLatest(): void }) {
+  const r = d.pull.revisions.find((x) => x.id === revision);
+  if (!r) return null;
+  const given = past?.approvals.given ?? [];
+  return (
+    <section className={css.line} aria-label="Earlier revision">
+      <p>You are looking at <b>revision {r.number} of {d.pull.revisions.at(-1)!.number}</b>, from {dayOf(r.createdAt)}.{past && <span> {given.length ? `Approved then by ${namesOf(given, me).replace(/^You\b/, 'you')}` : 'Nobody had approved it'}. Read only.</span>}</p>
+      <button type="button" onClick={onLatest}>Go to the latest</button>
+    </section>
+  );
 }
 
 /** Says what is compared, and holds the summary of it. */
-export function CompareBar({ detail: d, boot, pair, data, onPick, onRef }: { detail: PullDetail; boot: Boot; pair: Pair; data: Comparison | undefined; onPick(p: Pair | null): void; onRef(r: FileRef): void }) {
+export function CompareBar({ detail: d, boot, pair, data, onPick, onRef }: { detail: PullDetail; boot: Boot; pair: Pair & { base: string }; data: Comparison | undefined; onPick(p: Pair | null): void; onRef(r: FileRef): void }) {
   const [hidden, setHidden] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const list = d.pull.revisions;
-  const at = (id: string) => list.findIndex((r) => r.id === id);
-  const choice = (r: (typeof list)[number]): Choice<string> => ({ value: r.id, label: `${r.number}${r.title ? `. ${r.title}` : ''}`, tip: [r.author?.name, ago(r.createdAt, true), ...(r.id === d.pull.revision ? ['newest'] : [])].filter(Boolean).join(', ') });
-  const text = (id: string) => `Revision ${numberOf(d, id)}`;
   const s = data?.summary ?? null;
   useFollow(box, s?.state === 'streaming' && !hidden);
   const input = { id: d.pull.id, ...pair };
@@ -45,26 +105,23 @@ export function CompareBar({ detail: d, boot, pair, data, onPick, onRef }: { det
   const canAsk = boot.capabilities.revisionSummary;
   const ask = () => { setHidden(false); void act('summarize', input); };
   const askTitle = !canAsk ? 'Your client cannot summarize changes' : online ? 'Write a summary of what changed between these revisions' : 'You can ask for a summary when the client is back';
+  const old = pair.revision !== d.pull.revision;
   return (
     <section className={css.compare} aria-label="Comparison">
-      <div className={css.compareTop}>
-        <span className={css.pair}>What changed from
-          <ChoiceMenu label="From" align="start" className={css.pick} text={text(pair.base)} value={pair.base} choices={list.slice(0, -1).map(choice).reverse()} onPick={(base) => onPick({ base, revision: at(base) < at(pair.revision) ? pair.revision : d.pull.revision })} />
-          to
-          <ChoiceMenu label="To" align="start" className={css.pick} text={text(pair.revision)} value={pair.revision} choices={list.slice(1).map(choice).reverse()} onPick={(revision) => onPick({ base: at(pair.base) < at(revision) ? pair.base : list[at(revision) - 1]!.id, revision })} />
-        </span>
-        <span className={css.compareEnd}>
-          {!s && <Button disabled={!canAsk || !online || !data?.files.length} title={askTitle} onClick={ask}><Icon name="spark" width={1.3} />{canAsk ? 'Summarize' : 'No summaries'}</Button>}
+      <div className={css.top}>
+        <p><b>Revision {numberOf(d, pair.base)} <i>→</i> Revision {numberOf(d, pair.revision)}</b>{old && <span> Read only, because revision {numberOf(d, d.pull.revision)} is newer.</span>}</p>
+        <div className={css.end}>
+          {canAsk && !s && <Button disabled={!online || !data?.files.length} title={askTitle} onClick={ask}><Icon name="spark" width={1.3} />Summarize</Button>}
           {s?.state === 'streaming' && <Button onClick={() => void act('stopSummary', input)}>Stop</Button>}
           {s && s.state !== 'streaming' && <Button aria-expanded={!hidden} onClick={() => setHidden(!hidden)}>{hidden ? 'Show summary' : 'Hide summary'}</Button>}
-          <Button onClick={() => onPick(null)}>All changes</Button>
-        </span>
+          {old && <Button onClick={() => onPick({ ...pair, revision: d.pull.revision })}>Compare with the latest</Button>}
+          <Button onClick={() => onPick(null)}>Stop comparing</Button>
+        </div>
       </div>
-      {pair.revision !== d.pull.revision && <div className={css.older}><span>This ends at an older revision, so you cannot comment here.</span><button type="button" onClick={() => onPick({ ...pair, revision: d.pull.revision })}>Compare up to the newest</button></div>}
       {s && !hidden && (
         <div className={css.summary} ref={box} role="region" aria-label="Summary" tabIndex={0}>
           <AiText what="summary" state={s.state} text={s.markdown} live={s.live} onRef={onRef} blocked={!online} onRetry={ask} />
-          {s.state === 'done' && <div className={css.failed}><button type="button" disabled={!online} title={askTitle} onClick={ask}>Write it again</button></div>}
+          {s.state === 'done' && <div className={css.again}><button type="button" disabled={!online} title={askTitle} onClick={ask}>Write it again</button></div>}
         </div>
       )}
     </section>

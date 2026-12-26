@@ -5,7 +5,7 @@ import type { Host } from './host.ts';
 import type { Store } from './store.ts';
 import type { Streams } from './streams.ts';
 
-/** Fetches what changed between two revisions, and keeps it. */
+/** Fetches what changed between two revisions, and the whole change of an earlier one, and keeps it. */
 export class Comparisons {
   private active = new Map<string, Promise<void>>();
   private retryAt = new Map<string, number>();
@@ -29,7 +29,7 @@ export class Comparisons {
     }
   }
 
-  /** From the database when it is there, or else from the client. */
+  /** From the database when it is there, or else from the client. An empty "base" asks for the whole change of that revision. */
   async get(id: string, base: string, revision: string) {
     const have = this.store.comparison(id, base, revision);
     if (have) return have;
@@ -42,7 +42,7 @@ export class Comparisons {
     const running = this.active.get(key);
     if (running) return running;
     const work = this.fetch(id, base, revision).then(() => { this.retryAt.delete(key); }, (e: Error) => {
-      this.log(`Could not compare ${base} with ${revision} of ${id}: ${e.message}`);
+      this.log(`Could not ${base ? `compare ${base} with` : 'load'} ${revision} of ${id}: ${e.message}`);
       this.retryAt.set(key, Date.now() + 60_000);
       setTimeout(() => this.wake(), 60_100).unref();
       throw e;
@@ -58,7 +58,7 @@ export class Comparisons {
     const files: FileChange[] = [];
     let page: string | null = null;
     do {
-      const r: { files: FileChange[]; nextPage: string | null } = await this.host.request('revision/files', { pullRequest: id, revision, base, page });
+      const r: { files: FileChange[]; nextPage: string | null } = await this.host.request('revision/files', { pullRequest: id, revision, ...(base ? { base } : {}), page });
       files.push(...r.files);
       page = r.nextPage;
     } while (page !== null);
