@@ -81,6 +81,15 @@ The final build is `4ee47f3`. After `95e4a11` only the app icon, the logo on the
 | **10.** Every AI answer streams, Markdown never flickers, the view follows only at the bottom | Pass | `e2e/stream.spec.ts` looks at every frame, `blocks.test.ts` |
 | **10.** Waiting, thinking, writing, paused, stopped and failed look different everywhere | Pass | `e2e/stream.spec.ts`, and pictures of each |
 | **10.** Tests, conformance, guide, Python client and budgets cover it | Pass | The suites above |
+| **11.** All files in one scroll, and find covers all of them | Pass | `review.spec.ts` |
+| **11.** Submitting leads back to the dashboard | Pass | `review.spec.ts`, `inbox.spec.ts` |
+| **11.** Three statuses, worked out by Insight | Pass | `inbox.test.ts`, and "a review moves it to Waiting for author…" in `inbox.spec.ts` |
+| **11.** A sortable table, also when it is empty | Pass | `inbox.spec.ts` |
+| **11.** Back goes one level up everywhere, with a path at the top and ⌘← | Pass, checked differently | `inbox.spec.ts` presses the keys in a test window. ⌘← and the side button of a mouse were not pressed by hand |
+| **11.** Any revision as it was then, and any two compared | Pass | `revisions.spec.ts`, `revisions.test.ts` |
+| **11.** Every border can be dragged and stays | Pass | `inbox.spec.ts`, `review.spec.ts` |
+| **11.** Settings as pages, without “Build your own” | Pass | `app.spec.ts`, and pictures of every page |
+| **11.** Every screen at three widths | Pass, checked differently | Pictures at 1440, 720 and 420 px, looked at off screen on Linux, not on the Mac |
 
 ## Speed
 
