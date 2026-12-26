@@ -74,7 +74,8 @@ for (const [name, place] of Object.entries(PLACES)) {
       look();
     });
     await at.getByRole('button', { name: 'Try again' }).click();
-    await expect.poll(() => i.page.evaluate(() => (window as unknown as { modes: string[] }).modes)).toEqual(['waiting', 'thinking', 'writing']);
+    // The client may begin before the first frame is drawn, and then there was nothing to wait for. Waiting itself is checked above.
+    await expect.poll(() => i.page.evaluate(() => (window as unknown as { modes: string[] }).modes.join(' '))).toMatch(/^(waiting )?thinking writing$/);
     await expect(sign(at)).toHaveCount(0, { timeout: 15_000 });
     await expect(at).not.toContainText('broke off');
     await expect(at).toContainText(place.words);
