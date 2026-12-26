@@ -90,7 +90,8 @@ function Main({ setup }: { setup: Setup }) {
 
   useAppearance(boot);
   const looking = 'id' in screen ? screen.id : null;
-  useEffect(() => { if (looking) seen(looking); }, [looking]);
+  const reading = screen.at === 'review';
+  useEffect(() => { seen(looking, reading); }, [looking, reading]);
 
   const nav = useMemo(() => ({ back, go, open, openSearch, show }), [back, go, open, openSearch, show]);
   return (

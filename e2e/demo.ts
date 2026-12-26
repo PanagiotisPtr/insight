@@ -15,18 +15,17 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     const shot = async (step: string) => { await p.waitForTimeout(350); expect(await p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => e.scrollLeft > 0 && !(e instanceof HTMLTextAreaElement || e instanceof HTMLInputElement)).length), `${step} is not slid sideways`).toBe(0); await p.screenshot({ path: `${dir}/${step}.png`, scale: 'css' }); };
     const dialog = p.getByRole('dialog');
     const drafts = p.getByRole('article', { name: 'Your draft' });
-    const h1 = (text: string) => expect(p.getByRole('heading', { level: 1, name: text })).toBeVisible();
     /** Files and side panels are drawers when the window is small. */
     const files = async () => { const b = i.button('Files', { exact: true }); if (width < 1000 && await b.isVisible() && !(await i.button('worker.ts', { exact: true }).isVisible())) await b.click(); };
-    const open = async (file: string) => { await files(); await i.button(file, { exact: true }).click(); await expect(p.locator('diffs-container').first()).toBeVisible(); };
+    const open = async (file: string) => { await files(); await i.button(file, { exact: true }).click(); i.at = file; await expect(i.file()).toBeVisible(); };
     await i.size(width, height);
 
-    // 1. Start the demo and see a full inbox arrive.
+    // 1. Start the demo and see the dashboard fill.
     await shot('01-welcome');
     await i.button('Start the demo').click();
     await expect(i.row(RETRY)).toBeVisible({ timeout: 15_000 });
     await expect(i.button('Live updates on')).toBeVisible({ timeout: 15_000 });
-    await shot('01-inbox');
+    await shot('01-dashboard');
     const [w] = await Promise.all([i.app.waitForEvent('window'), i.menu('Demo Controls')]) as [Page, void];
     await i.app.evaluate(({ BrowserWindow }) => { for (const b of BrowserWindow.getAllWindows()) b.setIgnoreMouseEvents(true); });
     const control = (label: string) => w.getByRole('button', { name: label, exact: true }).click();
@@ -43,32 +42,31 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await shot('02-results');
     await k.press('Enter');
     await expect(p.getByRole('region', { name: /^Changes in/ })).toBeVisible();
-    await k.press('Meta+BracketLeft');
     await i.menu('Back');
     await i.search('@pack');
     await k.press('Enter'); await k.type('deliv'); await k.press('Enter');
     await k.type('@auth'); await k.press('Enter'); await k.type('mina'); await k.press('Enter');
     await k.press('Meta+Enter');
-    await h1('Filtered');
+    await expect(i.list('Filtered')).toBeVisible();
     await i.button('Save as view').click();
     await k.type('Mina, delivery'); await k.press('Enter');
-    await h1('Mina, delivery');
+    await expect(i.list('Mina, delivery')).toBeVisible();
     await shot('02-saved');
-    await i.button('Clear').click();
+    await i.menu('Needs Your Review');
 
     // 3. Unified and Split, find, open by name, mark viewed.
     await i.row(RETRY).getByRole('link').click();
     await open('retry.ts');
     await i.view('Split');
-    await expect(p.locator('[data-deletions]')).toBeVisible();
+    await expect(i.file().locator('[data-deletions]')).toBeVisible();
     await shot('03-split');
     await i.view('Unified');
     await i.find('delay');
-    await expect(p.getByRole('search').getByRole('status')).toHaveText(/^1 of \d+/);
+    await expect(p.getByRole('search').getByRole('status')).toHaveText(/^\d+ of \d+/);
     await shot('03-find');
     await k.press('Escape');
     await i.menu('Open File…'); await k.type('work'); await shot('03-open'); await k.press('Enter');
-    await expect(p.getByRole('region', { name: /worker\.ts/ })).toBeVisible();
+    await expect(i.file('worker.ts')).toBeInViewport();
     await k.press('v');
     await files();
     await expect(p.getByText('1 of 4 viewed')).toBeVisible();
@@ -100,11 +98,11 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
 
     // 5. Generate a walkthrough and follow its links.
     await i.menu('Back');
-    await i.row('Stop duplicate sends').getByRole('button', { name: 'Generate' }).click();
-    const ready = i.row('Stop duplicate sends').getByRole('button', { name: 'Ready' });
-    await expect(ready).toBeVisible({ timeout: 20_000 });
-    await ready.click();
-    await h1('Stop duplicate sends when two workers wake together');
+    await i.row('Stop duplicate sends').getByRole('link').click();
+    await i.tab('Walkthrough').click();
+    await i.button('Generate walkthrough').click();
+    await expect(i.button('Stop', { exact: true })).toBeVisible();
+    await expect(i.button('Stop', { exact: true })).toHaveCount(0, { timeout: 20_000 });
     await p.getByRole('main').getByRole('link').last().click();
     await expect.poll(() => p.evaluate(() => [...document.querySelectorAll('diffs-container')].some((h) => h.shadowRoot!.querySelector('[data-line][data-lit]')))).toBe(true);
     await shot('05-walkthrough');
@@ -136,8 +134,9 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await expect(w.getByText('Ask before raising it').first()).toBeVisible();
     await w.waitForTimeout(200);
     await w.screenshot({ path: `${dir}/06-controls.png`, scale: 'css' });
-    await expect(drafts).toHaveCount(0);
     await shot('07-sent');
+    await i.sent(RETRY);
+    await expect(drafts).toHaveCount(0);
 
     // 8. A commit takes the approval back. Compare the two revisions, summarize, then a failed check and a merge.
     await expect(i.button('Approved', { exact: true })).toBeVisible();
@@ -158,10 +157,12 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await expect(p.getByText('Nothing changed between these revisions')).toBeVisible();
     await shot('08-merged-main');
     await i.menu('Back');
+    await i.menu('Needs Your Review');
+    await expect(i.row('Stop duplicate sends')).toBeVisible();
     await control('Fail a check');
     await control('Merge one');
-    await expect(p.getByText(/merged/i).first()).toBeVisible();
-    await shot('08-inbox');
+    await expect(i.row('Stop duplicate sends')).toHaveCount(0);
+    await shot('08-dashboard');
 
     // 9. Disconnect, keep reading and searching, reconnect.
     await control('Disconnect');
@@ -176,13 +177,12 @@ for (const [name, width, height] of [['full', 1440, 900], ['half', 720, 900], ['
     await control('Connect again');
     await expect(i.button('Live updates on')).toBeVisible({ timeout: 15_000 });
 
-    // 10. Clear the inbox.
-    await i.button(/^Needs your review/).first().click();
-    await p.getByRole('list', { name: 'Pull requests' }).waitFor();
-    for (let n = 0; n < 12 && await p.getByRole('listitem').count(); n++) { await k.press('e'); await p.waitForTimeout(150); }
-    await expect(p.getByText('You’re all caught up')).toBeVisible();
-    await p.waitForTimeout(300);
-    await shot('10-confetti');
+    // 10. Review everything that is left. The list is empty, and still a list.
+    await i.menu('Needs Your Review');
+    const title = i.rows().first().getByRole('link');
+    for (let n = await i.rows().count(); n; n--) { await i.approve((await title.innerText()).trim()); await expect(i.rows()).toHaveCount(n - 1); }
+    await expect(p.getByText('Nothing needs your review.')).toBeVisible();
+    await shot('10-empty');
     await expect(dialog).toHaveCount(0);
   });
 }

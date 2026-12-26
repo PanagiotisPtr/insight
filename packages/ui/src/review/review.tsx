@@ -581,7 +581,7 @@ function Open({ pair, past, snapshot, held, setPair, comparison, compareError, r
             <div className={css.over}>
               {find.open && <FindBar find={find} onClose={closeFind} />}
               {news && (
-                <div className={css.newsBar}>
+                <div className={css.newsBar} data-news>
                   <button type="button" className={css.news} onClick={reveal}><span role="status">{news.who && <b>{news.who}</b>} {news.what}</span><span>{news.action}</span></button>
                   {pushed && <button type="button" className={css.news} onClick={() => compare(pushed)}><span>Show what changed</span></button>}
                 </div>

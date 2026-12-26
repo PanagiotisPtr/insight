@@ -7,6 +7,7 @@ const STAY = 6000;
 let list: Notice[] = [];
 let open = false;
 let over = false;
+let reading: string | null = null;
 let state = { list, open };
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const readers = new Set<() => void>();
@@ -25,13 +26,16 @@ function drop(id: string) {
   changed();
 }
 export function notify(n: Omit<Notice, 'id'> & { id?: string }) {
+  if (n.push && n.pullId === reading) return;
   const id = n.id ?? crypto.randomUUID();
   list = [...list.slice(-49), { ...n, id }];
   expire(id);
   changed();
 }
-/** You are looking at it now. */
-export function seen(pullId: string) {
+/** The pull request that is open now, so what was said about it is no news. */
+export function seen(pullId: string | null, review: boolean) {
+  reading = review ? pullId : null;
+  if (!pullId) return;
   for (const n of list) if (n.pullId === pullId) drop(n.id);
 }
 const clear = () => {

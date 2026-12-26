@@ -110,7 +110,9 @@ export type SearchResponse =
 
 export type Notice = { id: string; tone: 'info' | 'good' | 'warn' | 'bad'; title: string; text: string; pullId?: string;
   /** How a submitted review ended. The submit panel shows it too. */
-  submission?: boolean };
+  submission?: boolean;
+  /** New code. An open review says so by itself, right where you read. */
+  push?: boolean };
 
 /** Pushed to the window as things happen. */
 export type LiveEvent =

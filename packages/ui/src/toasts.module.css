@@ -19,5 +19,7 @@
 .words span { color: var(--mid); }
 button.words:hover b { text-decoration: underline; }
 .foot { display: flex; justify-content: space-between; padding: 4px 5px; border-top: 1px solid var(--line); }
-@media (max-width: 560px) { .all { right: 12px; bottom: 76px; } :global(:root:has([data-submit])) .all { top: 60px; bottom: auto; } }
+/* Clear of what the review says at its lower edge. */
+@media (max-width: 1000px) { :global(:root:has([data-news])) .all { bottom: 72px; } }
+@media (max-width: 560px) { .all { right: 12px; bottom: 76px; } :global(:root:has([data-news])) .all { bottom: 132px; } :global(:root:has([data-submit])) .all { top: 60px; bottom: auto; } }
 @media (prefers-reduced-motion: reduce) { .one { animation: none; } }

@@ -34,7 +34,7 @@ export function newsFrom(store: Store, before: Before): News[] {
     if (old.pull && old.pull.revision !== pull.revision && old.approving) {
       say('warn', 'Your approval was taken back', `${pull.author.name} pushed new changes before you sent it: ${name}`);
     } else if (old.pull && old.pull.revision !== pull.revision && pull.reviews.some((r) => r.person.id === me.id)) {
-      say('info', 'Changes pushed', `${pull.author.name}: ${name}`);
+      news.push({ tone: 'info', title: 'Changes pushed', text: `${pull.author.name}: ${name}`, pullId: id, push: true });
     }
     if (old.pull && pull.checks.failed > old.pull.checks.failed && old.pull.checks.failed === 0) say('bad', 'Checks failed', name);
   }

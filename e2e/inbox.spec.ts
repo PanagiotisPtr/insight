@@ -184,6 +184,20 @@ test('walkthroughs are generated, or say that they are not supported', async ({ 
   await expect(i.page.getByText('Not supported')).toBeVisible();
 });
 
+test('new code is a notification, except in the review that says so itself', async ({ insight: i }) => {
+  const box = i.page.getByRole('region', { name: 'Notifications' });
+  await i.size(720, 900);
+  await i.approve('Retry webhook');
+  await i.page.waitForTimeout(1600); // News right after connecting is summed up.
+  await i.do('push');
+  await expect(box.getByText('Changes pushed')).toBeVisible();
+  await i.openPull('Retry webhook');
+  await expect(box.getByText('Changes pushed')).toHaveCount(0);
+  await i.do('push');
+  await i.button('Show what changed').click(); // Nothing lies on top of it.
+  await expect(box.getByText('Changes pushed')).toHaveCount(0);
+});
+
 test('notifications stack, open, close one by one and all together', async ({ insight: i }) => {
   const box = i.page.getByRole('region', { name: 'Notifications' });
   await i.page.waitForTimeout(1600); // News right after connecting is summed up.

@@ -4,7 +4,7 @@
 .back { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--mid); }
 .back:hover:not(:disabled) { color: var(--ink); background: var(--soft); } .back:disabled { opacity: .35; }
 .path { flex: 1 1 0; min-width: 0; } .path ol { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
-.path li { min-width: 0; display: flex; align-items: center; gap: 8px; } .path li:not(:last-child) { flex: 0 1 auto; } .path li:last-child { flex: 0 1 auto; }
+.path li { min-width: 0; display: flex; align-items: center; gap: 8px; } .path li:first-child { flex: none; }
 .path li + li::before { content: '/'; flex: none; margin-left: 2px; color: var(--line2); }
 .path button { height: 28px; padding: 0 6px; border-radius: 6px; color: var(--mid); font-weight: 500; } .path button:hover { color: var(--ink); background: var(--soft); }
 .path li:first-child button { flex: none; }
