@@ -108,7 +108,7 @@ export function ChoiceMenu<T extends string>({ label, choices, value, onPick, cl
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner className={css.menuTop} align={align} sideOffset={6} collisionPadding={8}>
-          <Menu.Popup className={css.menu}>
+          <Menu.Popup className={css.menu} style={choices.some((c) => c.tip) ? undefined : { width: 'max(168px, var(--anchor-width))' }}>
             <Menu.RadioGroup value={value} onValueChange={(v) => onPick(v as T)}>
               {choices.map((c) => (
                 <Menu.RadioItem key={c.value} value={c.value} className={css.item} closeOnClick disabled={c.disabled ?? false}>

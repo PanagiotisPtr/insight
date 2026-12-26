@@ -5,7 +5,7 @@ import css from './resize.module.css';
 const SIZES = {
   side: { start: 220, min: 168, max: 360 }, preview: { start: 360, min: 300, max: 640 },
   files: { start: 248, min: 168, max: 520 }, panel: { start: 360, min: 280, max: 720 }, bottom: { start: 280, min: 140, max: 640 },
-  story: { start: 520, min: 340, max: 900 }, settings: { start: 200, min: 160, max: 320 }, sample: { start: 440, min: 320, max: 640 },
+  story: { start: 520, min: 340, max: 900 }, settings: { start: 200, min: 160, max: 320 },
 } satisfies Record<string, { start: number; min: number; max: number }>;
 export type SizeName = keyof typeof SIZES;
 
