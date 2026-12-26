@@ -1,6 +1,6 @@
 # Insight
 
-Code review that works like an email inbox, as an app for the Mac. Everything is stored on the Mac, and Insight itself never opens an internet connection.
+Code review as an app for the Mac: what needs you, what waits for its author, and what is merged. Everything is stored on the Mac, and Insight itself never opens an internet connection.
 
 Pull requests come from a **client**, a separate program on the same Mac that knows your code host. Insight starts it and talks to it over standard input and output. A demo client with made-up pull requests is included.
 
@@ -28,14 +28,15 @@ The app is signed for the Mac that built it, not with an Apple Developer certifi
 
 | | |
 | --- | --- |
-| ⌘J | Search, or type `@` to filter. ⌘Enter applies the search to the inbox |
-| j, k, Enter, e | Move, open, mark as done |
-| ⌘P, ⌘F | Open a file by name, find in the diff |
+| ⌘J | Search, or type `@` to filter. ⌘Enter applies the search to the dashboard |
+| ⌘← | Back, one level up |
+| ⌘1, ⌘2, ⌘3 | Needs your review, Waiting for author, Merged |
+| ↑, ↓, Enter | Move through the table, open |
+| ⌘P, ⌘F | Open a file by name, find in all files |
 | ], [, v | Next file, previous file, viewed |
 | c | Comment on the line |
-| ⌘[ | Back |
 
-The menus list the rest.
+**Settings > Shortcuts** lists them all.
 
 ## Connect your own client
 
@@ -53,7 +54,7 @@ Then pick it in **Settings > Client**.
 | --- | --- |
 | `packages/mac` | The Electron app: window, menus, notifications |
 | `packages/ui` | Every screen, in React |
-| `packages/engine` | Storage, sync, inbox rules, search, submitting. Runs in its own process |
+| `packages/engine` | Storage, sync, the rules of the dashboard, search, submitting. Runs in its own process |
 | `packages/protocol` | The contract with clients |
 | `packages/client-sdk` | Helps to write a client in TypeScript |
 | `packages/mock-client` | The demo client |

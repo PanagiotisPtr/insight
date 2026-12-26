@@ -133,7 +133,7 @@ Where this differs from an older section, an older design or a mockup, this wins
 
 ### Decisions
 
-**Places.** The app has a dashboard, and two things below it: a pull request and settings. A pull request has two tabs, Review and Walkthrough. Changing tabs is not a step. Back always goes one level up, so from a pull request to the dashboard as you left it, and never to the other tab. The bar at the top says where you are: `Needs your review / Retry webhook deliveries with backoff`, and every part of it is a link. ⌘← and ⌘[ go back, and so does the side button of a mouse. ⌘← keeps its normal meaning in a text field. ⌘1 to ⌘3 open the three lists.
+**Places.** The app has a dashboard, and two things below it: a pull request and settings. A pull request has two tabs, Review and Walkthrough. Changing tabs is not a step. Back always goes one level up, so from a pull request to the dashboard as you left it, and never to the other tab. The bar at the top says where you are: `Dashboard / Retry webhook deliveries with backoff`, and every part of it is a link. Settings opened from a pull request are inside it, so back leads there. ⌘← and ⌘[ go back, and so does the side button of a mouse. ⌘← keeps its normal meaning in a text field. ⌘1 to ⌘3 open the three lists.
 
 **Three statuses,** worked out and never set by hand:
 

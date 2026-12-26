@@ -491,10 +491,10 @@ An error means that the push broke the schema and nothing in it was stored. That
 - `revisions` lists every revision, oldest first, and ends with the current one. Leave it out if you only know the current one. The `title` can be the message of the last commit. When a force push removes a revision, leave it out of the list, and let the others keep their `number`.
 - **Insight counts approvals itself.** An approval in `reviews` counts only when its `revision` is the current one. Each person counts once, with their newest approval or request for changes. So send every review with the revision it was given on, and keep old ones in the list: that is how Insight knows who has to look again. A code host that keeps approvals after a push does not change this.
 - `revision` has to change whenever the code changes, and only then. The head commit is a good one. When it changes, also send the threads whose `line` moved. Use `line: null` when the line is gone.
-- Every pull request the reviewer could want to find belongs in the sync, not only those that wait for them. Insight decides which view each one goes in:
-  - Needs your review: they, or one of their teams, are in `reviewRequests`, or the code changed since their last review.
-  - Mentions and replies: a comment says `@` with their `id` or name, or answers a comment of theirs.
-  - Waiting on author: they have a review in `reviews` on the current revision.
+- Every pull request the reviewer could want to find belongs in the sync, not only those that wait for them. Insight decides where each one goes:
+  - Waiting for author: they have a review in `reviews` on the current revision.
+  - Needs your review: they, or one of their teams, are in `reviewRequests`, or the code changed since their last review. A comment that says `@` with their `id` or name, or answers a comment of theirs, brings it here too, until they answer.
+  - Merged: `state` is `merged`, and one of the above was true.
 - A snapshot can be split over many pushes. A few hundred changes per push works well. Use the same cursor for all of them, and `snapshotComplete` only on the last one.
 - An `avatar` is a small image as a `data:image/…` URL. Insight works offline and never loads one from the network.
 

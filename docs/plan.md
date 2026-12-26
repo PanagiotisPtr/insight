@@ -141,18 +141,28 @@ They get the JSON Schema, a written guide, a small TypeScript SDK and a conforma
 
 ## Behavior Insight owns
 
-The [approved mockups](https://claude.ai/artifact/VEBp4mvXwVvx7uKoWbvFL2) define how each screen looks. These rules cover what a still picture cannot show.
+The [approved mockups](https://claude.ai/artifact/VEBp4mvXwVvx7uKoWbvFL2) set the style. Milestone 11 changed the layout after the first real use, and these rules describe the result.
 
-### Inbox
+### Getting around
 
-- **Needs your review:** open pull requests that request you or your team, or that changed since you last reviewed.
-- **Waiting on author:** you reviewed the latest version and nothing has changed since.
-- **Mentions and replies:** someone mentioned you or answered your comment.
-- **Done:** you marked it done, or it was merged or closed. It returns to its view after a new push, a new review request or a mention.
-- Done, unread, viewed files, drafts and saved views are stored in SQLite. The client sees only what you submit.
+- There is a dashboard, and below it a pull request and the settings. Review and Walkthrough are two tabs of one pull request.
+- The bar at the top of every screen shows the path to where you are, such as Dashboard / Retry webhook deliveries with backoff. Each part of it is a link.
+- Back goes one level up that path, and never to wherever you were before. ⌘←, ⌘[ and the back button of a mouse do the same.
+- Every border between two areas can be dragged. Its place is remembered, and a double-click resets it.
+
+### Dashboard
+
+- A pull request has one of three statuses, which Insight works out by itself.
+- **Needs your review:** you or your team are asked to review, you reviewed an earlier revision, or a mention still waits for your answer.
+- **Waiting for author:** you submitted a review on the newest revision, whatever it said. A new revision always moves it back to Needs your review.
+- **Merged:** it is merged, and you were part of it. One that is closed without merging leaves the lists, and search still finds it.
+- Each list is a table. A click on a column sorts by it, and each list remembers its order. An empty list is the same table without rows.
+- Unread, viewed files, drafts and saved views are stored in SQLite. The client sees only what you submit.
 
 ### Review
 
+- All changed files are one page that you scroll. The file tree follows what is on screen, and ⌘F searches every file.
+- Submitting a review leads back to the dashboard. If something was not posted, the review stays open and says what.
 - Nothing leaves Insight before Submit review. Replies, accepted AI comments, suggestions and resolved threads wait as drafts too.
 - Drafts survive a reload, a crash and a new push. If their line is gone, they stay visible and are marked outdated.
 - A live update never moves the code you are reading. A bar says what arrived, and you choose when to show it.
@@ -166,7 +176,7 @@ The [approved mockups](https://claude.ai/artifact/VEBp4mvXwVvx7uKoWbvFL2) define
 
 ### Revisions and approvals
 
-- Insight keeps the list of revisions of each pull request. You can read the whole change, only what is new since your last review, or the difference between any two revisions.
+- Insight keeps the list of revisions of each pull request. You can open any revision as it was then, with its code, comments and approvals, or compare any two.
 - **An approval counts only for the revision it was given on.** When a new revision arrives, the pull request is pending again, returns to Needs your review and shows who has to approve again. This applies to everyone's approvals, and to an Approve you had chosen but not submitted yet. Draft comments stay.
 - Opening a pull request shows the stored version at once and asks the client for the newest state. What arrives follows the live update rule, so the code you are reading does not move.
 - A summary of what changed between two revisions is generated when you ask for it, and is kept.
@@ -188,7 +198,7 @@ Insight announces merges, review requests, mentions, replies, new pushes to some
 
 - Reviewers change accent, code size, density, diff colors and panel positions, and turn each source of annotations or hover cards on or off.
 - Client authors add content through the contract: detail rows, annotations, hover cards, walkthroughs, activity and filter fields.
-- In Settings, “Extensions” lists what the connected client provides, and “Build your own” shows contract messages. The mockup’s examples ran extension code inside the window, which would bypass the client boundary.
+- In Settings, “Extensions” lists what the connected client provides. How to write a client is in the client guide.
 
 ## Milestones and exit criteria
 
@@ -275,6 +285,20 @@ Added on December 25 at Panagiotis's request.
 - [x] Waiting, thinking, writing, paused, stopped and failed each look different, in the chat, below a comment, in a walkthrough and in a summary. Demo Controls can make the AI think for longer, pause halfway and fail halfway.
 - [x] Tests, conformance rules, the client guide, the Python client and the speed budgets cover all of the above.
 
+### 11. Polish after the first real use
+
+Added on December 26, from Panagiotis's 14 points.
+
+- [ ] All files of a pull request are one page to scroll, and find covers all of them.
+- [ ] Submitting a review leads back to the dashboard.
+- [ ] Three statuses, worked out by Insight.
+- [ ] The dashboard is a sortable table, also when it is empty.
+- [ ] Back goes one level up everywhere, with a path at the top and ⌘←.
+- [ ] Any revision can be opened as it was then, and any two can be compared.
+- [ ] Every border can be dragged and stays where it was put.
+- [ ] Settings are separate pages with their own dropdowns and spacing, and without “Build your own”.
+- [ ] Every screen is looked at in a wide, a half-width and a narrow window.
+
 ## Final acceptance
 
 ### Performance budgets
@@ -297,16 +321,16 @@ These are targets to be measured, not results. The test data is 5,000 pull reque
 
 The mock client comes with realistic pull requests, scripted AI answers and a small Demo Controls window. That window lets you trigger outside events yourself while you use Insight.
 
-1. Start the demo and see a full inbox arrive.
+1. Start the demo and see the dashboard fill.
 2. Press ⌘J, add `@package` and `@author`, open a result, then apply and save the filter as a view.
 3. Open a pull request, switch between Unified and Split, find text, open a file by name and mark files viewed.
 4. Hover over code, read a CI annotation, ask AI about it and accept an AI comment as a draft.
 5. Generate a walkthrough and follow its links to the code.
 6. Comment, reply, suggest an edit, approve and submit. Demo Controls shows exactly what the client received.
 7. From Demo Controls, make a submission fail and see every draft still there. Retry it successfully.
-8. Push a commit to a pull request you approved, and see it go back to pending. Compare the two revisions and generate a summary of what changed. Then fail a check and merge a pull request. Watch the inbox, the open review and the notifications update.
+8. Push a commit to a pull request you approved, and see it go back to pending. Compare the two revisions and generate a summary of what changed. Then fail a check and merge a pull request. Watch the dashboard, the open review and the notifications update.
 9. Disconnect the client, keep reading and searching, then reconnect.
-10. Clear the inbox and get the confetti. Repeat any step in a narrow window and with Wi-Fi off.
+10. Review everything until Needs your review is empty. Repeat any step in a narrow window and with Wi-Fi off.
 
 The release is accepted when you complete all ten steps without finding a bug that needs fixing first.
 
