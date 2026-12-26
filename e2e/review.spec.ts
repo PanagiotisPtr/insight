@@ -264,6 +264,16 @@ test('a press still counts when the code moves a little during it', async ({ ins
   await expect(i.page.getByLabel('Comment on this line').and(i.page.locator('textarea'))).toBeVisible();
 });
 
+test('a jump to a comment ends there, also when something moves the code on the way', async ({ insight: i }) => {
+  await i.openPull(RETRY, 'limits.ts');
+  await i.button('Threads 3').click();
+  // Half a second after the click, and before the jump is checked.
+  await i.page.evaluate(() => addEventListener('click', () => setTimeout(() => { document.querySelector('[aria-label^="Changes in"] > div')!.scrollTop = 0; document.body.dataset.moved = 'yes'; }, 500), { once: true }));
+  await i.page.getByRole('button', { name: /Priya Nair.*429/ }).click();
+  await expect(i.page.locator('body[data-moved]')).toHaveCount(1);
+  await expect(i.page.getByRole('article', { name: 'Thread by Priya Nair' })).toBeInViewport();
+});
+
 test('the diff works by keyboard alone', async ({ insight: i }) => {
   await i.openPull(RETRY, 'retry.ts');
   await i.page.getByRole('region', { name: /^Changes in/ }).focus();

@@ -103,8 +103,6 @@ export class Insight {
   /** Clear of the header that sticks above it, where a person would have it too. */
   async pressNumber(n: number) {
     await this.number(n).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    // The code does not listen to the pointer while it scrolls, and just after.
-    await this.page.waitForTimeout(250);
     await this.number(n).click();
   }
   async comment(n: number, text: string) {

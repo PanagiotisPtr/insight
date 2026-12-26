@@ -8,6 +8,8 @@ export class Top {
   private tell = new Set<() => void>();
   subscribe = (f: () => void) => { this.tell.add(f); return () => { this.tell.delete(f); }; };
   get = () => this.path;
+  /** Nobody scrolled by hand since a file was asked for. */
+  get still() { return this.pinned; }
   /** What scrolling came to. */
   reach(path: string | null) { if (!this.pinned) this.set(path); }
   /** A file someone asked for. The last files of a list cannot all reach the top, but they are still the one you are at. */

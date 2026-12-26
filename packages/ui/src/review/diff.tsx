@@ -124,6 +124,8 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
     const known = start && (start.type === 'position' || entries.some((e) => e.file.path === start.id));
     return {
       theme: 'insight', themeType: 'dark', useTokenTransformer: true, diffStyle: split ? 'split' : 'unified', diffIndicators: 'classic', overflow: 'wrap', lineDiffType: 'none',
+      // Otherwise a press while the page still glides, or just after, goes nowhere.
+      pointerEventsOnScroll: true,
       stickyHeaders: true, hunkSeparators: 'line-info-basic', expansionLineCount: 20, unsafeCSS: codeStyles,
       itemMetrics: { lineHeight: lh, hunkSeparatorHeight: 32, spacing: 0, paddingTop: 0, paddingBottom: 0, diffHeaderHeight: HEAD }, layout: { paddingTop: 0, paddingBottom: room, gap: 0 },
       searchOptions: { disableShortcuts: true }, enableGutterUtility: onCompose !== null, smoothScrollSettings: { omega: .02 } as never,
@@ -163,12 +165,22 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
   }, [rendered]);
   // The offset is from the top of the box, while the library counts from below the header that sticks there.
   const restore = useCallback((at: Place & { offset: number }) => view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'start', offset: at.offset - HEAD, behavior: 'instant' }), []);
+  const arrival = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(arrival.current), []);
   useImperativeHandle(ref, () => ({
     reveal(at, how = 'smooth') {
+      const go = (behavior: 'smooth-auto' | 'instant') => view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'center', behavior });
       top.pin(at.path);
-      view.current?.scrollTo({ type: 'line', id: at.path, lineNumber: at.line, side: sideOf[at.side], align: 'center', behavior: how === 'smooth' ? 'smooth-auto' : 'instant' });
+      go(how === 'smooth' ? 'smooth-auto' : 'instant');
+      // The code can still change its height on the way. Nobody should have to look for what they asked to see.
+      clearTimeout(arrival.current);
+      arrival.current = setTimeout(() => {
+        const line = lineElement(at)?.getBoundingClientRect(), area = box.current?.getBoundingClientRect();
+        if (area && top.still && !(line && line.top >= area.top + HEAD - 1 && line.bottom <= area.bottom + 1)) go('instant');
+      }, 900);
     },
     showFile(path) {
+      clearTimeout(arrival.current);
       top.pin(path);
       view.current?.scrollTo({ type: 'item', id: path, align: 'start', behavior: 'instant' });
     },

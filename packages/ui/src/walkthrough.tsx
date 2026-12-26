@@ -104,7 +104,7 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
   useLayoutEffect(() => decorate.current(), [now, items]);
   const frame = useRef(0);
   const options = useMemo((): CodeViewReactOptions<undefined, undefined> => ({
-    theme: 'insight', themeType: 'dark', overflow: 'wrap', diffIndicators: 'classic', lineDiffType: 'none', hunkSeparators: 'line-info-basic', stickyHeaders: true, unsafeCSS: styles, searchOptions: { disableShortcuts: true },
+    theme: 'insight', themeType: 'dark', overflow: 'wrap', diffIndicators: 'classic', lineDiffType: 'none', hunkSeparators: 'line-info-basic', stickyHeaders: true, pointerEventsOnScroll: true, unsafeCSS: styles, searchOptions: { disableShortcuts: true },
     itemMetrics: { lineHeight: 24, diffHeaderHeight: 41, hunkSeparatorHeight: 32, spacing: 0, paddingTop: 10, paddingBottom: 28 }, layout: { paddingTop: 0, paddingBottom: 280, gap: 0 }, smoothScrollSettings: { omega: .02 } as never,
     onPostRender: () => { cancelAnimationFrame(frame.current); decorate.current(); frame.current = requestAnimationFrame(() => decorate.current()); },
   }), []);
