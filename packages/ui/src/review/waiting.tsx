@@ -15,10 +15,10 @@ export function ReviewShape({ id, on, pull, boot, nav }: { id: string; on: boole
     const list = PANELS.filter((p) => panels[p] === place);
     if (!list.length) return null;
     return (
-      <aside className={css[place]}>
+      <aside className={css[place]}><div className={css.hold}>
         {!(list.length === 1 && list[0] === 'files') && <div className={css.tabs}>{list.map((p, i) => <button key={p} type="button" disabled aria-pressed={i === 0}>{LABELS[p]}</button>)}</div>}
         {list[0] === 'files' ? <TreeBones on={on} /> : <TalkBones on={on} />}
-      </aside>
+      </div></aside>
     );
   };
   return (

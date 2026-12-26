@@ -13,9 +13,11 @@
 .age { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--mid); white-space: nowrap; } .age span { overflow: hidden; text-overflow: ellipsis; } .age button { flex: none; color: var(--accent); font-weight: 500; } .age button:hover { text-decoration: underline; }
 
 .cols { position: relative; flex: 1; min-height: 0; display: flex; overflow: clip; }
-.left, .right, .bottom { display: flex; flex-direction: column; min-width: 0; background: var(--panel); overflow: hidden; }
-.left { flex: none; width: 224px; border-right: 1px solid var(--soft); } .left:has(> .tabs) { width: 300px; } .right { flex: 0 0 372px; border-left: 1px solid var(--soft); } .bottom { flex: 0 0 38%; border-top: 1px solid var(--soft); }
-.tabs { display: flex; flex: none; padding: 0 8px; border-bottom: 1px solid var(--line); } .tabs button { flex: 1 1 auto; height: 40px; padding: 0 8px; text-align: center; font-weight: 500; color: var(--mid); } .tabs button:hover { color: var(--ink); } .tabs button[aria-pressed='true'] { color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); } .bottom .tabs button { flex: 0 0 auto; padding: 0 14px; }
+/* The sizes are the ones that `resize.tsx` keeps. The code always gets at least a part of the window. */
+.left, .right, .bottom { position: relative; flex: none; display: flex; min-width: 0; background: var(--panel); }
+.left { width: min(var(--size-files, 248px), 40vw); border-right: 1px solid var(--soft); } .right { width: min(var(--size-panel, 360px), 45vw); border-left: 1px solid var(--soft); } .bottom { height: min(var(--size-bottom, 280px), 70%); border-top: 1px solid var(--soft); }
+.hold { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.tabs { display: flex; flex: none; padding: 0 8px; border-bottom: 1px solid var(--line); } .tabs button { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 40px; padding: 0 8px; text-align: center; font-weight: 500; color: var(--mid); } .tabs button:hover { color: var(--ink); } .tabs button[aria-pressed='true'] { color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); } .bottom .tabs button { flex: 0 0 auto; padding: 0 14px; }
 
 .tree { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .treeTop { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px 5px 18px; color: var(--mid); } .treeTop > div { display: flex; margin-right: -3px; } .treeTop button, .mini { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 7px; border-radius: 6px; color: var(--mid); } .treeTop button:hover, .mini:hover { background: var(--line); color: var(--ink); }
@@ -46,12 +48,14 @@
 @media (max-width: 1280px) { .tight .lbl { display: none; } .tight.tight { width: 32px; padding: 0; } }
 @media (max-width: 1100px) {
   .bar, .forRight { display: flex; } .scrim { display: block; position: absolute; inset: 0; z-index: 44; background: rgba(0, 0, 0, .55); cursor: default; animation: fade .2s; }
+  .right > [role='separator'] { display: none; }
   .right { position: absolute; right: 0; top: 0; bottom: 0; z-index: 45; width: min(372px, 90%); transform: translateX(102%); visibility: hidden; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility .26s; }
   .in.in { transform: none; visibility: visible; }
 }
 @media (max-width: 900px) {
   .forLeft { display: flex; }
-  .left, .left:has(> .tabs) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 45; width: min(264px, 80%); transform: translateX(-102%); visibility: hidden; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility .26s; }
+  .left > [role='separator'] { display: none; }
+  .left { position: absolute; left: 0; top: 0; bottom: 0; z-index: 45; width: min(264px, 80%); transform: translateX(-102%); visibility: hidden; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility .26s; }
 }
 @media (max-width: 560px) {
   .app { padding-bottom: 57px; } .lbl.lbl { display: none; }

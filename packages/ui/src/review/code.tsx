@@ -55,7 +55,7 @@ export const lineHeight = (s: Settings) => ({ compact: { small: 20, medium: 22, 
 export const codeStyles = `
 :host{--diffs-font-family:var(--mono);--diffs-header-font-family:var(--sans);--diffs-font-size:var(--code);--diffs-line-height:var(--lh);--diffs-gap-block:0px;--diffs-gap-inline:0px;--diffs-gap-style:0;
 --diffs-bg-addition-override:var(--add);--diffs-bg-addition-number-override:var(--add);--diffs-bg-deletion-override:var(--dele);--diffs-bg-deletion-number-override:var(--dele);
---diffs-fg-number-addition-override:var(--addink);--diffs-fg-number-deletion-override:var(--delink);--diffs-addition-color-override:var(--addink);--diffs-deletion-color-override:var(--delink);--diffs-bg-context-override:var(--sheet);--diffs-bg-buffer-override:var(--panel);--diffs-bg-separator-override:var(--sheet);--diffs-fg-number-override:var(--mid);--diffs-min-number-column-width:26px}
+--diffs-fg-number-addition-override:var(--addink);--diffs-fg-number-deletion-override:var(--delink);--diffs-addition-color-override:var(--addink);--diffs-deletion-color-override:var(--delink);--diffs-bg-context-override:var(--sheet);--diffs-bg-buffer-override:var(--panel);--diffs-bg-separator-override:var(--sheet);--diffs-fg-number-override:var(--mid);--diffs-min-number-column-width:26px;--diffs-scrollbar-gutter-override:0px}
 [data-line],[data-column-number],[data-gutter-buffer],[data-line-annotation]{--mix-dark:0%!important}
 [data-column-number]{padding:0 10px 0 16px!important;font-size:12px;border:0!important}
 [data-line]{padding-inline:18px 12px!important}
@@ -65,5 +65,6 @@ export const codeStyles = `
 [data-line-annotation],[data-gutter-buffer=annotation]{background:var(--sheet)!important}
 [data-gutter-utility-slot]{left:24px!important;right:auto!important}
 [data-separator-content]{font-family:var(--sans);font-size:12.5px}
-[data-code]{padding-block:0!important}
+[data-code]{padding-block:0!important;scrollbar-width:none!important;scrollbar-gutter:auto!important}
+[data-code]::-webkit-scrollbar{display:none}
 ${markStyles}`;

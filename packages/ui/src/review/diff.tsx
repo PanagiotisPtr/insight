@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { CodeViewItem, FileDiffMetadata } from '@pierre/diffs';
 import { CodeView, type CodeViewHandle, type CodeViewReactOptions } from '@pierre/diffs/react';
 import type { FileInfo, Settings } from '@insight/engine';
@@ -87,6 +87,8 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
     return out;
   }, [entries, pull, scope]);
 
+  /** The empty space under the last file, so that its header can reach the top like any other. */
+  const [room, setRoom] = useState(innerHeight);
   const rendered = useCallback(() => view.current?.getInstance()?.getRenderedItems() ?? [], []);
   const draw = useRef(0);
   const reach = useCallback(() => {
@@ -97,6 +99,8 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
     const y = v.getScrollTop() + 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (v.items[mid]!.top <= y) lo = mid; else hi = mid - 1; }
     top.reach(v.items[lo]!.item.id);
+    const left = Math.max(48, Math.ceil(v.getHeight() - v.items.at(-1)!.height));
+    setRoom((r) => (Math.abs(r - left) > 1 ? left : r));
   }, [top]);
   const repaint = useCallback(() => {
     cancelAnimationFrame(draw.current);
@@ -119,7 +123,7 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
     return {
       theme: 'insight', themeType: 'dark', useTokenTransformer: true, diffStyle: split ? 'split' : 'unified', diffIndicators: 'classic', overflow: 'wrap', lineDiffType: 'none',
       stickyHeaders: true, hunkSeparators: 'line-info-basic', expansionLineCount: 20, unsafeCSS: codeStyles,
-      itemMetrics: { lineHeight: lh, hunkSeparatorHeight: 32, spacing: 0, paddingTop: 0, paddingBottom: 0, diffHeaderHeight: HEAD }, layout: { paddingTop: 0, paddingBottom: 48, gap: 0 },
+      itemMetrics: { lineHeight: lh, hunkSeparatorHeight: 32, spacing: 0, paddingTop: 0, paddingBottom: 0, diffHeaderHeight: HEAD }, layout: { paddingTop: 0, paddingBottom: room, gap: 0 },
       searchOptions: { disableShortcuts: true }, enableGutterUtility: onCompose !== null, smoothScrollSettings: { omega: .02 } as never,
       // Where you were, or the first file you have not seen yet.
       ...(known ? { initialScroll: start } : first > 0 ? { initialScroll: { type: 'item', id: entries[first]!.file.path, viewportOffset: 0 } } : {}),
@@ -132,7 +136,7 @@ export function Diff({ pull, scope, entries, settings, split, top, renderHead, r
       } : {}),
       onPostRender: () => { cancelAnimationFrame(draw.current); draw.current = requestAnimationFrame(repaint); },
     };
-  }, [split, lh, load !== null, onCompose !== null, repaint, place]);
+  }, [split, lh, load !== null, onCompose !== null, repaint, place, room]);
 
   const lineElement = useCallback((at: Place) => {
     const root = rendered().find((r) => r.id === at.path)?.element.shadowRoot;

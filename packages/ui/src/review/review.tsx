@@ -7,6 +7,7 @@ import { agoIn, Button, ChoiceMenu, dialogOpen, Empty, Icon, namesOf, Spinner, t
 import { act, actNow, useComparison, useSnapshot, usePatches, usePull, type Pair } from '../data.ts';
 import { call } from '../engine.ts';
 import type { FileRef } from '../md.tsx';
+import { Resizer } from '../resize.tsx';
 import { CodeBones, TreeBones, useWait } from '../skeleton.tsx';
 import { notify } from '../toasts.tsx';
 import { CompareBar, PastBar, RevisionMenu } from './compare.tsx';
@@ -495,8 +496,11 @@ function Open({ pair, past, snapshot, held, setPair, comparison, compareError, r
     const plain = list.length === 1 && on === 'files';
     return (
       <aside className={`${css[place]} ${drawer === place ? css.in : ''}`} aria-label={place === 'left' ? 'Left panel' : place === 'right' ? 'Side panel' : 'Bottom panel'} inert={drawerOnly && drawer !== place}>
+        <div className={css.hold}>
         {!plain && <div className={css.tabs} role="group" aria-label="Panels">{list.map((p) => <button key={p} type="button" aria-pressed={p === on} onClick={() => setTabs({ ...tabs, [place]: p })}>{label(p)}</button>)}</div>}
         {body(on)}
+        </div>
+        {place === 'left' ? <Resizer name="files" edge="right" label="Width of the left panel" /> : place === 'right' ? <Resizer name="panel" edge="left" label="Width of the side panel" /> : <Resizer name="bottom" edge="top" label="Height of the bottom panel" />}
       </aside>
     );
   };
