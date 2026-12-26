@@ -13,8 +13,10 @@ import { ConfigFile } from './config.ts';
 import { menu } from './menu.ts';
 
 const here = import.meta.dirname;
-/** Tests use their own folder, and must not put anything on the person's screen beyond the window itself. */
+/** Tests use their own folder, and must not put anything on the person's screen. Their windows are drawn but never shown. */
 const testing = process.env.INSIGHT_TEST === '1';
+const hidden = testing && process.env.INSIGHT_SHOW !== '1';
+if (hidden && process.platform === 'darwin') app.setActivationPolicy('prohibited');
 app.setName('Insight');
 if (process.env.INSIGHT_DATA) app.setPath('userData', process.env.INSIGHT_DATA);
 const home = app.getPath('userData');
@@ -164,7 +166,7 @@ function guard(w: BrowserWindow) {
 function showWindow() {
   if (window) {
     if (window.isMinimized()) window.restore();
-    window.show();
+    if (!hidden) window.show();
     return;
   }
   const saved = config.value.window;
@@ -196,13 +198,13 @@ function showWindow() {
   w.once('ready-to-show', () => {
     if (saved?.maximized) w.maximize();
     if (saved?.fullScreen) w.setFullScreen(true);
-    if (testing) w.showInactive(); else w.show();
+    if (!testing) w.show(); else if (!hidden) w.showInactive();
   });
   void w.loadURL(`${ORIGIN}/index.html`);
 }
 
 function openControls() {
-  if (controlsWindow) return controlsWindow.show();
+  if (controlsWindow) return hidden ? undefined : controlsWindow.show();
   const near = window?.getBounds();
   const w = new BrowserWindow({
     width: 420, height: 640, minWidth: 340, minHeight: 360, show: false, backgroundColor: '#0F0F11', title: 'Demo Controls',
@@ -211,7 +213,7 @@ function openControls() {
   controlsWindow = w;
   guard(w);
   w.on('closed', () => { controlsWindow = null; });
-  w.once('ready-to-show', () => (testing ? w.showInactive() : w.show()));
+  w.once('ready-to-show', () => { if (!testing) w.show(); else if (!hidden) w.showInactive(); });
   void w.loadURL(`${ORIGIN}/controls.html`);
 }
 

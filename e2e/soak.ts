@@ -34,7 +34,6 @@ const watch = async () => {
   p = i.page; k = p.keyboard;
   cdp = await p.context().newCDPSession(p);
   await cdp.send('Performance.enable');
-  await i.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.showInactive());
 };
 await watch();
 
