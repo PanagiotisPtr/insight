@@ -179,6 +179,7 @@ test('Demo Controls shows what the client received', async ({ insight: i }) => {
   await i.comment(17, 'Seen by the client');
   await i.submit({ approve: true });
   await expect(w.getByText('Seen by the client').first()).toBeVisible();
+  await i.sent(RETRY);
   await w.getByRole('button', { name: 'Disconnect' }).click();
   await expect(i.page.getByRole('textbox', { name: 'Ask about this pull request' })).toBeDisabled();
 });
@@ -228,7 +229,7 @@ test.describe('a client in trouble', () => {
     await expect(i.row('Never arrives')).toBeVisible({ timeout: 10_000 });
 
     await open('Never arrives');
-    await expect(p.locator('main [data-bones]').first()).toBeVisible();
+    await expect(p.locator('main [data-bones]').filter({ visible: true }).first()).toBeVisible();
     await p.screenshot({ path: `dist/states/review-loading-${w}.png`, scale: 'css' });
     await i.menu('Back');
     await open('Cannot be read');

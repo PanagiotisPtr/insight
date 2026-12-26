@@ -45,6 +45,7 @@ test('a result in code or a comment opens that exact line', async ({ insight: i 
   await i.search('attempts_exhausted');
   await i.page.getByRole('option', { name: /attempts_exhausted/ }).first().click();
   await expect(i.button('retry.ts', { exact: true })).toHaveAttribute('aria-current', 'true');
+  i.at = 'retry.ts';
   await expect(i.line(15)).toBeInViewport();
   await expect(i.line(15)).toHaveAttribute('data-selected-line', /.*/);
   await i.search('count as permanent');

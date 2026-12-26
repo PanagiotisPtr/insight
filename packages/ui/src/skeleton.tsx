@@ -45,8 +45,9 @@ export const TreeBones = ({ on }: { on: boolean }) => (
     <Shape on={on} className={css.tree}>{some(9).map((i) => <div key={i} style={{ paddingLeft: 22 + [0, 14, 28, 28, 14, 28, 28, 28, 0][i]! }}><Block w={14} h={14} /><Bone w={width(i, 50, 104)} /></div>)}</Shape>
   </>
 );
+/** A file: its header, and then its lines. */
 export const CodeBones = ({ on }: { on: boolean }) => (
-  <Shape on={on} className={css.code}>{some(40).map((i) => <div key={i}><span><Bone w={16} /></span><span style={{ paddingLeft: 18 + [0, 16, 16, 32, 32, 16, 0][i % 7]! }}>{i % 7 !== 6 && <Bone w={width(i, 90, 420)} />}</span></div>)}</Shape>
+  <Shape on={on} className={css.code}><div className={css.file}><Block w={14} h={14} /><Bone w={220} /><i /><Bone w={64} /></div>{some(40).map((i) => <div key={i}><span><Bone w={16} /></span><span style={{ paddingLeft: 18 + [0, 16, 16, 32, 32, 16, 0][i % 7]! }}>{i % 7 !== 6 && <Bone w={width(i, 90, 420)} />}</span></div>)}</Shape>
 );
 export const TalkBones = ({ on, n = 4 }: { on: boolean; n?: number }) => (
   <Shape on={on} className={css.panel}>{some(n).map((i) => <div key={i} className={css.talk}><Block w={24} h={24} round="50%" /><div><div><Bone w={width(i, 90, 150)} /></div><div><Bone w="92%" /></div><div><Bone w={`${width(i, 35, 75)}%`} /></div></div></div>)}</Shape>

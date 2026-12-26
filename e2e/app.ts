@@ -139,7 +139,7 @@ export class Insight {
     await this.openPull(title, file);
   }
   async submit(o: { approve?: boolean; summary?: string } = {}) {
-    if (o.approve) await this.button('Approve', { exact: true }).click();
+    if (o.approve) await this.button(/^Approve( again)?$/).click();
     await this.button(/^Submit review/).click();
     const panel = this.page.getByRole('dialog', { name: 'Submit review' });
     if (o.summary) await panel.getByLabel('Review summary').fill(o.summary);
