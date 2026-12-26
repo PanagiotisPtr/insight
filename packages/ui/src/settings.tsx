@@ -18,7 +18,7 @@ const STATE = { ok: ['good', 'Connected'], connecting: ['warn', 'Connecting'], d
 const KEYS: [string, [string, string][]][] = [
   ['Everywhere', [['Search', '⌘ J'], ['Back', '⌘ ←'], ['Needs your review', '⌘ 1'], ['Waiting for author', '⌘ 2'], ['Merged', '⌘ 3'], ['Settings', '⌘ ,']]],
   ['Dashboard', [['Move through the table', '↑ ↓'], ['First and last', '↖ ↘'], ['Open the pull request', '↩']]],
-  ['Review', [['Open a file by its name', '⌘ P'], ['Find in all files', '⌘ F'], ['Next match', '⌘ G'], ['Previous match', '⇧ ⌘ G'], ['Send a comment or a question', '⌘ ↩']]],
+  ['Review', [['Open a file by its name', '⌘ P'], ['Find in all files', '⌘ F'], ['Next match', '⌘ G'], ['Previous match', '⇧ ⌘ G'], ['Next file', ']'], ['Previous file', '['], ['Mark the file as viewed', 'V'], ['Move through the code', '↑ ↓'], ['Comment on the line', 'C'], ['Send a comment', '⌘ ↩']]],
 ];
 const PAGES = { look: 'Appearance', panels: 'Panels', ext: 'Extensions', keys: 'Shortcuts', client: 'Client' };
 type Page = keyof typeof PAGES;
