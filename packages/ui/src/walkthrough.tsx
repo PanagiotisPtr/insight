@@ -4,16 +4,19 @@ import { CodeView, type CodeViewHandle, type CodeViewReactOptions } from '@pierr
 import type { Boot } from '@insight/engine';
 import type { Nav } from './app.tsx';
 import { AiText, useFollow } from './ai.tsx';
-import { Back, bits, Button, Empty } from './bits.tsx';
+import { PullBar } from './bar.tsx';
+import { Button, Empty } from './bits.tsx';
 import { act, usePatches, usePull } from './data.ts';
 import { call } from './engine.ts';
-import { generate } from './inbox.tsx';
 import { useAnswer } from './live.ts';
 import { fileRef, Links } from './md.tsx';
 import { codeStyles, diffOf } from './review/code.tsx';
 import { linesOf } from './review/lines.ts';
 import { shadows } from './review/marks.ts';
 import { CodeBones, ProseBones, useWait } from './skeleton.tsx';
+import { Resizer, size } from './resize.tsx';
+import { Decide } from './review/submit.tsx';
+import { generate } from './table.tsx';
 import css from './walkthrough.module.css';
 
 type Ref = { href: string; path: string; from: number; to: number };
@@ -47,6 +50,7 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
   const doc = useRef<HTMLElement>(null);
   useFollow(doc, writing);
   const [picked, setPicked] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const paths = useMemo(() => [...new Set(refs.map((r) => r.path))], [refs]);
   const revision = detail?.pull.revision ?? '';
   const files = useQueries({
@@ -132,24 +136,25 @@ export function Walkthrough({ id, boot, nav }: { id: string; boot: Boot; nav: Na
   }), [refs, picked, missing, settled]);
   return (
     <div className={css.app}>
-      <header className={bits.head}>
-        <Back label="Back" onClick={nav.back} />
-        <div className={`${css.name} ${bits.grab}`}><h1>Walkthrough</h1><div className="cut">{detail ? `${detail.pull.repo} #${detail.pull.number} by ${detail.pull.author.name}` : ''}</div></div>
+      <PullBar nav={nav} id={id} tab="walkthrough" detail={detail} actions={detail && <Decide id={id} shown={detail.pull.revision} detail={detail} boot={boot} open={submitting} setOpen={setSubmitting} />}>
         {writing && <Button onClick={() => void act('stopWalkthrough', { id })}>Stop</Button>}
-      </header>
-      {!detail || wait !== 'ready' ? <div className={css.cols} aria-busy="true"><div className={css.doc}><h1><ProseBones on={wait === 'shape'} n={1} /></h1>{[3, 4, 2, 4].map((n, i) => <div key={i} style={{ marginBottom: 32 }}><ProseBones on={wait === 'shape'} n={n} /></div>)}</div><div className={css.code}><CodeBones on={wait === 'shape'} /></div></div> : !trying && !finished ? (
+      </PullBar>
+      {!detail || wait !== 'ready' ? <div className={css.cols} aria-busy="true"><div className={css.story} style={{ '--w': size('story') } as object}><div className={css.doc}><h1><ProseBones on={wait === 'shape'} n={1} /></h1>{[3, 4, 2, 4].map((n, i) => <div key={i} style={{ marginBottom: 32 }}><ProseBones on={wait === 'shape'} n={n} /></div>)}</div></div><div className={css.code}><CodeBones on={wait === 'shape'} /></div></div> : !trying && !finished ? (
         <Empty title="No walkthrough yet"><Button onClick={() => generate(id)}>Generate walkthrough</Button></Empty>
       ) : (
         <div className={css.cols}>
-          <main className={css.doc} tabIndex={0} aria-label="Walkthrough" ref={doc}>
-            {!trying && attempt && <div className={css.old}><span>{attempt.state === 'stopped' ? 'You stopped the new one.' : 'The new one did not arrive.'}</span><Button disabled={!online} onClick={() => generate(id)}>Try again</Button></div>}
-            {!attempt && finished?.stale && <div className={css.old}><span>The code changed after this was written.</span><Button onClick={() => generate(id)}>Write it again</Button></div>}
-            <Links value={links}>
-              <AiText what="walkthrough" className="" state={trying?.state ?? 'done'} text={shown} live={trying?.live} blocked={!online} onRetry={() => generate(id)}>
-                {finished && <button type="button" onClick={() => void act('dropAttempt', { id })}>Show the one from before</button>}
-              </AiText>
-            </Links>
-          </main>
+          <div className={css.story} style={{ '--w': size('story') } as object}>
+            <main className={css.doc} tabIndex={0} aria-label="Walkthrough" ref={doc}>
+              {!trying && attempt && <div className={css.old}><span>{attempt.state === 'stopped' ? 'You stopped the new one.' : 'The new one did not arrive.'}</span><Button disabled={!online} onClick={() => generate(id)}>Try again</Button></div>}
+              {!attempt && finished?.stale && <div className={css.old}><span>The code changed after this was written.</span><Button onClick={() => generate(id)}>Write it again</Button></div>}
+              <Links value={links}>
+                <AiText what="walkthrough" className="" state={trying?.state ?? 'done'} text={shown} live={trying?.live} blocked={!online} onRetry={() => generate(id)}>
+                  {finished && <button type="button" onClick={() => void act('dropAttempt', { id })}>Show the one from before</button>}
+                </AiText>
+              </Links>
+            </main>
+            <Resizer name="story" edge="right" label="Width of the walkthrough" />
+          </div>
           {code !== 'ready' ? <div className={css.code}><CodeBones on={code === 'shape'} /></div>
             : !items.length ? <div className={css.code}><Empty>{paths.length ? 'The code is not available right now.' : trying ? 'It ended before it came to any code.' : 'This walkthrough does not link to any code.'}</Empty></div>
               : <CodeView<undefined, undefined> ref={view} containerRef={box} className={css.code!} items={items} options={options}

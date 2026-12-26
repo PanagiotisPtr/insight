@@ -16,12 +16,9 @@
 .chip b { color: var(--accent); font-weight: 400; }
 .chip i { font-style: normal; font-weight: 500; }
 .chip .x { width: 24px; height: 24px; border-radius: 4px; }
-.back { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: var(--mid); -webkit-app-region: no-drag; }
-.back:hover { color: var(--ink); background: var(--soft); }
-.head { position: relative; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 52px; padding: 8px 12px 8px 84px; border-bottom: 1px solid var(--soft); -webkit-app-region: drag; }
-.head > * { -webkit-app-region: no-drag; }
-.head > .grab { -webkit-app-region: drag; }
-:global(:root[data-full='true']) .head { padding-left: 12px; }
+.icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--mid); }
+.icon:hover, .icon[data-popup-open] { color: var(--ink); background: var(--soft); } .icon[aria-pressed='true'] { color: var(--ink); }
+.rule { height: 1px; margin: 5px 4px; background: var(--line); }
 .search { flex: 1 1 200px; min-width: 34px; max-width: 420px; overflow: hidden; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--mid); white-space: nowrap; }
 .search:hover { border-color: var(--line2); }
 .search span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

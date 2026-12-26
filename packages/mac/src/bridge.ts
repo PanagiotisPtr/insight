@@ -5,7 +5,7 @@ export type Setup = { mode: 'demo' | 'client' | null; command: string | null };
 /** Menu items and clicks outside the window that the window carries out. */
 export type Command =
   | { do: 'search' | 'file' | 'find' | 'findNext' | 'findPrevious' | 'settings' | 'back' | 'unified' | 'split' }
-  | { do: 'view'; view: 'review' | 'mentions' | 'waiting' | 'done' }
+  | { do: 'view'; view: 'review' | 'waiting' | 'merged' }
   | { do: 'open'; pullId: string };
 
 export interface Bridge {

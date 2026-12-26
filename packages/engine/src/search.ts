@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Chip, Filter, InboxPage, SavedView, SearchHit, SearchRequest, SearchResponse } from './api-types.ts';
+import type { Chip, Filter, InboxPage, SavedView, SearchHit, SearchRequest, SearchResponse, Sort } from './api-types.ts';
 import type { Meili } from './meili.ts';
 import { patchLines } from './patch.ts';
 import type { Store } from './store.ts';
@@ -168,12 +168,10 @@ export class Search {
   }
 
   /** The inbox, filtered by a view that may include text. */
-  async inbox(filter: Filter, limit: number): Promise<InboxPage> {
+  async inbox(filter: Filter, limit: number, sort?: Sort): Promise<InboxPage> {
     const text = filter.text.trim();
-    if (!text) return this.store.filtered(filter.chips, limit);
-    const ids = await this.ids(filter.chips, text, 1000);
-    const rows = this.store.rows(ids).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return { rows: rows.slice(0, limit), total: rows.length, unread: rows.filter((r) => r.unread).length };
+    if (!text) return this.store.filtered(filter.chips, limit, sort);
+    return this.store.among(await this.ids(filter.chips, text, 1000), limit, sort);
   }
 
   /** Saved views, with counts for the ones that include text too. */

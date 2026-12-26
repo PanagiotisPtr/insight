@@ -5,15 +5,15 @@ import type { Target } from './app.tsx';
 import { Avatar, Button, ChipTag, Close, Icon, Marked, useDialog, Veil, wordRanges } from './bits.tsx';
 import { call } from './engine.ts';
 import { Block, Bone, Shape, useWait } from './skeleton.tsx';
+import { STATUS } from './table.tsx';
 import css from './search.module.css';
 
-const STATUS = { review: 'Needs your review', mentions: 'Mentions and replies', waiting: 'Waiting on author', done: 'Done' };
 const many = (n: number) => (n === 1 ? '1 pull request' : `${n.toLocaleString('en')} pull requests`);
 type Item = { id: string; go(): void; className: string | undefined; body: ReactNode };
 
 /**
  * One list, one step at a time. "@" lists the filters, "@package" lists the packages, and Enter adds the highlighted one.
- * After that the list is the matching pull requests. Enter opens the highlighted one, and Command Enter filters the inbox.
+ * After that the list is the matching pull requests. Enter opens the highlighted one, and Command Enter filters the dashboard.
  */
 export function Search({ boot, start, onClose, onApply, onOpen }: { boot: Boot; start: Filter; onClose(): void; onApply(f: Filter): void; onOpen(id: string, target?: Target): void }) {
   const [chips, setChips] = useState<Chip[]>(start.chips);
@@ -154,7 +154,7 @@ function Hit({ hit: { row, found }, text }: { hit: SearchHit; text: string }) {
         <small className="cut">{row.repo} #{row.number} by {row.author.name}</small>
         {found && <span className={css.found}>{found.label && <span>{found.label}</span>}<span className={`cut ${found.kind === 'comment' ? '' : css.code}`}><Marked text={found.text} ranges={wordRanges(found.text, text)} /></span></span>}
       </span>
-      <span className={css.st}>{row.view ? STATUS[row.view] : ''}</span>
+      <span className={css.st}>{row.status === 'open' ? '' : STATUS[row.status]}</span>
     </>
   );
 }

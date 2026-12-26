@@ -61,7 +61,7 @@ test('what I approved comes back when a revision arrives, also one that arrived 
   const again = kit({ dir: k.dir });
   const s = await fakeClient(again, { 'sync/start': () => ({ mode: 'resume' }) }).ready;
   await s.push({ cursor: 'b', changes: [pull('p', { ...mine, revision: 'r2', revisions: revisions('r1', 'r2') })] });
-  expect((await again.call('inbox', { view: 'review', limit: 5 })).rows).toMatchObject([{ reason: 'Changed since you approved', approvals: { given: 0, needed: 1 } }]);
+  expect((await again.call('inbox', { view: 'review', limit: 5 })).rows).toMatchObject([{ reason: 'New revision', approvals: { given: 0, needed: 1 } }]);
 });
 
 test('an approval that was chosen but not sent is taken back, and drafts stay', async () => {
@@ -97,7 +97,7 @@ test('a revision that arrives while the approval is being sent leaves the pull r
   answer();
   expect((await sending)!.state).toBe('accepted');
   const d = await k.call('pull', { id: 'p' });
-  expect([d.approvals.given, d.approvals.outdated.map((p) => p.id), d.row.view]).toEqual([[], ['sam'], 'review']);
+  expect([d.approvals.given, d.approvals.outdated.map((p) => p.id), d.row.status]).toEqual([[], ['sam'], 'review']);
   await until('the notice', () => say(k).includes('Approve again'));
   expect(say(k)).not.toContain('Approved');
 });
@@ -238,7 +238,7 @@ test('a force push that removes a revision removes what was compared with it, an
   expect(k.engine.store.comparison('p', 'r1', 'r2')).toBeNull();
   expect(k.engine.store.nextWithoutComparison(new Set())).toBeNull();
   await expect(k.call('comparison', { id: 'p', base: 'r1', revision: 'r3' })).rejects.toThrow(/not part of the pull request any more/);
-  expect((await k.call('pull', { id: 'p' })).row).toMatchObject({ view: 'review', reason: 'Changed since you approved' });
+  expect((await k.call('pull', { id: 'p' })).row).toMatchObject({ status: 'review', reason: 'New revision' });
 });
 
 test('a very large comparison is kept and read back whole', async () => {
@@ -336,7 +336,7 @@ test('data from the first version opens: approvals are counted, work stays, and 
   const k = kit({ dir });
   const d = await k.call('pull', { id: 'p' });
   expect(d.pull.revisions).toEqual([{ id: 'r2', number: 1, createdAt: p.updatedAt, title: '' }]);
-  expect([d.approvals.given.map((x) => x.id), d.approvals.outdated.map((x) => x.id), d.row.reason]).toEqual([['jonas'], ['sam'], 'Changed since you approved']);
+  expect([d.approvals.given.map((x) => x.id), d.approvals.outdated.map((x) => x.id), d.row.reason]).toEqual([['jonas'], ['sam'], 'New revision']);
   expect([d.drafts.length, d.review]).toEqual([1, { approving: true, decision: 'comment', summary: 'Sum', cleared: false }]);
   expect((await k.call('inbox', { filter: { chips: [{ key: 'approval', value: 'Pending' }], text: '' }, limit: 5 })).total).toBe(1);
   expect(k.engine.store.cursor()).toBeNull();

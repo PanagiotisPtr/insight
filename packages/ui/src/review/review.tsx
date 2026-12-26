@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from 'react-dom';
 import type { Boot, Comparison, DraftData, Fresh, PanelPlace, Suggestion } from '@insight/engine';
 import type { Nav, ReviewCommand, Target } from '../app.tsx';
-import { agoIn, Back, bits, Button, ChoiceMenu, dialogOpen, Empty, Icon, SearchButton, Segments, namesOf, Spinner, typing, useClock, type Choice } from '../bits.tsx';
+import { PullBar } from '../bar.tsx';
+import { agoIn, Button, ChoiceMenu, dialogOpen, Empty, Icon, Segments, namesOf, Spinner, typing, useClock, type Choice } from '../bits.tsx';
 import { act, actNow, useComparison, usePatches, usePull, type Pair } from '../data.ts';
 import { call } from '../engine.ts';
-import { generate } from '../inbox.tsx';
 import type { FileRef } from '../md.tsx';
 import { CodeBones, TreeBones, useWait } from '../skeleton.tsx';
 import { notify } from '../toasts.tsx';
@@ -70,10 +70,10 @@ export function Review({ id, target, visit, boot, nav, run }: { id: string; targ
   if (!latest.data || !view || phase !== 'ready') {
     const gone = latest.data === null || latest.error;
     const away = boot.client.state === 'offline' || boot.client.state === 'signedOut';
-    if (!gone && (view || !(away || patchQuery.error))) return <ReviewShape on={phase === 'shape'} pull={latest.data?.pull} boot={boot} nav={nav} />;
+    if (!gone && (view || !(away || patchQuery.error))) return <ReviewShape id={id} on={phase === 'shape'} pull={latest.data?.pull} boot={boot} nav={nav} />;
     return (
       <div className={css.app}>
-        <header className={bits.head}><Back label="Back to inbox" onClick={nav.back} /><h1 className={`${css.title} ${bits.grab}`}>{latest.data?.pull.title ?? ''}</h1></header>
+        <PullBar nav={nav} id={id} tab="review" detail={latest.data ?? undefined} />
         {gone ? <Empty title="This pull request cannot be opened"><span>{latest.error ? errorText(latest.error) : 'It is no longer available.'}</span><Button onClick={nav.back}>Back</Button></Empty>
           : away ? <Empty title="The code is not on this Mac yet"><span>Insight gets it as soon as the client is connected again.</span></Empty>
             : <Empty title="The changes could not be read"><span>{errorText(patchQuery.error)}</span><Button onClick={() => void patchQuery.refetch()}>Try again</Button></Empty>}
@@ -483,10 +483,8 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
 
   // ---- Header ----
 
-  const mine = myReview(fresh, boot.reviewer?.id);
   const { outdated } = fresh.approvals;
   const late = outdated.length ? `${namesOf(outdated, me.id)} approved an earlier revision` : '';
-  const status = `${mine ? `. You ${{ approve: 'approved', requestChanges: 'requested changes', comment: 'commented' }[mine.decision]} ${agoIn(mine.at)}` : ''}`;
   const modes: Choice<Mode>[] = [
     { value: 'unified', label: 'Unified', tip: 'One column', icon: 'unified' }, { value: 'split', label: 'Split', tip: 'Old and new side by side', icon: 'split' },
     { value: 'edit', label: 'Suggest edit', tip: capabilities.fileContent ? 'Edit the file and send it as a suggestion' : 'Your client does not send whole files', icon: 'edit', disabled: !capabilities.fileContent || !canComment || file?.status === 'deleted' },
@@ -494,7 +492,6 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   const shows: Choice<Show>[] = [
     { value: 'all', label: 'All comments', tip: 'Resolved ones are folded', icon: 'comment' }, { value: 'unresolved', label: 'Unresolved', tip: 'Hide resolved comments', icon: 'unresolved' }, { value: 'none', label: 'No comments', tip: 'Show only the code', icon: 'hidden' },
   ];
-  const walk = fresh.row.walkthrough;
   const saved = detail.drafts.filter((d): d is CommentDraft & { suggestion: Suggestion } => isSuggestion(d) && d.path === path);
   const wholeError = useWholeForEdit(edit, path, contents, fetchWhole);
   const showLine = (n: number) => goTo(path!, { side: 'new', line: n });
@@ -502,22 +499,13 @@ function Open({ pair, setPair, comparison, compareError, retryCompare, id, targe
   return (
     <RoomContext.Provider value={room}>
       <div className={css.app} ref={root}>
-        <header className={`${bits.head} ${css.head}`}>
-          <Back label="Back to inbox" onClick={nav.back} />
-          <div className={`${css.name} ${bits.grab}`}>
-            <h1 className={css.title} title={pull.title}>{pull.title}</h1>
-            <div className={`${css.sub} cut`} title={`${pull.repo} #${pull.number} by ${pull.author.name}, from ${pull.sourceBranch} into ${pull.targetBranch}${status}${late && `. ${late}`}`}>{late && <><b>{late}.</b> </>}{pull.repo} #{pull.number} by {pull.author.name}{!late && <>, from <code>{pull.sourceBranch}</code> into <code>{pull.targetBranch}</code>{status}</>}</div>
-          </div>
+        <PullBar nav={nav} id={id} tab="review" detail={fresh} note={late ? <><Icon name="warn" /><span className="cut" title={late}>{late}</span></> : undefined}
+          actions={<Decide id={id} shown={pull.revision} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />}>
           <Age fresh={fresh.fresh} offline={boot.client.state === 'offline' || boot.client.state === 'signedOut'} again={() => void act('refresh', { id, again: true })} />
-          <SearchButton className={css.srch} onClick={() => nav.openSearch()} />
-          <div className={css.brk} />
-          {walk === 'busy' ? <Button className={`${css.wk} ${css.tight}`} aria-label="Generating, watch it being written" title="Watch it being written" onClick={() => nav.go({ at: 'walkthrough', id })}><Spinner /><span className={css.lbl}>Generating</span></Button>
-            : <Button className={`${css.wk} ${css.tight}`} aria-label={walk === 'ready' ? 'Walkthrough' : 'Generate walkthrough'} title={walk === 'ready' ? 'Walkthrough' : 'Generate a walkthrough'} onClick={() => (walk === 'ready' ? nav.go({ at: 'walkthrough', id }) : generate(id))}><Icon name="walk" size={13} width={1.5} /><span className={css.lbl}>Walkthrough</span></Button>}
-          <ChoiceMenu label="View" choices={modes} value={mode} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(m) => { if (m === 'edit') { setFind(null); setCompose(null); setEdit(true); } else setStyle(m); }} />
           {(capabilities.compareRevisions || pair) && <RevisionMenu detail={fresh} me={boot.reviewer?.id} pair={pair} className={css.dd} labelClass={css.lbl} onPick={compare} />}
+          <ChoiceMenu label="View" choices={modes} value={mode} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(m) => { if (m === 'edit') { setFind(null); setCompose(null); setEdit(true); } else setStyle(m); }} />
           <ChoiceMenu label="Comments" choices={shows} value={show} className={`${css.dd} ${css.tight}`} labelClass={css.lbl} onPick={(s) => { setShow(s); setReplyTo(null); }} />
-          <Decide id={id} shown={pull.revision} detail={fresh} boot={boot} open={submitting} setOpen={setSubmitting} />
-        </header>
+        </PullBar>
         <div className={css.cols}>
           {drawer && <button type="button" className={css.scrim} aria-label="Close panel" onClick={() => setDrawer(null)} />}
           {dock('left')}

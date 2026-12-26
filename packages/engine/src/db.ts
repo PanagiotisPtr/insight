@@ -82,6 +82,9 @@ export const MIGRATIONS = [
   `,  `
   -- A pull request is in one of three places: needs your review, waiting for author or merged. Nobody marks it done by hand any more.
   UPDATE inbox SET done = NULL;
+  -- What the columns of the table sort by.
+  ALTER TABLE inbox ADD COLUMN by_title TEXT; ALTER TABLE inbox ADD COLUMN by_author TEXT; ALTER TABLE inbox ADD COLUMN by_repo TEXT;
+  ALTER TABLE inbox ADD COLUMN by_status INTEGER; ALTER TABLE inbox ADD COLUMN by_approvals REAL; ALTER TABLE inbox ADD COLUMN by_checks REAL; ALTER TABLE inbox ADD COLUMN by_changes INTEGER;
   INSERT OR REPLACE INTO meta SELECT 'sort_again', '1' WHERE EXISTS (SELECT 1 FROM pulls);
   `,
 ];

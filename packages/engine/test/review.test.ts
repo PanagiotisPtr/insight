@@ -37,8 +37,17 @@ test('a whole review arrives exactly as drafted', async () => {
   expect(d.review).toEqual({ approving: false, decision: 'comment', summary: '', cleared: false });
   expect(d.approvals.given.map((p) => p.id)).toEqual(['sam']);
   expect(d.threads.find((t) => t.id === 't-dead')!.resolved).toBe(true);
-  expect(d.row.view).toBe('waiting');
+  expect(d.row.status).toBe('waiting');
   c.close();
+});
+
+test('a posted review counts at once, also when the client sends nothing back', async () => {
+  const k = kit();
+  const s = await fakeClient(k, { 'review/submit': () => ({ status: 'accepted' }) }).ready;
+  await s.push({ cursor: 'a', snapshotComplete: true, changes: [pull('p', { reviewRequests: [{ person: 'sam' }] })] });
+  await k.call('setReview', { id: 'p', summary: 'Looks fine' });
+  expect((await k.call('submit', { id: 'p' }))!.state).toBe('accepted');
+  expect((await k.call('pull', { id: 'p' })).row).toMatchObject({ status: 'waiting', reason: 'You commented', snippet: 'Looks fine', unread: false });
 });
 
 test('rejected: everything is still a draft, and submitting again works', async () => {

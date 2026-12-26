@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import type { Boot, Filter, Side, ViewId } from '@insight/engine';
 import type { Command, Setup } from '@insight/mac/bridge';
 import { cache, useBoot } from './data.ts';
+import { dialogOpen, typing } from './bits.tsx';
 import { mac } from './engine.ts';
 import { Inbox, type Place } from './inbox.tsx';
 import { Review } from './review/review.tsx';
@@ -15,13 +16,15 @@ import { Walkthrough } from './walkthrough.tsx';
 import { Welcome } from './welcome.tsx';
 
 export type Target = { path: string; line?: number; side?: Side };
+type Pull = { at: 'review' | 'walkthrough'; id: string };
 export type Screen =
-  | { at: 'inbox' } | { at: 'settings'; section?: string }
+  | { at: 'inbox' } | { at: 'settings'; section?: string; from?: Pull }
   | { at: 'review'; id: string; target?: Target; visit: number } | { at: 'walkthrough'; id: string };
 /** What the review screen does with menu commands. */
 export type ReviewCommand = Extract<Command['do'], 'file' | 'find' | 'findNext' | 'findPrevious' | 'unified' | 'split'>;
 
 let visits = 0;
+const reopen = (p: Pull): Screen => (p.at === 'review' ? { at: 'review', id: p.id, visit: ++visits } : { at: 'walkthrough', id: p.id });
 
 export function App() {
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -34,21 +37,18 @@ export function App() {
 
 function Main({ setup }: { setup: Setup }) {
   const boot = useBoot().data;
-  const [stack, setStack] = useState<Screen[]>([{ at: 'inbox' }]);
+  const [screen, setScreen] = useState<Screen>({ at: 'inbox' });
   const [place, setPlace] = useState<Place>({ view: 'review', filter: null, selected: null });
   const [search, setSearch] = useState<{ filter: Filter } | null>(null);
   const run = useRef<((c: ReviewCommand) => void) | null>(null);
-  const screen = stack.at(-1)!;
 
-  const back = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), []);
-  const go = useCallback((next: Screen) => setStack((s) => {
-    const top = s.at(-1)!;
-    // Going back to where you came from is not another step.
-    const before = s.at(-2);
-    if (before?.at === 'review' && next.at === 'review' && top.at === 'walkthrough' && before.id === next.id) return [...s.slice(0, -2), next];
-    if (next.at === 'inbox') return [next];
-    if (top.at === next.at) return [...s.slice(0, -1), next];
-    return [...s, next];
+  // Back goes one level up, and never through where you happened to be: a pull request is in the dashboard, and so are the settings,
+  // unless you opened them from a pull request. The path at the top of the screen says the same.
+  const back = useCallback(() => setScreen((s) => (s.at === 'settings' && s.from ? reopen(s.from) : { at: 'inbox' })), []);
+  const go = useCallback((next: Screen) => setScreen((s) => {
+    if (next.at !== 'settings') return next;
+    const from = s.at === 'settings' ? s.from : s.at === 'inbox' ? undefined : { at: s.at, id: s.id };
+    return { ...next, ...(from ? { from } : {}) };
   }), []);
   const open = useCallback((id: string, target?: Target) => go({ at: 'review', id, visit: ++visits, ...(target ? { target } : {}) }), [go]);
   const show = useCallback((view: ViewId) => { setPlace({ view, filter: null, selected: null }); go({ at: 'inbox' }); }, [go]);
@@ -74,6 +74,19 @@ function Main({ setup }: { setup: Setup }) {
     });
     mac.onFullScreen((on) => { document.documentElement.dataset.full = String(on); });
   }, [go, back, show, open]);
+  useEffect(() => {
+    // In a text field, the same keys move the cursor to the start of the line.
+    const keys = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.defaultPrevented || typing(e.target) || dialogOpen()) return;
+      e.preventDefault();
+      back();
+    };
+    // The back button of a mouse.
+    const mouse = (e: MouseEvent) => { if (e.button === 3 && !dialogOpen()) { e.preventDefault(); back(); } };
+    window.addEventListener('keydown', keys);
+    window.addEventListener('mouseup', mouse);
+    return () => { window.removeEventListener('keydown', keys); window.removeEventListener('mouseup', mouse); };
+  }, [back]);
 
   useAppearance(boot);
   const looking = 'id' in screen ? screen.id : null;
@@ -82,10 +95,10 @@ function Main({ setup }: { setup: Setup }) {
   const nav = useMemo(() => ({ back, go, open, openSearch, show }), [back, go, open, openSearch, show]);
   return (
     <>
-      {screen.at === 'inbox' && <Inbox boot={boot} setup={setup} place={place} setPlace={setPlace} nav={nav} busy={search !== null} />}
+      {screen.at === 'inbox' && <Inbox boot={boot} place={place} setPlace={setPlace} nav={nav} busy={search !== null} />}
       {screen.at === 'review' && boot && <Review key={screen.id} id={screen.id} target={screen.target} visit={screen.visit} boot={boot} nav={nav} run={run} />}
       {screen.at === 'walkthrough' && boot && <Walkthrough key={screen.id} id={screen.id} boot={boot} nav={nav} />}
-      {screen.at === 'settings' && boot && <SettingsScreen boot={boot} setup={setup} nav={nav} section={screen.section} />}
+      {screen.at === 'settings' && boot && <SettingsScreen boot={boot} setup={setup} nav={nav} section={screen.section} from={screen.from?.id} />}
       {search && boot && <Search boot={boot} start={search.filter} onClose={() => setSearch(null)} onApply={apply} onOpen={open} />}
       <Loading />
       <Said />

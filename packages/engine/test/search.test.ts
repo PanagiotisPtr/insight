@@ -52,9 +52,10 @@ test('values are counted among what already matches', async () => {
 });
 
 test('a status change is correct at once', async () => {
-  await k.call('setDone', { id: 'acme/docs#310', done: true });
-  expect(await ids('', ['status', 'Done'])).toContain('acme/docs#310');
-  await k.call('setDone', { id: 'acme/docs#310', done: false });
+  expect(await ids('', ['status', 'Needs your review'])).toContain('acme/docs#310');
+  await k.call('setReview', { id: 'acme/docs#310', approving: true });
+  expect((await k.call('submit', { id: 'acme/docs#310' }))!.state).toBe('accepted');
+  expect(await ids('', ['status', 'Waiting for author'])).toContain('acme/docs#310');
 });
 
 test('saved views with text are counted and filter the inbox', async () => {

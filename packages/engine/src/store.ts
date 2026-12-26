@@ -3,7 +3,7 @@ import { ErrorCode, PullRequest, RpcError, type Activity, type Annotation, type 
 import {
   DEFAULT_SETTINGS,
   type ChatMessage, type Chip, type Draft, type DraftData, type FileInfo, type Filter, type InboxPage, type InboxRow, type Preview,
-  type Comparison, type PullDetail, type SavedView, type Settings, type SourceAnnotation, type Submission, type Summary, type ViewId, type WalkthroughState,
+  type Comparison, type PullDetail, type SavedView, type Settings, type SourceAnnotation, type Submission, type Sort, type SortKey, type Status, type Summary, type ViewId, type WalkthroughState,
 } from './api-types.ts';
 import type { Db } from './db.ts';
 import type { Bus } from './bus.ts';
@@ -11,10 +11,12 @@ import { approvals, place } from './inbox.ts';
 import { findLine } from './patch.ts';
 
 type PullRow = { id: string; revision: string; files_revision: string | null; data: string; checked_at: number | null };
-type InboxState = { view: ViewId | null; mention: number; reason: string; snippet: string; wake: string; seen: string; done: string | null };
+type InboxState = { view: ViewId | null; mention: number; reason: string; snippet: string; wake: string; seen: string };
 type Joined = PullRow & InboxState & { has_walkthrough: number };
 
-const STATUS: Record<string, string> = { review: 'Needs your review', waiting: 'Waiting on author', done: 'Done' };
+const STATUS: Record<Status, string | null> = { review: 'Needs your review', waiting: 'Waiting for author', merged: 'Merged', closed: 'Closed', open: null };
+const RANK: Status[] = ['review', 'waiting', 'open', 'merged', 'closed'];
+const statusOf = (view: ViewId | null, state: PullRequest['state']): Status => view ?? state;
 export const BUILT_IN_FILTERS = [
   { key: 'package', label: 'Packages', description: 'Packages the change touches' },
   { key: 'author', label: 'Authors', description: 'Who opened the pull request' },
@@ -25,14 +27,19 @@ export const BUILT_IN_FILTERS = [
   { key: 'checks', label: 'Checks', description: 'Passing, failing or running' },
 ];
 
-const SELECT = `SELECT p.id, p.revision, p.files_revision, p.data, i.view, i.mention, i.reason, i.snippet, i.wake, i.seen, i.done,
+const SELECT = `SELECT p.id, p.revision, p.files_revision, p.data, i.view, i.mention, i.reason, i.snippet, i.wake, i.seen,
   w.pull_id IS NOT NULL AS has_walkthrough
   FROM pulls p JOIN inbox i ON i.pull_id = p.id LEFT JOIN walkthroughs w ON w.pull_id = p.id`;
 
 const VIEW_WHERE: Record<ViewId, string> = {
-  review: `i.view = 'review'`, mentions: 'i.mention = 1', waiting: `i.view = 'waiting'`, done: `i.view = 'done'`,
+  review: `i.view = 'review'`, waiting: `i.view = 'waiting'`, merged: `i.view = 'merged'`,
 };
 const UNREAD = `i.seen <> i.wake AND (i.view = 'review' OR i.mention = 1)`;
+/** Text sorts from A, and everything else with the smallest first. Rows that are equal go by time, the newest first. */
+const ORDER: Record<SortKey, string> = {
+  title: 'i.by_title COLLATE NOCASE', author: 'i.by_author COLLATE NOCASE', repo: 'i.by_repo COLLATE NOCASE', reason: 'i.reason COLLATE NOCASE', status: 'i.by_status',
+  approvals: 'i.by_approvals', checks: 'i.by_checks', changes: 'i.by_changes', walkthrough: 'w.pull_id IS NOT NULL', updated: 'p.updated_at',
+};
 
 /** How many comparisons of one pull request stay. */
 const COMPARISONS = 8;
@@ -366,20 +373,28 @@ export class Store {
   private place(id: string) {
     const pull = this.pull(id);
     if (!pull || !this.me) return;
-    const p = place(pull, this.threads(id), this.me, this.inboxState(id)?.done ?? null);
-    this.db.run(`INSERT INTO inbox (pull_id, view, mention, reason, snippet, wake, reviewed) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (pull_id) DO UPDATE SET view = excluded.view, mention = excluded.mention, reason = excluded.reason, snippet = excluded.snippet, wake = excluded.wake, reviewed = excluded.reviewed`,
-      id, p.view, p.mention ? 1 : 0, p.reason, p.snippet, p.wake, p.reviewed);
+    const p = place(pull, this.threads(id), this.me);
     const a = approvals(pull);
+    const status = statusOf(p.view, pull.state);
+    const { failed, passed, total } = pull.checks;
+    const row = {
+      view: p.view, mention: p.mention ? 1 : 0, reason: p.reason, snippet: p.snippet, wake: p.wake, reviewed: p.reviewed,
+      by_title: pull.title, by_author: pull.author.name, by_repo: `${pull.repo} ${String(pull.number).padStart(9, '0')}`, by_status: RANK.indexOf(status),
+      by_approvals: a.needed ? Math.min(1, a.given.length / a.needed) : 1, by_changes: pull.additions + pull.deletions,
+      // Failing ones first, then those that still run, passed, and without checks.
+      by_checks: failed ? failed / (total + 1) - 1 : !total ? 2 : passed / total,
+    };
+    const names = Object.keys(row);
+    this.db.run(`INSERT INTO inbox (pull_id, ${names.join(', ')}) VALUES (?${', ?'.repeat(names.length)}) ON CONFLICT (pull_id) DO UPDATE SET ${names.map((n) => `${n} = excluded.${n}`).join(', ')}`, id, ...Object.values(row));
     this.db.run(`DELETE FROM facets WHERE pull_id = ? AND key IN ('status', 'approval')`, id);
     this.db.run(`INSERT INTO facets VALUES (?, 'approval', ?)`, id, a.given.length >= a.needed ? 'Approved' : 'Pending');
-    this.db.run(`INSERT INTO facets VALUES (?, 'status', ?)`, id, STATUS[p.view ?? ''] ?? 'Not in your inbox');
+    if (STATUS[status]) this.db.run(`INSERT INTO facets VALUES (?, 'status', ?)`, id, STATUS[status]);
   }
 
   private row(r: Joined): InboxRow {
     const p = JSON.parse(r.data) as PullRequest;
     return {
-      id: r.id, repo: p.repo, number: p.number, title: p.title, author: p.author, reason: r.reason, snippet: r.snippet, view: r.view,
+      id: r.id, repo: p.repo, number: p.number, title: p.title, author: p.author, reason: r.reason, snippet: r.snippet, status: statusOf(r.view, p.state),
       unread: r.seen !== r.wake && (r.view === 'review' || r.mention === 1), additions: p.additions, deletions: p.deletions, updatedAt: p.updatedAt,
       approvals: { given: approvals(p).given.length, needed: p.approvals.needed }, checks: p.checks, walkthrough: this.walkthroughState(r.id, r.has_walkthrough === 1, p.walkthroughs),
     };
@@ -404,19 +419,23 @@ export class Store {
     return { sql: sql.length ? sql.join(' AND ') : '1', args };
   }
 
-  inbox(view: ViewId, limit: number): InboxPage {
-    return this.page(VIEW_WHERE[view], [], limit);
+  inbox(view: ViewId, limit: number, sort?: Sort): InboxPage {
+    return this.page(VIEW_WHERE[view], [], limit, sort);
   }
 
-  filtered(chips: Chip[], limit: number): InboxPage {
+  filtered(chips: Chip[], limit: number, sort?: Sort): InboxPage {
     const w = this.where(chips);
-    return this.page(w.sql, w.args, limit);
+    return this.page(w.sql, w.args, limit, sort);
   }
 
-  private page(where: string, args: string[], limit: number): InboxPage {
+  among(ids: string[], limit: number, sort?: Sort): InboxPage {
+    return this.page('p.id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)], limit, sort);
+  }
+
+  private page(where: string, args: string[], limit: number, sort: Sort = { by: 'updated', down: true }): InboxPage {
     const n = this.db.get<{ total: number; unread: number }>(
       `SELECT count(*) AS total, coalesce(sum(${UNREAD}), 0) AS unread FROM pulls p JOIN inbox i ON i.pull_id = p.id WHERE ${where}`, ...args)!;
-    const rows = this.db.all<Joined>(`${SELECT} WHERE ${where} ORDER BY p.updated_at DESC, p.id LIMIT ?`, ...args, limit).map((r) => this.row(r));
+    const rows = this.db.all<Joined>(`${SELECT} WHERE ${where} ORDER BY ${ORDER[sort.by]} ${sort.down ? 'DESC' : 'ASC'}, p.updated_at DESC, p.id LIMIT ?`, ...args, limit).map((r) => this.row(r));
     return { rows, ...n };
   }
 
@@ -461,13 +480,6 @@ export class Store {
     return this.db.run('UPDATE inbox SET seen = wake WHERE pull_id = ? AND seen <> wake', id).changes > 0;
   }
 
-  setDone(id: string, done: boolean) {
-    this.db.transaction(() => {
-      this.db.run(`UPDATE inbox SET done = CASE WHEN ? THEN wake END, seen = wake WHERE pull_id = ?`, done ? 1 : 0, id);
-      this.place(id);
-    });
-  }
-
   preview(id: string): Preview | null {
     const row = this.rows([id])[0];
     const pull = this.pull(id);
@@ -500,7 +512,6 @@ export class Store {
       review: this.review(id),
       submission: this.db.get<Submission>('SELECT id, state, message FROM submissions WHERE pull_id = ? ORDER BY created_at DESC LIMIT 1', id) ?? null,
       messages: this.messages(id),
-      done: row.view === 'done',
     };
   }
 
@@ -596,10 +607,20 @@ export class Store {
       }
       if (result.status === 'accepted' || (result.status === 'partial' && result.decisionPosted)) this.db.run('DELETE FROM reviews WHERE pull_id = ?', pullId);
       this.setSubmission(id, result.status, result.message ?? null);
-      const before = this.applyPush(result.changes, null, { snapshot: false, complete: false });
+      const before = this.applyPush([...this.myReview(id, pullId, result), ...result.changes], null, { snapshot: false, complete: false });
       if (result.status === 'accepted') this.markSeen(pullId);
       return before;
     });
+  }
+
+  /** What was just posted counts at once, also when the client does not send it back. What it does send comes after this and wins. */
+  private myReview(submission: string, pullId: string, result: SubmitResult): Change[] {
+    const pull = this.pull(pullId);
+    const sent = this.submissionPayload<{ revision: string; decision: PullRequest['reviews'][number]['decision']; summary: string }>(submission);
+    if (!result.decisionPosted || !pull || !sent || !this.me) return [];
+    const { id, name, avatar } = this.me;
+    const review = { person: { id, name, ...(avatar ? { avatar } : {}) }, decision: sent.decision, revision: sent.revision, summary: sent.summary, at: new Date().toISOString() };
+    return [{ type: 'pullRequest.update', pullRequest: { id: pullId, reviews: [...pull.reviews, review] } }];
   }
 
   // ---- AI chat ----

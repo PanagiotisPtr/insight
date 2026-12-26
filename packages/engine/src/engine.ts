@@ -20,6 +20,7 @@ export type EngineOptions = { dbFile: string; /** Saved views that a new databas
 
 const chips = z.array(z.object({ key: z.string(), value: z.string() })).max(50);
 const filter = z.object({ chips, text: z.string().max(500) });
+const sort = z.object({ by: z.enum(['title', 'status', 'reason', 'author', 'repo', 'approvals', 'checks', 'changes', 'walkthrough', 'updated']), down: z.boolean() });
 const side = z.enum(['old', 'new']);
 const line = z.number().int().positive();
 const draft = z.discriminatedUnion('type', [
@@ -95,8 +96,8 @@ export function createEngine(options: EngineOptions) {
         filters: [...BUILT_IN_FILTERS, ...(info?.fields ?? []).filter((f) => !BUILT_IN_FILTERS.some((b) => b.key === f.key))],
       };
     }),
-    inbox: action(z.object({ view: z.enum(['review', 'mentions', 'waiting', 'done']).optional(), filter: filter.optional(), limit: z.number().int().max(10_000) }),
-      (q) => (q.filter ? search.inbox(q.filter, q.limit) : store.inbox(q.view ?? 'review', q.limit))),
+    inbox: action(z.object({ view: z.enum(['review', 'waiting', 'merged']).optional(), filter: filter.optional(), sort: sort.optional(), limit: z.number().int().max(10_000) }),
+      (q) => (q.filter ? search.inbox(q.filter, q.limit, q.sort) : store.inbox(q.view ?? 'review', q.limit, q.sort))),
     search: action(filter.extend({ pick: z.object({ key: z.string(), want: z.string() }).optional() }), (q) => search.search(q)),
     preview: action(z.object({ id }), (q) => { pullOf(q.id); void files.ensure(q.id); return store.preview(q.id)!; }),
     pull: action(z.object({ id }), (q): PullDetail => {
@@ -136,7 +137,6 @@ export function createEngine(options: EngineOptions) {
       return p;
     }),
     seen: action(z.object({ id }), (q) => { if (store.markSeen(q.id)) { bus.emit({ type: 'inbox' }); refresh(); } }),
-    setDone: action(z.object({ id, done: z.boolean() }), (q) => { pullOf(q.id); store.setDone(q.id, q.done); store.changed([q.id]); }),
     setViewed: action(z.object({ id, path: z.string(), viewed: z.boolean() }), (q) => { store.setViewed(pullOf(q.id).id, q.path, q.viewed); store.changed([q.id]); }),
     dismiss: action(z.object({ id, source: z.string(), annotationId: z.string(), dismissed: z.boolean() }), (q) => {
       store.dismiss(pullOf(q.id).id, q.source, q.annotationId, q.dismissed);

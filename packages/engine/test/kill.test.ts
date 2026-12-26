@@ -37,11 +37,11 @@ async function settle(dir: string, env: Record<string, string>, draft: string) {
   expectSame(k, truth);
   const d = await k.call('pull', { id: RELAY });
   expect(d.drafts.map((x) => x.id)).toEqual([draft]);
-  expect(k.engine.store.inboxState('acme/docs#310')!.done).not.toBeNull();
+  expect(k.engine.store.inboxState('acme/docs#310')!.seen).not.toBe('');
 }
 
 async function myWork(k: Kit) {
-  await k.call('setDone', { id: 'acme/docs#310', done: true });
+  await k.call('seen', { id: 'acme/docs#310' });
   return (await k.call('addDraft', { id: RELAY, draft: { type: 'comment', path: 'x', side: 'new', line: 1, body: 'mine' } })).id;
 }
 

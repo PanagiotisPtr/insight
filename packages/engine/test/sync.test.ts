@@ -9,7 +9,7 @@ test('the demo client syncs, loads files and restarts by itself after a crash', 
   const env = mockEnv(k.dir);
   k.engine.host.launch({ file: process.execPath, args: [MOCK] }, env);
   await synced(k);
-  expect((await k.call('boot')).views.map((v) => [v.id, v.count, v.unread])).toEqual([['review', 5, 5], ['mentions', 2, 2], ['waiting', 2, 0], ['done', 1, 0]]);
+  expect((await k.call('boot')).views.map((v) => [v.id, v.count, v.unread])).toEqual([['review', 5, 5], ['waiting', 2, 0], ['merged', 1, 0]]);
   await until('every file', () => k.engine.store.nextWithoutFiles(new Set()) === null);
   const d = await k.call('pull', { id: RELAY });
   expect(d.files!.map((f) => f.path).sort()).toEqual(['src/config/limits.ts', 'src/delivery/retry.ts', 'src/delivery/worker.ts', 'test/retry.test.ts']);
@@ -32,7 +32,7 @@ test('a snapshot removes what it no longer contains and keeps my work', async ()
   const one = fakeClient(k);
   await (await one.ready).push({ cursor: 'a', snapshotComplete: true, changes: [pull('stay', asked), pull('go', asked), thread('t1', 'stay', [[mina, 1, 'x']]), thread('t2', 'stay', [[mina, 1, 'y']])] });
   await k.call('addDraft', { id: 'stay', draft: { type: 'comment', path: 'a.ts', side: 'new', line: 3, body: 'keep me' } });
-  await k.call('setDone', { id: 'stay', done: true });
+  await k.call('seen', { id: 'stay' });
   one.drop();
   const two = fakeClient(k);
   const s = await two.ready;
@@ -45,7 +45,7 @@ test('a snapshot removes what it no longer contains and keeps my work', async ()
   const d = await k.call('pull', { id: 'stay' });
   expect(d.threads.map((t) => t.id)).toEqual(['t2']);
   expect(d.drafts).toHaveLength(1);
-  expect(d.done).toBe(true);
+  expect(d.row.unread).toBe(false);
 });
 
 test('a bad push is refused whole and named, and the next one still works', async () => {

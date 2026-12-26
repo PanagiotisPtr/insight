@@ -5,9 +5,8 @@ import css from './bits.module.css';
 
 const PATHS = {
   review: ['0 0 16 16', 'M2 9.5l2-6h8l2 6v3.5H2zM2 9.5h3.5l1 1.5h3l1-1.5H14'],
-  mentions: ['0 0 16 16', 'M10.5 8a2.5 2.5 0 11-5 0a2.5 2.5 0 015 0v.8c0 1 .6 1.7 1.5 1.7s1.7-.8 1.7-2.5A5.7 5.7 0 108 13.7c1.2 0 2.2-.3 3-.8'],
   waiting: ['0 0 16 16', 'M8 4.5V8l2.3 1.5M13.7 8A5.7 5.7 0 112.3 8a5.7 5.7 0 0111.4 0z'],
-  done: ['0 0 16 16', 'M5.3 8.2l1.9 1.9 3.6-4M13.7 8A5.7 5.7 0 112.3 8a5.7 5.7 0 0111.4 0z'],
+  merged: ['0 0 16 16', 'M6 3.8a1.6 1.6 0 11-3.2 0a1.6 1.6 0 013.2 0zM6 12.2a1.6 1.6 0 11-3.2 0a1.6 1.6 0 013.2 0zM13.2 9.4a1.6 1.6 0 11-3.2 0a1.6 1.6 0 013.2 0zM4.4 5.4v5.2M4.4 5.4c.3 2.5 2 4 5.6 4'],
   team: ['0 0 16 16', 'M8 5a2.2 2.2 0 11-4.4 0A2.2 2.2 0 018 5zM1.8 13c.2-2.7 1.7-4 4-4s3.8 1.3 4 4M10.5 3.1a2.2 2.2 0 010 3.9M11.8 9.4c1.4.5 2.2 1.7 2.4 3.6'],
   shield: ['0 0 16 16', 'M8 1.8l5 1.9v4c0 3-2 5.2-5 6.5-3-1.3-5-3.5-5-6.5v-4z'],
   filter: ['0 0 16 16', 'M2.5 4h11M4.5 8h7M6.5 12h3'],
@@ -31,6 +30,10 @@ const PATHS = {
   right: ['0 0 10 10', 'M3.5 2l3 3-3 3'],
   prev: ['0 0 12 12', 'M2 8l4-4 4 4'],
   next: ['0 0 12 12', 'M2 4l4 4 4-4'],
+  arrowUp: ['0 0 10 10', 'M5 8.7V1.5M2 4.4l3-3 3 3'],
+  arrowDown: ['0 0 10 10', 'M5 1.3v7.2M2 5.6l3 3 3-3'],
+  columns: ['0 0 14 14', 'M1.5 2.5h11v9h-11zM5.2 2.5v9M8.8 2.5v9'],
+  panel: ['0 0 14 14', 'M1.5 2.5h11v9h-11zM8.6 2.5v9'],
   unified: ['0 0 14 14', 'M2 3h10M2 7h10M2 11h10'],
   split: ['0 0 14 14', 'M1.5 2.5h11v9h-11zM7 2.5v9'],
   edit: ['0 0 14 14', 'M2 12l.7-3L9.5 2.2l2.3 2.3L5 11.3z'],
@@ -74,9 +77,6 @@ export function Button({ kind, className = '', ...rest }: ButtonProps) {
 export function Close({ label = 'Close', onClick }: { label?: string; onClick(): void }) {
   return <button type="button" className={css.x} aria-label={label} title="Close" onClick={onClick}><Icon name="close" size={11} width={1.6} /></button>;
 }
-export function Back({ label, onClick }: { label: string; onClick(): void }) {
-  return <button type="button" className={css.back} aria-label={label} title={`${label}  ⌘[`} onClick={onClick}><Icon name="back" size={18} width={2} /></button>;
-}
 export function Segments<T extends string>({ label, items, value, onPick }: { label: string; items: readonly (readonly [T, string])[]; value: T; onPick(v: T): void }) {
   return (
     <div className={css.seg} role="group" aria-label={label}>
@@ -97,7 +97,7 @@ export function SearchButton({ onClick, className = '' }: { onClick(): void; cla
   return <button type="button" className={`${css.search} ${className}`} onClick={onClick}><Icon name="search" size={13} width={1.6} /><span>Search, or type @ to filter</span><kbd>⌘J</kbd></button>;
 }
 
-export type Choice<T extends string> = { value: T; label: string; tip: string; icon?: IconName; disabled?: boolean };
+export type Choice<T extends string> = { value: T; label: string; tip?: string; icon?: IconName; disabled?: boolean };
 /** A button that shows the current choice and opens a menu to change it. */
 export function ChoiceMenu<T extends string>({ label, choices, value, onPick, className, labelClass, text, align = 'end', note }: { text?: string; align?: 'start' | 'end'; note?: string | undefined; label: string; choices: Choice<T>[]; value: T; onPick(v: T): void; className?: string | undefined; labelClass?: string | undefined }) {
   const now = choices.find((c) => c.value === value) ?? choices[0]!;
@@ -113,7 +113,7 @@ export function ChoiceMenu<T extends string>({ label, choices, value, onPick, cl
               {choices.map((c) => (
                 <Menu.RadioItem key={c.value} value={c.value} className={css.item} closeOnClick disabled={c.disabled ?? false}>
                   {c.icon && <Icon name={c.icon} width={1.3} />}
-                  <span style={{ flex: 1, minWidth: 0, opacity: c.disabled ? .6 : 1 }}><b>{c.label}</b><small>{c.tip}</small></span>
+                  <span style={{ flex: 1, minWidth: 0, opacity: c.disabled ? .6 : 1 }}><b>{c.label}</b>{c.tip && <small>{c.tip}</small>}</span>
                   <Icon name="check" size={13} width={1.8} className={`${css.tick} ${c.value === value ? '' : 'sr'}`} />
                 </Menu.RadioItem>
               ))}
@@ -163,6 +163,14 @@ export function wordRanges(text: string, query: string): [number, number][] {
 
 export function Empty({ title, children }: { title?: string; children: ReactNode }) {
   return <div className={css.state} role="status">{title && <h2>{title}</h2>}{children}</div>;
+}
+/** How much of something is there, as a circle that fills. */
+export function Ring({ part, tone = 'var(--addink)' }: { part: number; tone?: string }) {
+  const around = 2 * Math.PI * 5.5;
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" fill="none" strokeWidth={1.4} aria-hidden="true"><circle cx="7" cy="7" r="5.5" stroke="var(--line2)" />
+      {part > 0 && <circle cx="7" cy="7" r="5.5" stroke={tone} strokeLinecap="round" strokeDasharray={`${part * around} ${around}`} transform="rotate(-90 7 7)" />}</svg>
+  );
 }
 export const Spinner = ({ size = 13 }: { size?: number }) => <Icon name="busy" size={size} width={1.6} className="spin" />;
 

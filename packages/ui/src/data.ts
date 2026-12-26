@@ -1,5 +1,5 @@
 import { keepPreviousData, notifyManager, QueryClient, useQuery } from '@tanstack/react-query';
-import type { ActionInput, ActionName, ActionResult, Comparison, Filter, PullDetail, Summary, ViewId } from '@insight/engine';
+import type { ActionInput, ActionName, ActionResult, Comparison, Filter, PullDetail, Sort, Summary, ViewId } from '@insight/engine';
 import { call, onEvents, onFresh } from './engine.ts';
 import { add, seed } from './live.ts';
 import { notify } from './toasts.tsx';
@@ -14,9 +14,9 @@ export const cache = new QueryClient({
 
 export const useBoot = () => useQuery({ queryKey: ['boot'], queryFn: () => call('boot') });
 export type Where = { view: ViewId } | { filter: Filter };
-export const useInbox = (where: Where, limit: number) => useQuery({
-  queryKey: ['inbox', where, limit], queryFn: () => call('inbox', { ...where, limit }),
-  // More rows of the same list may show the old ones meanwhile. Another list may not.
+export const useInbox = (where: Where, limit: number, sort: Sort) => useQuery({
+  queryKey: ['inbox', where, limit, sort], queryFn: () => call('inbox', { ...where, limit, sort }),
+  // The same list in another order, or with more rows, may show the old ones meanwhile. Another list may not.
   placeholderData: (old, q) => (q && JSON.stringify(q.queryKey[1]) === JSON.stringify(where) ? keepPreviousData(old) : undefined),
 });
 export const usePreview = (id: string | undefined) => useQuery({ queryKey: ['preview', id], queryFn: () => call('preview', { id: id! }), enabled: id !== undefined });

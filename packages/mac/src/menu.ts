@@ -22,8 +22,7 @@ export function menu(o: { command(c: Command): void; demo: boolean; openControls
     {
       label: 'Go', submenu: [
         item('Search…', 'Cmd+J', { do: 'search' }), item('Back', 'Cmd+[', { do: 'back' }), line,
-        item('Needs Your Review', 'Cmd+1', { do: 'view', view: 'review' }), item('Mentions and Replies', 'Cmd+2', { do: 'view', view: 'mentions' }),
-        item('Waiting on Author', 'Cmd+3', { do: 'view', view: 'waiting' }), item('Done', 'Cmd+4', { do: 'view', view: 'done' }),
+        item('Needs Your Review', 'Cmd+1', { do: 'view', view: 'review' }), item('Waiting for Author', 'Cmd+2', { do: 'view', view: 'waiting' }), item('Merged', 'Cmd+3', { do: 'view', view: 'merged' }),
       ],
     },
     ...(o.demo ? [{ label: 'Demo', submenu: [{ label: 'Demo Controls', accelerator: 'Cmd+Shift+D', click: o.openControls }, line, { label: 'Start the Demo Again', click: o.resetDemo }] } satisfies MenuItemConstructorOptions] : []),

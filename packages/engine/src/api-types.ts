@@ -2,7 +2,11 @@ import type { Activity, Annotation, Capabilities, ClientInfo, Person, PullReques
 
 export type { Activity, Annotation, Capabilities, HoverCard, Person, PullRequest, Reference, Side, Suggestion, Thread, Tone } from '@insight/protocol';
 
-export type ViewId = 'review' | 'mentions' | 'waiting' | 'done';
+export type ViewId = 'review' | 'waiting' | 'merged';
+/** The three places of the inbox, and what others are in: open but not for you, or closed without merging. */
+export type Status = ViewId | 'open' | 'closed';
+export type SortKey = 'title' | 'status' | 'reason' | 'author' | 'repo' | 'approvals' | 'checks' | 'changes' | 'walkthrough' | 'updated';
+export type Sort = { by: SortKey; down: boolean };
 export type Chip = { key: string; value: string };
 export type Filter = { chips: Chip[]; text: string };
 export type SavedView = { id: string; name: string; icon: string; filter: Filter; count: number; unread: number };
@@ -10,7 +14,7 @@ export type WalkthroughState = 'ready' | 'none' | 'busy' | 'unsupported';
 
 export type InboxRow = {
   id: string; repo: string; number: number; title: string; author: Person;
-  reason: string; snippet: string; unread: boolean; view: ViewId | null;
+  reason: string; snippet: string; unread: boolean; status: Status;
   additions: number; deletions: number; updatedAt: string;
   approvals: { given: number; needed: number }; checks: PullRequest['checks']; walkthrough: WalkthroughState;
 };
@@ -67,7 +71,7 @@ export type PullDetail = {
   drafts: Draft[]; approvals: Approvals; fresh: Fresh;
   /** "cleared": a new revision took back an approval that was not sent yet. */
   review: { approving: boolean; decision: 'comment' | 'requestChanges'; summary: string; cleared: boolean };
-  submission: Submission | null; messages: ChatMessage[]; done: boolean;
+  submission: Submission | null; messages: ChatMessage[];
 };
 
 export type Settings = {

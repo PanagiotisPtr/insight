@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import type { ChangeInput } from '@insight/protocol';
+import type { SortKey } from '../src/api-types.ts';
 import { at, cleanUp, fakeClient, kit, mina, pull, sam, thread } from './helpers.ts';
 
 afterEach(cleanUp);
@@ -12,7 +13,7 @@ async function inbox(...changes: ChangeInput[]) {
   await s.push({ cursor: `c${++n}`, changes, snapshotComplete: true });
   const views = async () => {
     const out: Record<string, string[]> = {};
-    for (const view of ['review', 'mentions', 'waiting', 'done'] as const) out[view] = (await k.call('inbox', { view, limit: 100 })).rows.map((r) => r.id);
+    for (const view of ['review', 'waiting', 'merged'] as const) out[view] = (await k.call('inbox', { view, limit: 100 })).rows.map((r) => r.id);
     return out;
   };
   const row = (id: string) => k.engine.store.rows([id])[0]!;
@@ -27,18 +28,18 @@ test('a request to me or my team needs my review, and nothing else does', async 
     pull('other', { reviewRequests: [{ person: 'jonas' }, { team: 'Docs' }] }),
     pull('nobody'),
   );
-  expect(await i.views()).toEqual({ review: ['me', 'team'], mentions: [], waiting: [], done: [] });
+  expect(await i.views()).toEqual({ review: ['me', 'team'], waiting: [], merged: [] });
   expect(i.row('me')).toMatchObject({ reason: 'Security owner', snippet: 'Touches auth', unread: true });
   expect(i.row('team')).toMatchObject({ reason: 'Review requested' });
 });
 
-test.each([['approve', 'approved'], ['requestChanges', 'asked for changes'], ['comment', 'commented']] as const)('after I %s it waits, and new code brings it back', async (decision, verb) => {
+test.each([['approve', 'You approved', 'approved'], ['requestChanges', 'Changes requested', 'asked for changes'], ['comment', 'You commented', 'commented']] as const)('after I %s it waits, and new code brings it back', async (decision, did, since) => {
   const i = await inbox(pull('p', { reviews: [review(decision, 5, 'r1', 'My summary')] }));
   expect((await i.views()).waiting).toEqual(['p']);
-  expect(i.row('p')).toMatchObject({ reason: 'Waiting on author', snippet: 'My summary', unread: false });
+  expect(i.row('p')).toMatchObject({ reason: did, snippet: 'My summary', unread: false });
   await i.push(pull('p', { revision: 'r2', reviews: [review(decision, 5)] }));
   expect((await i.views()).review).toEqual(['p']);
-  expect(i.row('p')).toMatchObject({ reason: decision === 'approve' ? 'Changed since you approved' : 'Changed since review', snippet: `New changes since you ${verb}`, unread: true });
+  expect(i.row('p')).toMatchObject({ reason: 'New revision', snippet: `New changes since you ${since}`, unread: true });
 });
 
 test('my newest review counts, whatever order the client sends them in', async () => {
@@ -46,56 +47,81 @@ test('my newest review counts, whatever order the client sends them in', async (
   expect((await i.views()).waiting).toEqual(['p']);
 });
 
-test('mentions and replies show until I answer', async () => {
+test('a mention or a reply brings it to me until I answer, and says so', async () => {
   const i = await inbox(pull('p'), thread('t', 'p', [[mina, 3, 'What do **you** think, @Sam Rivera?']]));
-  expect(await i.views()).toMatchObject({ mentions: ['p'], review: [] });
-  expect(i.row('p')).toMatchObject({ reason: 'Mentioned', snippet: '“What do you think, @Sam Rivera?”', unread: true });
+  expect(await i.views()).toEqual({ review: ['p'], waiting: [], merged: [] });
+  expect(i.row('p')).toMatchObject({ reason: 'Mentioned you', snippet: '“What do you think, @Sam Rivera?”', unread: true });
   await i.push(thread('t', 'p', [[mina, 3, '@sam?'], [sam, 4, 'Fine.', 0]]));
-  expect((await i.views()).mentions).toEqual([]);
+  expect(await i.views()).toEqual({ review: [], waiting: [], merged: [] });
   await i.push(thread('t', 'p', [[mina, 3, '@sam?'], [sam, 4, 'Fine.', 0], [mina, 5, 'Thanks', 1]]));
-  expect((await i.views()).mentions).toEqual(['p']);
+  expect((await i.views()).review).toEqual(['p']);
   expect(i.row('p').reason).toBe('Replied to you');
+});
+
+test('a reply to me after my review is new, and it keeps waiting for the author', async () => {
+  const i = await inbox(pull('p', { reviews: [review('comment', 5)] }), thread('t', 'p', [[sam, 5, 'Why?']]));
+  expect(i.row('p')).toMatchObject({ reason: 'You commented', unread: false });
+  await i.push(thread('t', 'p', [[sam, 5, 'Why?'], [mina, 7, 'Because.', 0]]));
+  expect(await i.views()).toEqual({ review: [], waiting: ['p'], merged: [] });
+  expect(i.row('p')).toMatchObject({ reason: 'Replied to you', status: 'waiting', unread: true });
 });
 
 test('a name inside another name is not a mention', async () => {
   const i = await inbox(pull('p'), thread('t', 'p', [[mina, 3, 'Ask @samantha or mail x@sam.example']]));
-  expect((await i.views()).mentions).toEqual([]);
+  expect((await i.views()).review).toEqual([]);
 });
 
 test('my own comments never notify me', async () => {
   const i = await inbox(pull('p'), thread('t', 'p', [[sam, 3, 'Note to self, @sam'], [sam, 4, 'And again', 0]]));
-  expect((await i.views()).mentions).toEqual([]);
+  expect((await i.views()).review).toEqual([]);
 });
 
-test('done stays done until something new asks for me', async () => {
+test('a review on the newest revision waits for the author, also while the request is still there', async () => {
   const asked = { reviewRequests: [{ person: 'sam' }] };
-  const i = await inbox(pull('p', asked));
-  await i.k.call('setDone', { id: 'p', done: true });
-  expect(await i.views()).toMatchObject({ review: [], done: ['p'] });
-  await i.push(pull('p', { ...asked, title: 'Better title', checks: { passed: 0, failed: 1, total: 1 }, updatedAt: at(9) }));
-  expect((await i.views()).done).toEqual(['p']);
-  await i.push(pull('p', { ...asked, revision: 'r2' }));
-  expect(await i.views()).toMatchObject({ review: ['p'], done: [] });
-  expect(i.row('p').unread).toBe(true);
-  await i.k.call('setDone', { id: 'p', done: true });
-  await i.push(thread('t', 'p', [[mina, 20, '@sam ping']]));
-  expect(await i.views()).toMatchObject({ review: ['p'], mentions: ['p'], done: [] });
-  await i.k.call('setDone', { id: 'p', done: true });
-  await i.k.call('setDone', { id: 'p', done: false });
-  expect((await i.views()).review).toEqual(['p']);
+  const i = await inbox(pull('p', { ...asked, reviews: [review('comment', 5)] }));
+  expect(await i.views()).toEqual({ review: [], waiting: ['p'], merged: [] });
+  await i.push(pull('p', { ...asked, revision: 'r2', reviews: [review('comment', 5)] }));
+  expect(await i.views()).toEqual({ review: ['p'], waiting: [], merged: [] });
+  await i.push(pull('p', { ...asked, revision: 'r2', reviews: [review('comment', 5), review('approve', 9, 'r2')] }));
+  expect(await i.views()).toEqual({ review: [], waiting: ['p'], merged: [] });
+  await i.push(pull('p', { ...asked, revision: 'r2', state: 'merged', closedBy: mina, reviews: [review('approve', 9, 'r2')] }));
+  expect(await i.views()).toEqual({ review: [], waiting: [], merged: ['p'] });
 });
 
-test('closed pull requests go to Done only when I was involved', async () => {
-  const closed = { state: 'merged', closedBy: mina } as const;
+test('merged ones show only when I was part of them, and closed ones not at all', async () => {
+  const merged = { state: 'merged', closedBy: mina } as const;
   const i = await inbox(
-    pull('mine', { ...closed, reviews: [review('approve', 1)] }), pull('asked', { state: 'closed', reviewRequests: [{ person: 'sam' }] }),
-    pull('stranger', closed), pull('talked', closed), thread('t', 'talked', [[mina, 3, '@sam?']]),
+    pull('mine', { ...merged, reviews: [review('approve', 1)] }), pull('asked', { ...merged, reviewRequests: [{ person: 'sam' }] }),
+    pull('closed', { state: 'closed', reviewRequests: [{ person: 'sam' }] }),
+    pull('stranger', merged), pull('talked', merged), thread('t', 'talked', [[mina, 3, '@sam?']]),
   );
   const v = await i.views();
-  expect(v.done!.sort()).toEqual(['asked', 'mine', 'talked']);
-  expect(v.mentions).toEqual([]);
-  expect(i.row('mine')).toMatchObject({ reason: 'Approved', snippet: 'Merged by Mina Okafor' });
-  expect(i.row('asked')).toMatchObject({ reason: 'Closed', snippet: 'Closed' });
+  expect(v.merged!.sort()).toEqual(['asked', 'mine', 'talked']);
+  expect([v.review, v.waiting]).toEqual([[], []]);
+  expect(i.row('mine')).toMatchObject({ reason: 'You approved', snippet: 'Merged by Mina Okafor', unread: false });
+  expect(i.row('asked')).toMatchObject({ reason: 'You did not review' });
+  expect(i.row('closed')).toMatchObject({ status: 'closed' });
+  expect(i.row('talked').reason).toBe('');
+  const found = await i.k.call('inbox', { filter: { chips: [{ key: 'status', value: 'Closed' }], text: '' }, limit: 10 });
+  expect(found.rows.map((r) => r.id)).toEqual(['closed']);
+});
+
+test('every column sorts both ways, and equal rows go by time', async () => {
+  const asked = { reviewRequests: [{ person: 'sam' }] };
+  const n = (login: string, name: string) => ({ id: login, name });
+  const i = await inbox(
+    pull('a', { ...asked, title: 'beta', author: n('z', 'zoe'), additions: 5, deletions: 5, checks: { passed: 3, failed: 0, total: 3 }, approvals: { needed: 2 }, reviews: [{ ...review('approve', 1), person: mina }], updatedAt: at(1) }),
+    pull('b', { ...asked, title: 'Alpha', author: n('a', 'Adam'), additions: 100, deletions: 0, checks: { passed: 1, failed: 1, total: 3 }, approvals: { needed: 1 }, updatedAt: at(2) }),
+    pull('c', { ...asked, title: 'gamma', author: n('a', 'Adam'), additions: 0, deletions: 1, checks: { passed: 1, failed: 0, total: 3 }, approvals: { needed: 2 }, updatedAt: at(3) }),
+  );
+  const by = async (key: SortKey, down = false) => (await i.k.call('inbox', { view: 'review', limit: 10, sort: { by: key, down } })).rows.map((r) => r.id).join('');
+  expect([await by('title'), await by('title', true)]).toEqual(['bac', 'cab']);
+  expect([await by('author'), await by('author', true)]).toEqual(['cba', 'acb']);
+  expect([await by('changes'), await by('changes', true)]).toEqual(['cab', 'bac']);
+  expect([await by('checks'), await by('checks', true)]).toEqual(['bca', 'acb']);
+  expect([await by('approvals'), await by('approvals', true)]).toEqual(['cba', 'acb']);
+  expect([await by('updated'), await by('updated', true)]).toEqual(['abc', 'cba']);
+  expect((await i.k.call('inbox', { view: 'review', limit: 1, sort: { by: 'title', down: false } })).rows.map((r) => r.id)).toEqual(['b']);
 });
 
 test('opening marks as read, and only news makes it unread', async () => {
